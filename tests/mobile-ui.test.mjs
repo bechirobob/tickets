@@ -307,13 +307,14 @@ test("Polished Nightlife motion stays purposeful, scoped and accessibility-aware
   assert.doesNotMatch(`${css}\n${polish}`, /animation:\s*[^;]*(?:infinite)[^;]*compact-hero/iu);
 });
 
-test("one featured night drives the hero, Drop and Room without autoplay", async () => {
+test("one featured night drives The Drop and Room without a preceding hero", async () => {
   const [experience, explorer] = await Promise.all([
     readFile(activeNightUrl, "utf8"),
     readFile(new URL("../app/event-explorer.tsx", import.meta.url), "utf8"),
   ]);
 
-  assert.match(experience, /aria-label="Featured night"/u);
+  assert.doesNotMatch(experience, /aria-label="Featured night"|Plans, sorted\./u);
+  assert.match(experience, /<h1 id="drop-title">Where are we going\?<\/h1>/u);
   assert.match(experience, /const active = events\.find\(/u);
   assert.match(experience, /data-active-night=\{active\?\.slug/u);
   assert.match(experience, /<EventExplorer events=\{events\} featuredSlug=\{active\?\.slug\}/u);

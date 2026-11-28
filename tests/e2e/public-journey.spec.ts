@@ -61,7 +61,7 @@ test("public navigation is usable without horizontal overflow", async ({ page })
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
-test("a single featured night stays synchronized with The Drop and The Room", async ({ page, catalogue }) => {
+test("The Drop leads the homepage and keeps the featured listing synchronized with The Room", async ({ page, catalogue }) => {
   const now = process.env.E2E_BASE_URL ? Date.now() : Date.parse("2026-09-19T12:00:00Z");
   if (!process.env.E2E_BASE_URL) await page.clock.install({ time: new Date(now) });
   const scenes = (catalogue.screens ?? []).map(({ event }) => event).filter(event => isWebsiteListedEvent(event) && event.eventState !== "cancelled" && event.eventState !== "postponed" && (!event.startsAt || Date.parse(event.endsAt ?? event.startsAt) > now));
@@ -70,12 +70,11 @@ test("a single featured night stays synchronized with The Drop and The Room", as
   await expectWebsiteDiscovery(page, catalogue);
 
   const experience = page.locator(".active-night-experience");
-  const hero = page.getByRole("region", { name: "Featured night", exact: true });
-  const title = hero.getByRole("heading", { level: 1 });
+  const title = page.locator("#drop").getByRole("heading", { level: 1 });
   const activeSlug = await experience.getAttribute("data-active-night");
-  await expect(hero.getByRole("button", { name: /(?:Pause|Resume|Previous|Next) featured night/i })).toHaveCount(0);
-  await expect(hero.locator(".compact-hero__image")).toHaveCount(1);
-  await expect(hero).not.toHaveAttribute("aria-roledescription", "carousel");
+  await expect(page.getByRole("region", { name: "Featured night", exact: true })).toHaveCount(0);
+  await expect(title).toHaveText("Where are we going?");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
 
   const browse = page.locator("#drop").getByRole("link", { name: "Browse all events", exact: true });
   await expect(browse).toHaveCount(1);
@@ -96,43 +95,20 @@ test("a single featured night stays synchronized with The Drop and The Room", as
 
   if (!scenes.length) {
     expect(activeSlug).toBe("waiting");
-    await expect(title).toHaveText("Plans, sorted.");
-    await expect(hero.locator(".compact-hero__price")).toHaveCount(0);
     await expect(page.locator(".room-product-phone__header b").first()).toHaveText("After Dark");
   } else {
     const active = scenes.find(event => event.slug === activeSlug);
     expect(active, "Featured event comes from the eligible public catalogue").toBeTruthy();
-    await expect(title).toHaveText(active!.title);
-    await expect(title).toHaveCSS("text-transform", "none");
     await expect(page.locator(".room-product-phone__header b").first()).toHaveText(active!.title);
     const card = page.locator('.drop-card[data-featured="true"]');
     if (await card.count()) await expect(card).toHaveAttribute("data-event-slug", activeSlug!);
-    const primary = hero.locator('.ticket-action[data-variant="primary"]');
-    await expect(primary).toBeVisible();
-    const box = await primary.boundingBox();
-    expect(box?.height).toBeGreaterThanOrEqual(44);
-    expect(box?.width).toBeGreaterThanOrEqual(44);
-    if (active?.scheduleStatus === "coming_soon") {
-      await expect(hero.locator(".compact-hero__price")).toHaveCount(0);
-    } else if (active?.registrationMode === "rsvp" || active?.registrationMode === "interest") {
-      const label = active.registrationMode === "rsvp" ? "RSVP" : "Keep me posted";
-      await expect(hero.locator(".compact-hero__price")).toHaveText(label);
-      await expect(primary).toHaveText(label);
-      await expect(primary).toHaveAttribute("href", `/rsvp/${activeSlug}`);
-    } else {
-      await expect(hero.locator(".compact-hero__price")).not.toContainText(/fee/i);
-    }
   }
 
-  // Cross the former 4.5s interval twice without freezing the browser clock
-  // on hosted runs. A change in hero event, image, or title is a regression.
-  const currentTitle = await title.textContent();
-  const currentImage = await hero.locator("img").first().getAttribute("src");
+  // The Drop and Room retain the same featured event after the old hero interval.
   if (process.env.E2E_BASE_URL) await page.waitForTimeout(9_250);
   else await page.clock.runFor(9_250);
   await expect(experience).toHaveAttribute("data-active-night", activeSlug!);
-  await expect(title).toHaveText(currentTitle!);
-  await expect(hero.locator("img").first()).toHaveAttribute("src", currentImage!);
+  await expect(title).toHaveText("Where are we going?");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
 

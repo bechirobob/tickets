@@ -7,10 +7,11 @@ test('mobile box office keeps a matched canvas and original inset navigation', a
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   const scene = page.locator('.discovery-home .active-night-experience');
-  const hero = scene.getByRole('region', { name: 'Featured night' });
+  const drop = scene.locator('#drop');
   await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(37, 28, 36)');
   await expect(scene).toHaveCSS('background-color', 'rgb(37, 28, 36)');
-  expect((await hero.boundingBox())!.y - (await scene.boundingBox())!.y).toBeCloseTo(13, 0);
+  expect((await drop.boundingBox())!.y).toBeCloseTo((await scene.boundingBox())!.y, 0);
+  await expect(drop.getByRole("heading", { level: 1 })).toHaveText("Where are we going?");
   await page.screenshot({ path: info.outputPath('mobile-box-office-home.png') });
   const dock = page.getByRole('navigation', { name: 'Customer navigation' });
   for (const [path, canvas] of [['/', 'rgb(37, 28, 36)'], ['/events', 'rgb(37, 28, 36)'], ['/hosts', 'rgb(37, 28, 36)']]) {

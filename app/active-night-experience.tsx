@@ -13,7 +13,6 @@ import {
   Gem,
   LockKeyhole,
   Signal,
-  Ticket,
   Wifi,
 } from "lucide-react";
 import type { CSSProperties } from "react";
@@ -26,8 +25,6 @@ import RoomPreviewCarousel, { useRoomPlayback } from "./room-preview-carousel";
 import { useRoomDemo } from "./use-room-demo";
 import { FlashMarker, RoomComposeContent, RoomReaction } from "./room-chat-parts";
 import { ActionLink } from "./action";
-import { discoveryOffer } from "../lib/event-pricing";
-import { eventArtworkPath } from "../lib/event-guest";
 
 const fallbackImage = "/atmospheres/behind-the-night.webp";
 
@@ -95,22 +92,8 @@ export default function ActiveNightExperience({ events }: { events: CustomerEven
   } as CSSProperties;
 
   return <div className="active-night-experience" style={sceneStyle} data-active-night={active?.slug ?? "waiting"}>
-    <section className="compact-hero active-night-hero box-office-hero" aria-label="Featured night">
-      <Image className="compact-hero__image compact-hero__image--active" data-portrait-crop={eventArtworkPath(heroImage) === "/events/on-the-guest-list.webp" || undefined} src={eventImageUrl(heroImage, 1600, 78)} width={1600} height={900} sizes="(max-width: 700px) 100vw, 55vw" alt={active ? `Atmosphere for ${active.title}` : "A DJ at the decks in front of the crowd"} priority unoptimized />
-      <div className="compact-hero__copy">
-        <p className="box-office-hero__imprint"><span>BeCore Tickets</span><span>Accra, GH</span></p>
-        <h1>{active?.title ?? "Plans, sorted."}</h1>
-        <p className="night-kicker hero-editor-note"><span /> {active ? active.quip : "Your next good excuse to go out."}{active?.isTestEvent ? <small> / Preview</small> : null}</p>
-        <p>{active ? active.startsAt ? `${active.vibe} · ${active.day} ${active.shortDate} · ${active.time.split(" — ")[0]}` : `${active.vibe} · ${active.shortDate}` : "Discover music, people and places worth going out for."}</p>
-        {active ? <p className="hero-venue">{active.venue}, {active.area}</p> : null}
-        {active ? <div className="hero-actions"><ActionLink href={discoveryOffer(active).href} icon={<Ticket size={18} />}>{discoveryOffer(active).action}</ActionLink>{discoveryOffer(active).href !== `/event/${active.slug}` ? <ActionLink href={`/event/${active.slug}`} variant="text" icon={null}>Event details</ActionLink> : null}</div> : null}
-        {active && active.scheduleStatus !== "coming_soon" ? <p className="compact-hero__price">{discoveryOffer(active).label}</p> : null}
-      </div>
-      <div className="box-office-hero__stub" aria-hidden="true">Accra after dark <i /></div>
-    </section>
-
-    <section className="night-drop night-drop--compact" id="drop">
-      <div className="compact-section-head"><div><p className="night-kicker"><span /> The Drop / Accra</p><h2>Where are we going?</h2></div></div>
+    <section className="night-drop night-drop--compact" id="drop" aria-labelledby="drop-title">
+      <div className="compact-section-head"><div><p className="night-kicker"><span /> The Drop / Accra</p><h1 id="drop-title">Where are we going?</h1></div></div>
       <DropCampaignArtwork />
       <EventExplorer events={events} featuredSlug={active?.slug} />
       {events.length > 0 && <div className="box-office-drop-actions"><ActionLink href="/events" icon={<CalendarDays size={16} />}>Browse all events</ActionLink></div>}
