@@ -246,7 +246,7 @@ const gitBlob = raw => createHash('sha1').update(`blob ${Buffer.byteLength(raw)}
 
 function restoreReviewedStandbyOverlay(raw) {
   if (gitBlob(raw) === priorRecoveryBlob) return raw;
-  if (gitBlob(raw) === 'e96443745080a611fd0531c4acf7d820277bee07') {
+  if (gitBlob(raw) === '0407663ab732b9f38cb9bf5bd4551459931f185e') {
     const dropPins = "          BECORE_DROP_ART_BASE: d671a06454fd9e841455c04b12c19c40a4606ccf\n          BECORE_DROP_ART_BASE_TREE: c91de9deda42744ed3d199dd785428658d26aa92\n          BECORE_DROP_ART_SNAPSHOT: cc5328f3d7390ed860faf953cd0c9dab4f7848d0\n          BECORE_DROP_ART_SNAPSHOT_TREE: bd5297b46c16acec917d029ac215b5b94d54d145\n";
     assert.equal(raw.split(dropPins).length, 2);
     raw = raw.replace(dropPins, '');
