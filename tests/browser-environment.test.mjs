@@ -120,6 +120,12 @@ test('ordinary deployment excludes only the finite reviewed tooling paths withou
   const standbyPaths = ['ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py', 'ops/vps/recovery_maintenance_test_support.py', 'ops/vps/test_audit_readiness.py'];
   const standby = gitBlob(currentWorkflow) !== previousOverlay;
   if (standby) {
+    if (gitBlob(currentWorkflow) === '392b8f2136e42afe7d3c62700c48faf331eb1e10') {
+      const dropPins = "          BECORE_DROP_ART_BASE: d671a06454fd9e841455c04b12c19c40a4606ccf\n          BECORE_DROP_ART_BASE_TREE: c91de9deda42744ed3d199dd785428658d26aa92\n          BECORE_DROP_ART_SNAPSHOT: 1666494abaf53c793e48045fc2e43a68736ec608\n          BECORE_DROP_ART_SNAPSHOT_TREE: 1ead16c412f7dd5d54631bc5c1ddbebeea7a1c70\n";
+      assert.equal(currentWorkflow.split(dropPins).length, 2);
+      currentWorkflow = currentWorkflow.replace(dropPins, '');
+      assert.equal(gitBlob(currentWorkflow), '1d2bd5b0e215a45c9d61be49aab996ac3f32f11e');
+    }
     if (gitBlob(currentWorkflow) === '1d2bd5b0e215a45c9d61be49aab996ac3f32f11e') {
       const unifiedPins = "          BECORE_UNIFIED_BASE: 46ef0197aa524459d26f3ff046c9da75b929881f\n          BECORE_UNIFIED_BASE_TREE: 32b464ae8d13393b41de13d089ec86e08f61629e\n          BECORE_UNIFIED_SNAPSHOT: bbfb1e3de3e344f7dbc0e8210e88725436e898eb\n          BECORE_UNIFIED_SNAPSHOT_TREE: ce5e9e1eac6d3f4cf9d547d11ba9f2fc92c615cc\n";
       assert.equal(currentWorkflow.split(unifiedPins).length, 2);

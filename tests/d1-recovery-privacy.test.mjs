@@ -246,6 +246,12 @@ const gitBlob = raw => createHash('sha1').update(`blob ${Buffer.byteLength(raw)}
 
 function restoreReviewedStandbyOverlay(raw) {
   if (gitBlob(raw) === priorRecoveryBlob) return raw;
+  if (gitBlob(raw) === '392b8f2136e42afe7d3c62700c48faf331eb1e10') {
+    const dropPins = "          BECORE_DROP_ART_BASE: d671a06454fd9e841455c04b12c19c40a4606ccf\n          BECORE_DROP_ART_BASE_TREE: c91de9deda42744ed3d199dd785428658d26aa92\n          BECORE_DROP_ART_SNAPSHOT: 1666494abaf53c793e48045fc2e43a68736ec608\n          BECORE_DROP_ART_SNAPSHOT_TREE: 1ead16c412f7dd5d54631bc5c1ddbebeea7a1c70\n";
+    assert.equal(raw.split(dropPins).length, 2);
+    raw = raw.replace(dropPins, '');
+    assert.equal(gitBlob(raw), '1d2bd5b0e215a45c9d61be49aab996ac3f32f11e');
+  }
   if (gitBlob(raw) === '1d2bd5b0e215a45c9d61be49aab996ac3f32f11e') {
     const unifiedPins = "          BECORE_UNIFIED_BASE: 46ef0197aa524459d26f3ff046c9da75b929881f\n          BECORE_UNIFIED_BASE_TREE: 32b464ae8d13393b41de13d089ec86e08f61629e\n          BECORE_UNIFIED_SNAPSHOT: bbfb1e3de3e344f7dbc0e8210e88725436e898eb\n          BECORE_UNIFIED_SNAPSHOT_TREE: ce5e9e1eac6d3f4cf9d547d11ba9f2fc92c615cc\n";
     assert.equal(raw.split(unifiedPins).length, 2);
