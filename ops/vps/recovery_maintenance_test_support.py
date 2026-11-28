@@ -35,8 +35,8 @@ PRE_BOX_OFFICE_DEPLOY_BLOB = '268260bd7642ee1430568aaeeff0a788389535e8'
 
 def restore_box_office_deploy(raw):
     """Only the exact checked-in overlay may restore the earlier reviewed byte shape."""
-    if digest(raw) == '392b8f2136e42afe7d3c62700c48faf331eb1e10':
-        drop_pins = b'          BECORE_DROP_ART_BASE: d671a06454fd9e841455c04b12c19c40a4606ccf\n          BECORE_DROP_ART_BASE_TREE: c91de9deda42744ed3d199dd785428658d26aa92\n          BECORE_DROP_ART_SNAPSHOT: 1666494abaf53c793e48045fc2e43a68736ec608\n          BECORE_DROP_ART_SNAPSHOT_TREE: 1ead16c412f7dd5d54631bc5c1ddbebeea7a1c70\n'
+    if digest(raw) == '2cbff0c8f5c638e3a1095859579896e9da78a394':
+        drop_pins = b'          BECORE_DROP_ART_BASE: d671a06454fd9e841455c04b12c19c40a4606ccf\n          BECORE_DROP_ART_BASE_TREE: c91de9deda42744ed3d199dd785428658d26aa92\n          BECORE_DROP_ART_SNAPSHOT: 1c801ad01a0bb9099251e6a8c4752102ed80e560\n          BECORE_DROP_ART_SNAPSHOT_TREE: f38cc1a1262bd3e83a92974d8c34d7e77be3810a\n'
         assert raw.count(drop_pins) == 1
         raw = raw.replace(drop_pins, b'')
         assert digest(raw) == '1d2bd5b0e215a45c9d61be49aab996ac3f32f11e'

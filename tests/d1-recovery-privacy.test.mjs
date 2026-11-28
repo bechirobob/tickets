@@ -246,8 +246,8 @@ const gitBlob = raw => createHash('sha1').update(`blob ${Buffer.byteLength(raw)}
 
 function restoreReviewedStandbyOverlay(raw) {
   if (gitBlob(raw) === priorRecoveryBlob) return raw;
-  if (gitBlob(raw) === '392b8f2136e42afe7d3c62700c48faf331eb1e10') {
-    const dropPins = "          BECORE_DROP_ART_BASE: d671a06454fd9e841455c04b12c19c40a4606ccf\n          BECORE_DROP_ART_BASE_TREE: c91de9deda42744ed3d199dd785428658d26aa92\n          BECORE_DROP_ART_SNAPSHOT: 1666494abaf53c793e48045fc2e43a68736ec608\n          BECORE_DROP_ART_SNAPSHOT_TREE: 1ead16c412f7dd5d54631bc5c1ddbebeea7a1c70\n";
+  if (gitBlob(raw) === '2cbff0c8f5c638e3a1095859579896e9da78a394') {
+    const dropPins = "          BECORE_DROP_ART_BASE: d671a06454fd9e841455c04b12c19c40a4606ccf\n          BECORE_DROP_ART_BASE_TREE: c91de9deda42744ed3d199dd785428658d26aa92\n          BECORE_DROP_ART_SNAPSHOT: 1c801ad01a0bb9099251e6a8c4752102ed80e560\n          BECORE_DROP_ART_SNAPSHOT_TREE: f38cc1a1262bd3e83a92974d8c34d7e77be3810a\n";
     assert.equal(raw.split(dropPins).length, 2);
     raw = raw.replace(dropPins, '');
     assert.equal(gitBlob(raw), '1d2bd5b0e215a45c9d61be49aab996ac3f32f11e');

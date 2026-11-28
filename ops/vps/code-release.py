@@ -4498,14 +4498,14 @@ def verify_box_unified_host_scope(expected, changes, proof, *, enable_crypto, en
 # Exact December campaign release, independent of the Cloudflare standby.
 DROP_ART_LIVE = 'd671a06454fd9e841455c04b12c19c40a4606ccf'
 DROP_ART_BASE_TREE = 'c91de9deda42744ed3d199dd785428658d26aa92'
-DROP_ART_SNAPSHOT = '1666494abaf53c793e48045fc2e43a68736ec608'
-DROP_ART_SNAPSHOT_TREE = '1ead16c412f7dd5d54631bc5c1ddbebeea7a1c70'
+DROP_ART_SNAPSHOT = '1c801ad01a0bb9099251e6a8c4752102ed80e560'
+DROP_ART_SNAPSHOT_TREE = 'f38cc1a1262bd3e83a92974d8c34d7e77be3810a'
 DROP_ART_CANDIDATE_BRANCH = 'release/tickets-drop-artwork-20261128'
 DROP_ART_CONTROLS = BOX_UNIFIED_CONTROLS
 DROP_ART_BLOBS = {
     'app/active-night-experience.tsx': '33916eb20372705dde372c04b3d3eeb93ddd728b',
     'app/box-office-home.css': '71381adae9e8c71ee825bf1ff97c26c9cff1373c',
-    'app/drop-campaign-artwork.tsx': '9323f790a7f1c54fb0df6dbd0f2f04bf48b24cc2',
+    'app/drop-campaign-artwork.tsx': 'c421619f508f5869b2660b234733f6b7d9a3f993',
     'public/campaigns/find-the-z-1.webp': 'cc453739b507f3a3119f9c93e21cbcecf1ed1282',
     'public/campaigns/find-the-z-2.webp': '3ee63cf2bb76eb38435d8c1bf9bdea7249d1b6d9',
     'public/campaigns/find-the-z-3.webp': 'c01607d1f4608a871364c0143ad7b92c64846e90',
