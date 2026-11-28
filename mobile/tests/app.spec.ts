@@ -147,40 +147,22 @@ test('packaged public screens load bundled payment marks and the current host po
   await page.screenshot({ path: info.outputPath('current-host-portrait.png') });
 });
 
-test('absolute native artwork keeps the same portrait hero geometry as the website', async ({ page }, info) => {
+test('the shared mobile homepage opens on The Drop with all three panels', async ({ page }, info) => {
   await page.route(`${origin}/api/public/events`, route => route.fulfill({ json: { ...catalogue, events: [guest], screens: [catalogue.screens![1]] }, headers: { 'access-control-allow-origin': '*' } }));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  const hero = page.locator('.compact-hero');
-  const artwork = hero.locator('img.compact-hero__image--active');
-  await expect(artwork).toHaveAttribute('data-portrait-crop', 'true');
-  await expect(artwork).toHaveAttribute('src', `${origin}/events/on-the-guest-list.webp`);
-  await expect(artwork).toHaveCSS('object-fit', 'contain');
-  await expect.poll(() => artwork.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0 && image.naturalHeight > 0)).toBe(true);
-  // Mobile artwork follows the approved responsive height, not the retired
-  // 300px portrait crop. The frame must grow with the title and actions.
-  await expect.poll(() => artwork.evaluate(image => {
-    const expected = Math.max(148, Math.min(innerWidth * 0.51, 330));
-    return Math.abs(image.getBoundingClientRect().height - expected);
-  })).toBeLessThan(1);
-  const geometry = await hero.evaluate(element => {
-    const title = element.querySelector('h1')!.getBoundingClientRect();
-    const image = element.querySelector('.compact-hero__image--active')!.getBoundingClientRect();
-    const frame = element.getBoundingClientRect();
-    const actions = element.querySelector('.hero-actions')!.getBoundingClientRect();
-    const stub = element.querySelector('.box-office-hero__stub')!.getBoundingClientRect();
-    return {
-      imageTop: image.top, imageBottom: image.bottom, imageWidth: image.width,
-      titleTop: title.top, titleBottom: title.bottom, actionsTop: actions.top,
-      actionsBottom: actions.bottom, stubTop: stub.top, stubBottom: stub.bottom,
-      heroTop: frame.top, heroBottom: frame.bottom, heroWidth: frame.width,
-    };
-  });
-  expect(geometry.imageTop).toBeGreaterThanOrEqual(geometry.heroTop);
-  expect(Math.abs(geometry.imageWidth - geometry.heroWidth)).toBeLessThan(3);
-  expect(geometry.titleTop).toBeGreaterThan(geometry.imageBottom);
-  expect(geometry.actionsTop).toBeGreaterThanOrEqual(geometry.titleBottom);
-  expect(geometry.actionsBottom).toBeLessThanOrEqual(geometry.stubTop);
-  expect(Math.abs(geometry.stubBottom - geometry.heroBottom)).toBeLessThan(3);
+  const drop = page.locator('#drop');
+  await expect(page.locator('.compact-hero')).toHaveCount(0);
+  await expect(drop.getByRole('heading', { level: 1, name: 'Where are we going?' })).toBeVisible();
+  const art = drop.getByRole('region', { name: 'Campaign artwork' });
+  const panels = art.locator('img');
+  await expect(panels).toHaveCount(3);
+  await expect.poll(() => panels.evaluateAll(images => images.every(image => {
+    const panel = image as HTMLImageElement;
+    return panel.complete && panel.naturalWidth > 0;
+  }))).toBe(true);
+  expect(await art.evaluate(rail => rail.scrollWidth - rail.clientWidth)).toBeGreaterThan(0);
+  await expect(drop.getByRole('link', { name: 'Browse all events' })).toHaveAttribute('href', '/events');
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
-  await page.screenshot({ path: info.outputPath('shared-portrait-hero.png') });
+  await page.screenshot({ path: info.outputPath('drop-first-home.png') });
 });

@@ -122,8 +122,8 @@ body .box-office-header .night-mobile-menu__trigger {
 .discovery-directory {background:#251c24;}
 body:has(main.discovery-directory), html:has(main.discovery-directory) {background:#251c24}
 .discovery-directory .directory-intro {padding-bottom:6px}
-.discovery-directory .directory-intro h1, .discovery-home .compact-section-head h2 {
- font-size:clamp(36px,5.5vw,66px);font-weight:730;letter-spacing:-.055em
+.discovery-directory .directory-intro h1, .discovery-home .compact-section-head h1 {
+ margin:0;font-size:clamp(36px,5.5vw,66px);font-weight:730;line-height:1.08;letter-spacing:-.055em
 }
 .discovery-directory .directory-intro .eyebrow {color:#e3d4db}
 .discovery-home .night-drop--compact {background:#251c24;}
