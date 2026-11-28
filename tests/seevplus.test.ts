@@ -75,9 +75,13 @@ async function order(reference: string) {
 async function ticketCount(reference: string) {
   return (await env.DB.prepare("SELECT COUNT(*) AS count FROM tickets JOIN orders ON orders.id = tickets.order_id WHERE orders.reference = ?").bind(reference).first<{ count: number }>())!.count;
 }
-async function signedWebhook(overrides: Record<string, unknown> = {}, timestamp = Math.floor(Date.now() / 1000)) {
+async function signedWebhook(
+  overrides: Record<string, unknown> = {},
+  timestamp = Math.floor(Date.now() / 1000),
+  secret = runtime.SEEV_WEBHOOK_SECRET,
+) {
   const raw = JSON.stringify({ event: "payment.succeeded", env: "sandbox", data: { transaction: { reference: providerReference, env: "sandbox", amount: createBody.amount / 100, status: "completed" } }, ...overrides });
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(runtime.SEEV_WEBHOOK_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const bytes = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${timestamp}.${raw}`));
   const signature = [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   return new Request(`${origin}/api/payments/seevplus/webhook`, { method: "POST", body: raw, headers: { "x-seev-timestamp": String(timestamp), "x-seev-signature": `v1=${signature}` } });
@@ -443,6 +447,34 @@ describe("Seev USDC checkout", () => {
 });
 
 describe("Seev signed notifications", () => {
+  it("accepts the replacement signature during rotation and rejects the old secret", async () => {
+    const data = await checkout();
+    const old = await signedWebhook({ id: "rotation" });
+    runtime.SEEV_WEBHOOK_SECRET = "test-only-replacement-signing-secret";
+    expect((await webhook(old.clone())).status).toBe(401);
+
+    const rotated = await signedWebhook({ id: "rotation" }, Number(old.headers.get("x-seev-timestamp")));
+    rotated.headers.set("x-seev-signature-current", rotated.headers.get("x-seev-signature")!);
+    rotated.headers.set("x-seev-signature", old.headers.get("x-seev-signature")!);
+    expect((await webhook(rotated.clone())).status).toBe(200);
+    expect((await webhook(rotated)).status).toBe(200);
+    expect(await ticketCount(data.reference)).toBe(2);
+  });
+
+  it("does not fall back when the current signature is invalid or repeated", async () => {
+    const data = await checkout();
+    const invalid = await signedWebhook();
+    invalid.headers.set("x-seev-signature-current", "");
+    expect((await webhook(invalid)).status).toBe(401);
+
+    const duplicate = await signedWebhook();
+    const signature = duplicate.headers.get("x-seev-signature")!;
+    duplicate.headers.append("x-seev-signature-current", signature);
+    duplicate.headers.append("x-seev-signature-current", signature);
+    expect((await webhook(duplicate)).status).toBe(401);
+    expect(await ticketCount(data.reference)).toBe(0);
+  });
+
   it("verifies signed events server-side and ignores repeated delivery IDs", async () => {
     const data = await checkout();
     expect((await webhook(await signedWebhook({ id: "first" }))).status).toBe(200);
