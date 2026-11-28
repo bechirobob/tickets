@@ -4022,15 +4022,15 @@ BOX_UNIFIED_TEST_CONTROLS = {
 }
 
 
-DROP_ART_OPERATOR_BLOB = '93727e1e3aa0b8b1618194fee97e5fd354d28a35'
+DROP_ART_OPERATOR_BLOB = 'c28bf8d0248c77e4e37d8ade4485d4bfb58739bc'
 DROP_ART_TEST_CONTROLS = {
     'ops/vps/test_box_office_standby_boundary.py': ('100644', 'a64cd0b8bf4b5a8ac3b98907fcdfe3167ccd0d5e'),
-    '.github/workflows/deploy.yml': ('100644', 'e96443745080a611fd0531c4acf7d820277bee07'),
+    '.github/workflows/deploy.yml': ('100644', '0407663ab732b9f38cb9bf5bd4551459931f185e'),
     'ops/vps/box_office_standby_boundary.py': ('100644', '34ed7ae688d6378a08e2af11067775816a726cdd'),
     'ops/vps/code-release.py': ('100644', DROP_ART_OPERATOR_BLOB),
     'ops/vps/recovery_maintenance_test_support.py': ('100644', '8d616b451ecd7349cee5bd682b19cb422051223a'),
-    'tests/browser-environment.test.mjs': ('100644', '4c2da4c5699471ead0db63a739002e8472f04a60'),
-    'tests/d1-recovery-privacy.test.mjs': ('100644', '770edf937a8adaf755729c40d64babbe40274834'),
+    'tests/browser-environment.test.mjs': ('100644', '5218c7ed98669a9e2ff344d7403871cfb2a92d6c'),
+    'tests/d1-recovery-privacy.test.mjs': ('100644', '1dc2b9b0bb31bf0e5dce065aa359f44536cd4cbf'),
 }
 
 
