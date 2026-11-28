@@ -23,7 +23,7 @@ CONTROLS = frozenset({
 # activated Box Office merge, not on the older pre-redesign baseline.
 CANVAS_CONTROLS = CONTROLS - {'ops/vps/test_audit_readiness.py'}
 UNIFIED_CONTROLS = CANVAS_CONTROLS
-DROP_ART_CONTROLS = UNIFIED_CONTROLS
+DROP_ART_CONTROLS = UNIFIED_CONTROLS | {'.github/workflows/candidate-parallel-checks.yml', 'ops/vps/parallel_candidate.py', 'ops/vps/parallel_candidate_retry.py', 'ops/vps/test_parallel_candidate.py', 'tests/test_candidate_parallel_workflow.py'}
 SHA = re.compile(r'[a-f0-9]{40}\Z')
 
 

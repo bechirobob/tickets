@@ -35,8 +35,10 @@ def fixture():
         names = (['Set up job', 'Initialize containers', *inventory[name],
                   'Post Set up Python for existing verification scripts', 'Stop containers', 'Complete job']
                  if name in parallel.BROWSERS else ['Set up job', *inventory[name], 'Complete job'])
-        steps = [{'name': step, 'number': number, 'status': 'completed', 'conclusion': 'success',
-                  'started_at': stamp(offset + number * 2), 'completed_at': stamp(offset + number * 2 + 1)}
+        steps = [{'name': step, 'number': number, 'status': 'completed',
+                  'conclusion': parallel.required_step_outcome(name, step, drop=False),
+                  'started_at': stamp(offset + number * 2), 'completed_at': stamp(offset + number * 2 +
+                    (0 if step.startswith(parallel.DROP_STEP) else 1))}
                  for number, step in enumerate(names, 1)]
         job = {'name': name, 'id': 500 + index, 'run_id': 12345, 'run_attempt': 2, 'head_sha': 'a' * 40,
                'status': 'completed', 'conclusion': 'success', 'started_at': stamp(offset),
@@ -85,6 +87,24 @@ class ParallelTests(unittest.TestCase):
         change(value)
         lines[-1] = line[:marker] + parallel.canonical(value).rstrip(b'\n')
         self.logs[job['id']] = b'\n'.join(lines) + b'\n'
+
+    def test_drop_only_accepts_three_successful_focused_checks(self):
+        self.run.update(head_branch=parallel.DROP_BRANCH, event='workflow_dispatch')
+        self.artifact['workflow_run']['head_branch'] = parallel.DROP_BRANCH
+        for job in self.jobs:
+            for step in job['steps']:
+                step['conclusion'] = parallel.required_step_outcome(job['name'], step['name'], drop=True)
+                if step['conclusion'] == 'skipped':
+                    step['started_at'] = step['completed_at'] = None
+        self.assertEqual(self.verify()['head_branch'], parallel.DROP_BRANCH)
+        for job in self.jobs[1:4]:
+            target = next(step for step in job['steps'] if step['name'].startswith(parallel.DROP_STEP))
+            target['conclusion'] = 'skipped'
+            self.reject()
+            target['conclusion'] = 'success'
+        self.run['head_branch'] = 'ordinary-release'
+        self.artifact['workflow_run']['head_branch'] = 'ordinary-release'
+        self.reject()
 
     def test_container_lifecycle_missing_unknown_failed_or_reordered_rejected(self):
         import copy
@@ -203,7 +223,9 @@ class ParallelTests(unittest.TestCase):
                     target = self.jobs[job_index]['steps']
                     if mutation == 'missing': target.pop(step_index)
                     if mutation == 'duplicate': target.insert(step_index, copy.deepcopy(target[step_index]))
-                    if mutation == 'skipped': target[step_index]['conclusion'] = 'skipped'
+                    if mutation == 'skipped':
+                        target[step_index]['conclusion'] = ('success' if step['conclusion'] == 'skipped'
+                                                           else 'skipped')
                     if mutation == 'failure': target[step_index]['conclusion'] = 'failure'
                     if mutation == 'number_bool': target[step_index]['number'] = True
                     if mutation == 'missing' and step['name'] in ('Set up job', 'Complete job'):

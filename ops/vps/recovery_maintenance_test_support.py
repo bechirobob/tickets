@@ -35,6 +35,11 @@ PRE_BOX_OFFICE_DEPLOY_BLOB = '268260bd7642ee1430568aaeeff0a788389535e8'
 
 def restore_box_office_deploy(raw):
     """Only the exact checked-in overlay may restore the earlier reviewed byte shape."""
+    if digest(raw) == 'a78748aeaa160c7bb3824b5b32ee828403dae287':
+        focused_paths = b"      - 'ops/vps/parallel_candidate.py'\n      - 'ops/vps/test_parallel_candidate.py'\n"
+        assert raw.count(focused_paths) == 1
+        raw = raw.replace(focused_paths, b'', 1)
+        assert digest(raw) == '0407663ab732b9f38cb9bf5bd4551459931f185e'
     if digest(raw) == '0407663ab732b9f38cb9bf5bd4551459931f185e':
         drop_pins = b'          BECORE_DROP_ART_BASE: d671a06454fd9e841455c04b12c19c40a4606ccf\n          BECORE_DROP_ART_BASE_TREE: c91de9deda42744ed3d199dd785428658d26aa92\n          BECORE_DROP_ART_SNAPSHOT: cc5328f3d7390ed860faf953cd0c9dab4f7848d0\n          BECORE_DROP_ART_SNAPSHOT_TREE: bd5297b46c16acec917d029ac215b5b94d54d145\n'
         assert raw.count(drop_pins) == 1
