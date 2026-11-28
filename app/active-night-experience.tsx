@@ -19,6 +19,7 @@ import {
 import type { CSSProperties } from "react";
 import { useState } from "react";
 import EventExplorer from "./event-explorer";
+import DropCampaignArtwork from "./drop-campaign-artwork";
 import { eventImageUrl } from "./event-images";
 import type { CustomerEvent } from "../lib/customer-screen";
 import RoomPreviewCarousel, { useRoomPlayback } from "./room-preview-carousel";
@@ -110,6 +111,7 @@ export default function ActiveNightExperience({ events }: { events: CustomerEven
 
     <section className="night-drop night-drop--compact" id="drop">
       <div className="compact-section-head"><div><p className="night-kicker"><span /> The Drop / Accra</p><h2>Where are we going?</h2></div></div>
+      <DropCampaignArtwork />
       <EventExplorer events={events} featuredSlug={active?.slug} />
       {events.length > 0 && <div className="box-office-drop-actions"><ActionLink href="/events" icon={<CalendarDays size={16} />}>Browse all events</ActionLink></div>}
     </section>

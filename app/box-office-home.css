@@ -194,3 +194,16 @@ body main > .box-office-footer :is(p, a) {color:#e3d4db}
 body main > .box-office-footer a {
  display:inline-flex;align-items:center;min-height:44px;
 }
+
+/* The artwork slides independently of the event grid. */
+.drop-campaign { margin: 0 0 22px; max-width: 940px; }
+.drop-campaign__strip { overflow-x: auto; border-radius: 12px; scrollbar-width: none; scroll-snap-type: x mandatory; }
+.drop-campaign__strip::-webkit-scrollbar { display: none; }
+.drop-campaign__strip:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+.drop-campaign__panels { display: flex; }
+.drop-campaign__panels img { display: block; flex: 0 0 calc(100% / 3); width: calc(100% / 3); height: auto; aspect-ratio: 4 / 5; scroll-snap-align: start; }
+@media (max-width: 640px) {
+  .drop-campaign { margin-bottom: 17px; }
+  .drop-campaign__panels img { flex-basis: 79%; width: 79%; }
+  .drop-campaign__panels img:last-child { scroll-snap-align: end; }
+}
