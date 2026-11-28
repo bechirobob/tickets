@@ -24,6 +24,16 @@ CONTROLS = frozenset({
 CANVAS_CONTROLS = CONTROLS - {'ops/vps/test_audit_readiness.py'}
 UNIFIED_CONTROLS = CANVAS_CONTROLS
 DROP_ART_CONTROLS = UNIFIED_CONTROLS | {'.github/workflows/candidate-parallel-checks.yml', 'ops/vps/parallel_candidate.py', 'ops/vps/parallel_candidate_retry.py', 'ops/vps/test_parallel_candidate.py', 'tests/test_candidate_parallel_workflow.py'}
+DROP_HOME_LIVE = '22aebe0b35d9cb8a7f9832c2248ed3ccd1e25f9c'
+DROP_HOME_BASE_TREE = '41441a91b648728fd92ebb7ae8a9ff07c0201c02'
+DROP_HOME_SNAPSHOT = 'dbf16b3844593239b32f018774f4f6c1a0d842c9'
+DROP_HOME_SNAPSHOT_TREE = '18ab29f9756900f4c84eb7df36ab07ee5884e48c'
+DROP_HOME_CONTROLS = frozenset({
+    'ops/vps/code-release.py',
+    'ops/vps/test_code_release.py',
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/test_box_office_standby_boundary.py',
+})
 SHA = re.compile(r'[a-f0-9]{40}\Z')
 
 
@@ -120,6 +130,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=DROP_ART_CONTROLS,
                 base=os.environ['BECORE_DROP_ART_BASE'], base_tree=os.environ['BECORE_DROP_ART_BASE_TREE'],
                 snapshot=os.environ['BECORE_DROP_ART_SNAPSHOT'], snapshot_tree=os.environ['BECORE_DROP_ART_SNAPSHOT_TREE'])
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', DROP_HOME_LIVE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), DROP_HOME_LIVE, context['head'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=DROP_HOME_CONTROLS,
+                base=DROP_HOME_LIVE, base_tree=DROP_HOME_BASE_TREE,
+                snapshot=DROP_HOME_SNAPSHOT, snapshot_tree=DROP_HOME_SNAPSHOT_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact Box Office VPS-only release; Cloudflare untouched.')
