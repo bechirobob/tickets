@@ -4495,8 +4495,71 @@ def verify_box_unified_host_scope(expected, changes, proof, *, enable_crypto, en
                 and not migration_plan(changes), 'Unified Box Office requires exact code-only source inventory.')
 
 
+# Exact December campaign release, independent of the Cloudflare standby.
+DROP_ART_LIVE = 'd671a06454fd9e841455c04b12c19c40a4606ccf'
+DROP_ART_BASE_TREE = 'c91de9deda42744ed3d199dd785428658d26aa92'
+DROP_ART_SNAPSHOT = '5ff35498f37ce49111ded6a0a0928da4e253b783'
+DROP_ART_SNAPSHOT_TREE = '611087b33af557c6d526d103351952551cbc6ee0'
+DROP_ART_CANDIDATE_BRANCH = 'release/tickets-drop-artwork-20261128'
+DROP_ART_CONTROLS = BOX_UNIFIED_CONTROLS
+DROP_ART_BLOBS = {
+    'mobile/vite.config.ts': 'ce5d0db44c91b1817aa55260bae5452273adf536',
+    'app/active-night-experience.tsx': '33916eb20372705dde372c04b3d3eeb93ddd728b',
+    'app/box-office-home.css': '71381adae9e8c71ee825bf1ff97c26c9cff1373c',
+    'app/drop-campaign-artwork.tsx': 'c421619f508f5869b2660b234733f6b7d9a3f993',
+    'public/campaigns/find-the-z-1.webp': 'cc453739b507f3a3119f9c93e21cbcecf1ed1282',
+    'public/campaigns/find-the-z-2.webp': '3ee63cf2bb76eb38435d8c1bf9bdea7249d1b6d9',
+    'public/campaigns/find-the-z-3.webp': 'c01607d1f4608a871364c0143ad7b92c64846e90',
+    'tests/e2e/drop-campaign.spec.ts': 'ba0cc81a4e5d738e2a1e70c07e753298d40118f7',
+}
+
+
+def reviewed_drop_art_application_blobs(expected, source):
+    require(expected == DROP_ART_LIVE, 'Drop artwork live baseline differs.')
+    for revision, tree in ((expected, DROP_ART_BASE_TREE), (DROP_ART_SNAPSHOT, DROP_ART_SNAPSHOT_TREE)):
+        require(git('rev-parse', revision + '^{tree}') == tree, 'Drop artwork reviewed tree differs.')
+    require(git('rev-list', '--parents', '-n', '1', DROP_ART_SNAPSHOT) == DROP_ART_SNAPSHOT + ' ' + expected,
+            'Drop artwork snapshot must be an exact child of the live release.')
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(trusted not in (expected, DROP_ART_SNAPSHOT, source),
+            'Drop artwork requires independently merged controls.')
+    for before, after in ((expected, trusted), (DROP_ART_SNAPSHOT, source)):
+        require(git('merge-base', before, after) == before, 'Drop artwork reviewed ancestry differs.')
+    base, snapshot = rsc_patch_tree_entries(expected), rsc_patch_tree_entries(DROP_ART_SNAPSHOT)
+    control, candidate = rsc_patch_tree_entries(trusted), rsc_patch_tree_entries(source)
+    require(DROP_ART_CONTROLS.isdisjoint(DROP_ART_BLOBS), 'Drop artwork app and controls overlap.')
+    reviewed = {**base, **{name: ('100644', blob) for name, blob in DROP_ART_BLOBS.items()}}
+    require(snapshot == reviewed and all(base.get(name) != snapshot[name] for name in DROP_ART_BLOBS),
+            'Drop artwork snapshot path, byte or mode inventory differs.')
+    require({name for name in base.keys() | control.keys() if base.get(name) != control.get(name)}
+            == DROP_ART_CONTROLS, 'Drop artwork controls changed outside reviewed scope.')
+    require(all(control.get(name, (None,))[0] == '100644' for name in DROP_ART_CONTROLS),
+            'Drop artwork trusted controls must be regular files.')
+    reviewed.update({name: control[name] for name in DROP_ART_CONTROLS})
+    require(candidate == reviewed, 'Drop artwork complete source inventory differs.')
+    return {name: candidate[name][1] for name in DROP_ART_BLOBS.keys() | DROP_ART_CONTROLS}
+
+
+def verify_drop_art_host_scope(expected, changes, proof, *, enable_crypto, enable_first_host, recover_prepared):
+    candidate = proof.get('candidateVerification') or {}
+    if expected == DROP_ART_LIVE or candidate.get('head_branch') == DROP_ART_CANDIDATE_BRANCH:
+        require(expected == DROP_ART_LIVE
+                and candidate.get('head_branch') == DROP_ART_CANDIDATE_BRANCH
+                and candidate.get('event') == 'workflow_dispatch'
+                and candidate.get('schema') == 'tickets-parallel-candidate/v2',
+                'Drop artwork host transaction requires exact parallel candidate proof.')
+        require(not enable_crypto and not enable_first_host and not recover_prepared,
+                'Drop artwork must preserve runtime configuration and normal recovery guards.')
+        require(len(changes) == len(set(changes))
+                and set(changes) == DROP_ART_BLOBS.keys() | DROP_ART_CONTROLS
+                and not migration_plan(changes), 'Drop artwork requires exact code-only source inventory.')
+
+
 def reviewed_application_blobs(expected, source):
     """Select each exact application tree only from its approved live baseline."""
+    if expected == DROP_ART_LIVE:
+        return reviewed_drop_art_application_blobs(expected, source)
     if expected == BOX_UNIFIED_LIVE:
         return reviewed_box_unified_application_blobs(expected, source)
     if expected == BOX_IPHONE_LIVE:
@@ -4629,6 +4692,9 @@ def vetted_changes(expected, source):
         require(before.count(original) == 1 and after == before.replace(
             original, "'SEEV_ENABLED', 'SEEV_CRYPTO_ENABLED', 'SEEV_ENVIRONMENT',"),
             "Only the vetted crypto configuration-name addition is permitted.")
+    if expected == DROP_ART_LIVE:
+        require(not migration_plan(changed), 'Drop artwork cannot introduce migrations.')
+        return changed
     if expected == BOX_UNIFIED_LIVE:
         require(not migration_plan(changed), 'Unified Box Office cannot introduce migrations.')
         return changed
@@ -4926,7 +4992,7 @@ def admitted_parallel_ref(event, branch):
     # Preserve historical admission; only this reviewed release gains a manual ref.
     return (branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
-                branch in (BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
+                branch in (DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
 
 
 def verify_combined_parallel_scope(candidate, expected, source):
@@ -4981,6 +5047,14 @@ def verify_box_unified_parallel_scope(candidate, expected, source, candidate_mod
                 and candidate.get("event") == "workflow_dispatch",
                 "Unified Box Office requires its exact parallel candidate.")
         reviewed_box_unified_application_blobs(expected, source)
+
+
+def verify_drop_art_parallel_scope(candidate, expected, source, candidate_mode="parallel-v1"):
+    if expected == DROP_ART_LIVE or candidate.get("head_branch") == DROP_ART_CANDIDATE_BRANCH:
+        require(candidate_mode == "parallel-v1" and candidate.get("head_branch") == DROP_ART_CANDIDATE_BRANCH
+                and candidate.get("event") == "workflow_dispatch",
+                "Drop artwork requires its exact parallel candidate.")
+        reviewed_drop_art_application_blobs(expected, source)
 
 
 def verify_installment_parallel_scope(candidate, expected, source, candidate_mode="parallel-v1"):
@@ -5304,6 +5378,7 @@ def verify_ci(args):
     verify_box_office_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_box_iphone_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_box_unified_parallel_scope(candidate, args.expected, args.source, candidate_mode)
+    verify_drop_art_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_installment_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_room_refresh_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_customer_parallel_scope(candidate, args.expected, args.source, candidate_mode)
@@ -6336,6 +6411,9 @@ class Deployment:
         verify_box_unified_host_scope(self.expected, changes, self.proof,
                                      enable_crypto=self.enable_crypto, enable_first_host=self.enable_first_host,
                                      recover_prepared=self.recover_prepared)
+        verify_drop_art_host_scope(self.expected, changes, self.proof,
+                                   enable_crypto=self.enable_crypto, enable_first_host=self.enable_first_host,
+                                   recover_prepared=self.recover_prepared)
         if self.expected == INSTALLMENT_LIVE:
             require(not self.enable_crypto and not self.enable_first_host,
                     "Installments must preserve runtime configuration.")
