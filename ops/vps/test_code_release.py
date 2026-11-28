@@ -4022,10 +4022,11 @@ BOX_UNIFIED_TEST_CONTROLS = {
 }
 
 
-DROP_ART_OPERATOR_BLOB = '40b4b29d3997663502a75c5e9db2afeab5cdca7b'
+DROP_ART_OPERATOR_BLOB = 'a31486b8c20b3f078a44cb87183fbb30383ef99a'
 DROP_ART_TEST_CONTROLS = {
+    'ops/vps/test_box_office_standby_boundary.py': ('100644', 'a64cd0b8bf4b5a8ac3b98907fcdfe3167ccd0d5e'),
     '.github/workflows/deploy.yml': ('100644', '392b8f2136e42afe7d3c62700c48faf331eb1e10'),
-    'ops/vps/box_office_standby_boundary.py': ('100644', '943b9799aa33deea9918a3e962ed239944fb4adf'),
+    'ops/vps/box_office_standby_boundary.py': ('100644', '34ed7ae688d6378a08e2af11067775816a726cdd'),
     'ops/vps/code-release.py': ('100644', '03276decd2897141e49a2b6cfd3b611f802d3fd6'),
     'ops/vps/recovery_maintenance_test_support.py': ('100644', 'a9f37379bcb8f7c3292624325b690d3a925eafcf'),
     'tests/browser-environment.test.mjs': ('100644', '96248dbae0312d40b368dcb5a09ac72f9888667a'),

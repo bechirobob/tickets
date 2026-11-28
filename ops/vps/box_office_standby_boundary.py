@@ -23,7 +23,7 @@ CONTROLS = frozenset({
 # activated Box Office merge, not on the older pre-redesign baseline.
 CANVAS_CONTROLS = CONTROLS - {'ops/vps/test_audit_readiness.py'}
 UNIFIED_CONTROLS = CANVAS_CONTROLS
-DROP_ART_CONTROLS = UNIFIED_CONTROLS - {'ops/vps/test_box_office_standby_boundary.py'}
+DROP_ART_CONTROLS = UNIFIED_CONTROLS
 SHA = re.compile(r'[a-f0-9]{40}\Z')
 
 

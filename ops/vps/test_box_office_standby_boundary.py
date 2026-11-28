@@ -77,7 +77,9 @@ class StandbyBoundaryTests(unittest.TestCase):
                 BECORE_CANVAS_BASE=self.head, BECORE_CANVAS_BASE_TREE=self.rev_tree(self.head),
                 BECORE_CANVAS_SNAPSHOT=snapshot, BECORE_CANVAS_SNAPSHOT_TREE=self.rev_tree(snapshot),
                 BECORE_UNIFIED_BASE=self.head, BECORE_UNIFIED_BASE_TREE=self.rev_tree(self.head),
-                BECORE_UNIFIED_SNAPSHOT='f' * 40, BECORE_UNIFIED_SNAPSHOT_TREE='f' * 40)
+                BECORE_UNIFIED_SNAPSHOT='f' * 40, BECORE_UNIFIED_SNAPSHOT_TREE='f' * 40,
+                BECORE_DROP_ART_BASE=self.head, BECORE_DROP_ART_BASE_TREE=self.rev_tree(self.head),
+                BECORE_DROP_ART_SNAPSHOT='f' * 40, BECORE_DROP_ART_SNAPSHOT_TREE='f' * 40)
             if missing:
                 del env[missing]
             result = subprocess.run([sys.executable, '-I', boundary.__file__], cwd=self.root, env=env,
@@ -147,7 +149,9 @@ class StandbyBoundaryTests(unittest.TestCase):
                     BECORE_CANVAS_BASE=self.head, BECORE_CANVAS_BASE_TREE=self.rev_tree(self.head),
                     BECORE_CANVAS_SNAPSHOT=canvas_snapshot, BECORE_CANVAS_SNAPSHOT_TREE=self.rev_tree(canvas_snapshot),
                     BECORE_UNIFIED_BASE=active, BECORE_UNIFIED_BASE_TREE=self.rev_tree(active),
-                    BECORE_UNIFIED_SNAPSHOT=snapshot, BECORE_UNIFIED_SNAPSHOT_TREE=self.rev_tree(snapshot))
+                    BECORE_UNIFIED_SNAPSHOT=snapshot, BECORE_UNIFIED_SNAPSHOT_TREE=self.rev_tree(snapshot),
+                    BECORE_DROP_ART_BASE=deployed, BECORE_DROP_ART_BASE_TREE=self.rev_tree(deployed),
+                    BECORE_DROP_ART_SNAPSHOT='f' * 40, BECORE_DROP_ART_SNAPSHOT_TREE='f' * 40)
                 result = subprocess.run([sys.executable, '-I', boundary.__file__], cwd=self.root,
                                         env=env | overrides, capture_output=True, timeout=15)
                 return result.returncode, output.read_text() if output.exists() else ''
@@ -166,6 +170,15 @@ class StandbyBoundaryTests(unittest.TestCase):
         self.git('reset', '--hard', deployed)
         self.put('app/ordinary.tsx', 'unrelated future change')
         self.assertEqual(classify(deployed, self.commit('later ordinary push')), (0, 'allow_cloudflare=true\n'))
+
+    def test_drop_artwork_exact_release_skips_standby_and_drift_fails_closed(self):
+        trusted, snapshot, head = self.canvas_fixture()
+        context = dict(before=trusted, head=head, base=self.head, base_tree=self.rev_tree(self.head),
+                       snapshot=snapshot, snapshot_tree=self.rev_tree(snapshot), controls=boundary.DROP_ART_CONTROLS)
+        self.assertFalse(self.outcome(**context))
+        self.put('public/unreviewed.webp', 'unreviewed bytes')
+        with self.assertRaisesRegex(boundary.BoundaryError, 'merge tree differs'):
+            self.outcome(**(context | {'head': self.commit('unexpected file')}))
 
     def test_unrelated_push_without_pending_controls_still_allows(self):
         self.git('checkout', '-q', '--detach', self.base)

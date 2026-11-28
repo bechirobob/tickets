@@ -4501,7 +4501,7 @@ DROP_ART_BASE_TREE = 'c91de9deda42744ed3d199dd785428658d26aa92'
 DROP_ART_SNAPSHOT = '1666494abaf53c793e48045fc2e43a68736ec608'
 DROP_ART_SNAPSHOT_TREE = '1ead16c412f7dd5d54631bc5c1ddbebeea7a1c70'
 DROP_ART_CANDIDATE_BRANCH = 'release/tickets-drop-artwork-20261128'
-DROP_ART_CONTROLS = BOX_UNIFIED_CONTROLS - {'ops/vps/test_box_office_standby_boundary.py'}
+DROP_ART_CONTROLS = BOX_UNIFIED_CONTROLS
 DROP_ART_BLOBS = {
     'app/active-night-experience.tsx': '33916eb20372705dde372c04b3d3eeb93ddd728b',
     'app/box-office-home.css': '71381adae9e8c71ee825bf1ff97c26c9cff1373c',
