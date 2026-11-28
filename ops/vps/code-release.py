@@ -4498,11 +4498,12 @@ def verify_box_unified_host_scope(expected, changes, proof, *, enable_crypto, en
 # Exact December campaign release, independent of the Cloudflare standby.
 DROP_ART_LIVE = 'd671a06454fd9e841455c04b12c19c40a4606ccf'
 DROP_ART_BASE_TREE = 'c91de9deda42744ed3d199dd785428658d26aa92'
-DROP_ART_SNAPSHOT = '1c801ad01a0bb9099251e6a8c4752102ed80e560'
-DROP_ART_SNAPSHOT_TREE = 'f38cc1a1262bd3e83a92974d8c34d7e77be3810a'
+DROP_ART_SNAPSHOT = '5ff35498f37ce49111ded6a0a0928da4e253b783'
+DROP_ART_SNAPSHOT_TREE = '611087b33af557c6d526d103351952551cbc6ee0'
 DROP_ART_CANDIDATE_BRANCH = 'release/tickets-drop-artwork-20261128'
 DROP_ART_CONTROLS = BOX_UNIFIED_CONTROLS
 DROP_ART_BLOBS = {
+    'mobile/vite.config.ts': 'ce5d0db44c91b1817aa55260bae5452273adf536',
     'app/active-night-experience.tsx': '33916eb20372705dde372c04b3d3eeb93ddd728b',
     'app/box-office-home.css': '71381adae9e8c71ee825bf1ff97c26c9cff1373c',
     'app/drop-campaign-artwork.tsx': 'c421619f508f5869b2660b234733f6b7d9a3f993',
