@@ -4498,8 +4498,8 @@ def verify_box_unified_host_scope(expected, changes, proof, *, enable_crypto, en
 # Exact December campaign release, independent of the Cloudflare standby.
 DROP_ART_LIVE = 'd671a06454fd9e841455c04b12c19c40a4606ccf'
 DROP_ART_BASE_TREE = 'c91de9deda42744ed3d199dd785428658d26aa92'
-DROP_ART_SNAPSHOT = '5ff35498f37ce49111ded6a0a0928da4e253b783'
-DROP_ART_SNAPSHOT_TREE = '611087b33af557c6d526d103351952551cbc6ee0'
+DROP_ART_SNAPSHOT = 'cc5328f3d7390ed860faf953cd0c9dab4f7848d0'
+DROP_ART_SNAPSHOT_TREE = 'bd5297b46c16acec917d029ac215b5b94d54d145'
 DROP_ART_CANDIDATE_BRANCH = 'release/tickets-drop-artwork-20261128'
 DROP_ART_CONTROLS = BOX_UNIFIED_CONTROLS
 DROP_ART_BLOBS = {
@@ -4510,7 +4510,7 @@ DROP_ART_BLOBS = {
     'public/campaigns/find-the-z-1.webp': 'cc453739b507f3a3119f9c93e21cbcecf1ed1282',
     'public/campaigns/find-the-z-2.webp': '3ee63cf2bb76eb38435d8c1bf9bdea7249d1b6d9',
     'public/campaigns/find-the-z-3.webp': 'c01607d1f4608a871364c0143ad7b92c64846e90',
-    'tests/e2e/drop-campaign.spec.ts': 'ba0cc81a4e5d738e2a1e70c07e753298d40118f7',
+    'tests/e2e/drop-campaign.spec.ts': 'b3694d6013da9b648c53c16d84e3e009e3dd0e40',
 }
 
 
