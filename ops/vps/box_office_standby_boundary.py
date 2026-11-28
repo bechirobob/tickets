@@ -34,6 +34,15 @@ DROP_HOME_CONTROLS = frozenset({
     'ops/vps/box_office_standby_boundary.py',
     'ops/vps/test_box_office_standby_boundary.py',
 })
+SEEV_ROTATION_LIVE = 'bbb8db82bd239f0000e8693499aa0f6cd2114247'
+SEEV_ROTATION_BASE_TREE = '2853eb39d97cbe7ae4fb80a2cd906b0adeadb104'
+SEEV_ROTATION_SNAPSHOT = 'd05ea2d0f53d74dad6c95f315ea5ed317c3650c7'
+SEEV_ROTATION_SNAPSHOT_TREE = '19b32490756471a5be8bc9bf262dc24e78c76357'
+SEEV_ROTATION_CONTROLS = frozenset({
+    'ops/vps/code-release.py',
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/test_box_office_standby_boundary.py',
+})
 SHA = re.compile(r'[a-f0-9]{40}\Z')
 
 
@@ -136,6 +145,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=DROP_HOME_CONTROLS,
                 base=DROP_HOME_LIVE, base_tree=DROP_HOME_BASE_TREE,
                 snapshot=DROP_HOME_SNAPSHOT, snapshot_tree=DROP_HOME_SNAPSHOT_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', SEEV_ROTATION_LIVE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), SEEV_ROTATION_LIVE, context['head'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=SEEV_ROTATION_CONTROLS,
+                base=SEEV_ROTATION_LIVE, base_tree=SEEV_ROTATION_BASE_TREE,
+                snapshot=SEEV_ROTATION_SNAPSHOT, snapshot_tree=SEEV_ROTATION_SNAPSHOT_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact Box Office VPS-only release; Cloudflare untouched.')
