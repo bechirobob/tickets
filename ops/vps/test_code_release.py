@@ -4028,7 +4028,7 @@ DROP_ART_TEST_CONTROLS = {
     '.github/workflows/deploy.yml': ('100644', '0407663ab732b9f38cb9bf5bd4551459931f185e'),
     'ops/vps/box_office_standby_boundary.py': ('100644', '34ed7ae688d6378a08e2af11067775816a726cdd'),
     'ops/vps/code-release.py': ('100644', DROP_ART_OPERATOR_BLOB),
-    'ops/vps/recovery_maintenance_test_support.py': ('100644', '8d616b451ecd7349cee5bd682b19cb422051223a'),
+    'ops/vps/recovery_maintenance_test_support.py': ('100644', '48c00094cf67774298d92ae04d1cd8acae7fe41c'),
     'tests/browser-environment.test.mjs': ('100644', '5218c7ed98669a9e2ff344d7403871cfb2a92d6c'),
     'tests/d1-recovery-privacy.test.mjs': ('100644', '1dc2b9b0bb31bf0e5dce065aa359f44536cd4cbf'),
 }
