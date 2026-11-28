@@ -2999,6 +2999,15 @@ def download_retry_historical_workflow(name, raw):
     raw = production_audit_historical_workflow(name, raw)
     digest = lambda value: release.hashlib.sha1(b'blob ' + str(len(value)).encode() + b'\0' + value).hexdigest()
     expected = DOWNLOAD_RETRY_OUTPUTS.get(name)
+    if (name == '.github/workflows/candidate-parallel-checks.yml'
+            and digest(raw) == release.DROP_ART_WORKFLOW_BLOB):
+        condition = b" && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-drop-artwork-20261128')"
+        if raw.count(condition) != 30:
+            raise AssertionError('Exact focused workflow guard count differs')
+        raw = raw.replace(condition, b'')
+        raw, count = re.subn(rb'      - name: Verify only The Drop and its event link \([^)]+\)\n(?:        [^\n]*\n){2}', b'', raw)
+        if count != 3 or digest(raw) != '7256549ed343b8308553c01f8591379515460c28':
+            raise AssertionError('Focused workflow changed the historical full-test behavior')
     if name not in DOWNLOAD_RETRY_WORKFLOW_BASE or expected is None or digest(raw) != expected[1]:
         return raw
     for start, end, historical in reversed(DOWNLOAD_RETRY_WORKFLOW_REVERSE[name]):
@@ -4022,15 +4031,20 @@ BOX_UNIFIED_TEST_CONTROLS = {
 }
 
 
-DROP_ART_OPERATOR_BLOB = 'c28bf8d0248c77e4e37d8ade4485d4bfb58739bc'
+DROP_ART_OPERATOR_BLOB = 'd733f67a829a454be9dd4323a8acc684547ce6e2'
 DROP_ART_TEST_CONTROLS = {
-    'ops/vps/test_box_office_standby_boundary.py': ('100644', 'a64cd0b8bf4b5a8ac3b98907fcdfe3167ccd0d5e'),
-    '.github/workflows/deploy.yml': ('100644', '0407663ab732b9f38cb9bf5bd4551459931f185e'),
-    'ops/vps/box_office_standby_boundary.py': ('100644', '34ed7ae688d6378a08e2af11067775816a726cdd'),
+    'ops/vps/test_box_office_standby_boundary.py': ('100644', '15bb4802f53fc09b104657d4e0f2804f6fa6f765'),
+    '.github/workflows/deploy.yml': ('100644', 'a78748aeaa160c7bb3824b5b32ee828403dae287'),
+    'ops/vps/box_office_standby_boundary.py': ('100644', '3da0c326cbf8d80795893b851872825be022ea3a'),
+    'ops/vps/recovery_maintenance_test_support.py': ('100644', 'c5f7693560d005951fc182a05da094d791d7f4bd'),
+    'tests/browser-environment.test.mjs': ('100644', '17e108194c401c630d6f1502bc65989ac3e70fee'),
+    'tests/d1-recovery-privacy.test.mjs': ('100644', '20170b5aeba6a35d040fd20078b723ab3ed29fb1'),
+    '.github/workflows/candidate-parallel-checks.yml': ('100644', '1c4433e235444bced932dfa05e84524ae00db198'),
+    'ops/vps/parallel_candidate.py': ('100644', '4347f548b64662ddce9616477999b7674b15064a'),
+    'ops/vps/parallel_candidate_retry.py': ('100644', '43ea1f62090fdcf80566de44460d2077b28b71af'),
+    'ops/vps/test_parallel_candidate.py': ('100644', '670a475960d02948317737a637ecbc08b99fe580'),
+    'tests/test_candidate_parallel_workflow.py': ('100644', '4406ff081acd739f475230311ca639b7f61d7da9'),
     'ops/vps/code-release.py': ('100644', DROP_ART_OPERATOR_BLOB),
-    'ops/vps/recovery_maintenance_test_support.py': ('100644', '48c00094cf67774298d92ae04d1cd8acae7fe41c'),
-    'tests/browser-environment.test.mjs': ('100644', '5218c7ed98669a9e2ff344d7403871cfb2a92d6c'),
-    'tests/d1-recovery-privacy.test.mjs': ('100644', '1dc2b9b0bb31bf0e5dce065aa359f44536cd4cbf'),
 }
 
 
@@ -4101,7 +4115,8 @@ def box_office_source_family(root):
         # Exact 8c77 archive inventory equals these historical pins except the two
         # preexisting release controls, both replaced by the exact overlays above.
         # The JS contract tests do not run in the archived operator layout.
-        outside_archive = {'tests/browser-environment.test.mjs', 'tests/d1-recovery-privacy.test.mjs'}
+        outside_archive = {'tests/browser-environment.test.mjs', 'tests/d1-recovery-privacy.test.mjs',
+                           'tests/test_candidate_parallel_workflow.py'}
         archive_pins = {**BOX_OFFICE_TEST_CONTROLS, **controls} if iphone or unified or drop_art else controls
         if drop_art:
             archive_pins = {**BOX_OFFICE_TEST_CONTROLS, **BOX_UNIFIED_TEST_CONTROLS, **controls}

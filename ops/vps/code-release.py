@@ -4501,7 +4501,8 @@ DROP_ART_BASE_TREE = 'c91de9deda42744ed3d199dd785428658d26aa92'
 DROP_ART_SNAPSHOT = 'cc5328f3d7390ed860faf953cd0c9dab4f7848d0'
 DROP_ART_SNAPSHOT_TREE = 'bd5297b46c16acec917d029ac215b5b94d54d145'
 DROP_ART_CANDIDATE_BRANCH = 'release/tickets-drop-artwork-20261128'
-DROP_ART_CONTROLS = BOX_UNIFIED_CONTROLS
+DROP_ART_WORKFLOW_BLOB = '1c4433e235444bced932dfa05e84524ae00db198'
+DROP_ART_CONTROLS = BOX_UNIFIED_CONTROLS | {'.github/workflows/candidate-parallel-checks.yml', 'ops/vps/parallel_candidate.py', 'ops/vps/parallel_candidate_retry.py', 'ops/vps/test_parallel_candidate.py', 'tests/test_candidate_parallel_workflow.py'}
 DROP_ART_BLOBS = {
     'mobile/vite.config.ts': 'ce5d0db44c91b1817aa55260bae5452273adf536',
     'app/active-night-experience.tsx': '33916eb20372705dde372c04b3d3eeb93ddd728b',
@@ -4547,7 +4548,8 @@ def verify_drop_art_host_scope(expected, changes, proof, *, enable_crypto, enabl
         require(expected == DROP_ART_LIVE
                 and candidate.get('head_branch') == DROP_ART_CANDIDATE_BRANCH
                 and candidate.get('event') == 'workflow_dispatch'
-                and candidate.get('schema') == 'tickets-parallel-candidate/v2',
+                and candidate.get('schema') == 'tickets-parallel-candidate/v2'
+                and candidate.get('workflow_blob') == DROP_ART_WORKFLOW_BLOB,
                 'Drop artwork host transaction requires exact parallel candidate proof.')
         require(not enable_crypto and not enable_first_host and not recover_prepared,
                 'Drop artwork must preserve runtime configuration and normal recovery guards.')
@@ -5054,6 +5056,8 @@ def verify_drop_art_parallel_scope(candidate, expected, source, candidate_mode="
         require(candidate_mode == "parallel-v1" and candidate.get("head_branch") == DROP_ART_CANDIDATE_BRANCH
                 and candidate.get("event") == "workflow_dispatch",
                 "Drop artwork requires its exact parallel candidate.")
+        require(git('rev-parse', source + ':.github/workflows/candidate-parallel-checks.yml') == DROP_ART_WORKFLOW_BLOB,
+                'Drop artwork requires its reviewed focused browser workflow.')
         reviewed_drop_art_application_blobs(expected, source)
 
 

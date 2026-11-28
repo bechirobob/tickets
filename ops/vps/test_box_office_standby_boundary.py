@@ -56,11 +56,11 @@ class StandbyBoundaryTests(unittest.TestCase):
     def outcome(self, **overrides):
         return boundary.allow_cloudflare(self.root, **(self.context | overrides))
 
-    def canvas_fixture(self):
+    def canvas_fixture(self, controls=boundary.CANVAS_CONTROLS):
         self.put('app/page.tsx', 'reviewed follow-up visual')
         snapshot = self.commit('follow-up app only')
         self.git('checkout', '-q', '--detach', self.head)
-        for path in boundary.CANVAS_CONTROLS:
+        for path in controls:
             self.put(path, 'reviewed independent follow-up controls')
         trusted = self.commit('follow-up controls only')
         self.git('merge', '--no-ff', '-m', 'exact follow-up and independent controls', snapshot)
@@ -172,7 +172,7 @@ class StandbyBoundaryTests(unittest.TestCase):
         self.assertEqual(classify(deployed, self.commit('later ordinary push')), (0, 'allow_cloudflare=true\n'))
 
     def test_drop_artwork_exact_release_skips_standby_and_drift_fails_closed(self):
-        trusted, snapshot, head = self.canvas_fixture()
+        trusted, snapshot, head = self.canvas_fixture(boundary.DROP_ART_CONTROLS)
         context = dict(before=trusted, head=head, base=self.head, base_tree=self.rev_tree(self.head),
                        snapshot=snapshot, snapshot_tree=self.rev_tree(snapshot), controls=boundary.DROP_ART_CONTROLS)
         self.assertFalse(self.outcome(**context))

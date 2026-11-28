@@ -69,7 +69,7 @@ def _steps(job, inventory, failure_step=None):
         if title in expected:
             declared.append(title)
             conclusion = ('failure' if title == failure_step else
-                          'skipped' if failure_seen else 'success')
+                          'skipped' if failure_seen else v2.required_step_outcome(name, title, drop=False))
             require(step['conclusion'] == conclusion, 'Failed, executed downstream or skipped prior gate')
             if title == failure_step: failure_seen = True
         else:
