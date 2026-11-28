@@ -4515,37 +4515,66 @@ DROP_ART_BLOBS = {
 }
 
 
+DROP_HOME_LIVE = '22aebe0b35d9cb8a7f9832c2248ed3ccd1e25f9c'
+DROP_HOME_BASE_TREE = '41441a91b648728fd92ebb7ae8a9ff07c0201c02'
+DROP_HOME_SNAPSHOT = 'dbf16b3844593239b32f018774f4f6c1a0d842c9'
+DROP_HOME_SNAPSHOT_TREE = '18ab29f9756900f4c84eb7df36ab07ee5884e48c'
+DROP_HOME_CONTROLS = frozenset({
+    'ops/vps/code-release.py',
+    'ops/vps/test_code_release.py',
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/test_box_office_standby_boundary.py',
+})
+DROP_HOME_BLOBS = {
+    'app/active-night-experience.tsx': 'c9668027a1dfe096c64786486c977f2d9b4470eb',
+    'app/box-office-home.css': '584da9788174bc091b77084f7603965a720ca7c4',
+    'tests/e2e/drop-campaign.spec.ts': '609ac48d58429858782fccd85e81576a92caeaf6',
+    'tests/e2e/mobile-app-behavior.spec.ts': '5d9aef95152eaaa8fb041c72b19d0641cea05ce5',
+    'tests/e2e/public-journey.spec.ts': 'c1b3562af637cb2d0a023f69696a8095ba2fd77b',
+    'tests/mobile-ui.test.mjs': '6e994198022f77db5596cc747c65bb22cb6d1ac3',
+    'mobile/tests/app.spec.ts': 'b15ee1b2919b0839e386e0dc3b5cedbef38f6609',
+}
+
+
 def reviewed_drop_art_application_blobs(expected, source):
-    require(expected == DROP_ART_LIVE, 'Drop artwork live baseline differs.')
-    for revision, tree in ((expected, DROP_ART_BASE_TREE), (DROP_ART_SNAPSHOT, DROP_ART_SNAPSHOT_TREE)):
+    require(expected in (DROP_ART_LIVE, DROP_HOME_LIVE), 'Drop artwork live baseline differs.')
+    home = expected == DROP_HOME_LIVE
+    base_tree, app_snapshot, app_tree, app_blobs, controls = (
+        (DROP_HOME_BASE_TREE, DROP_HOME_SNAPSHOT, DROP_HOME_SNAPSHOT_TREE,
+         DROP_HOME_BLOBS, DROP_HOME_CONTROLS) if home else
+        (DROP_ART_BASE_TREE, DROP_ART_SNAPSHOT, DROP_ART_SNAPSHOT_TREE,
+         DROP_ART_BLOBS, DROP_ART_CONTROLS))
+    for revision, tree in ((expected, base_tree), (app_snapshot, app_tree)):
         require(git('rev-parse', revision + '^{tree}') == tree, 'Drop artwork reviewed tree differs.')
-    require(git('rev-list', '--parents', '-n', '1', DROP_ART_SNAPSHOT) == DROP_ART_SNAPSHOT + ' ' + expected,
+    require(git('rev-list', '--parents', '-n', '1', app_snapshot) == app_snapshot + ' ' + expected,
             'Drop artwork snapshot must be an exact child of the live release.')
     verify_trusted_operator(source)
     trusted = os.environ['BECORE_TRUSTED_BASE']
-    require(trusted not in (expected, DROP_ART_SNAPSHOT, source),
+    require(trusted not in (expected, app_snapshot, source),
             'Drop artwork requires independently merged controls.')
-    for before, after in ((expected, trusted), (DROP_ART_SNAPSHOT, source)):
+    for before, after in ((expected, trusted), (app_snapshot, source)):
         require(git('merge-base', before, after) == before, 'Drop artwork reviewed ancestry differs.')
-    base, snapshot = rsc_patch_tree_entries(expected), rsc_patch_tree_entries(DROP_ART_SNAPSHOT)
+    base, snapshot = rsc_patch_tree_entries(expected), rsc_patch_tree_entries(app_snapshot)
     control, candidate = rsc_patch_tree_entries(trusted), rsc_patch_tree_entries(source)
-    require(DROP_ART_CONTROLS.isdisjoint(DROP_ART_BLOBS), 'Drop artwork app and controls overlap.')
-    reviewed = {**base, **{name: ('100644', blob) for name, blob in DROP_ART_BLOBS.items()}}
-    require(snapshot == reviewed and all(base.get(name) != snapshot[name] for name in DROP_ART_BLOBS),
+    require(controls.isdisjoint(app_blobs), 'Drop artwork app and controls overlap.')
+    reviewed = {**base, **{name: ('100644', blob) for name, blob in app_blobs.items()}}
+    require(snapshot == reviewed and all(base.get(name) != snapshot[name] for name in app_blobs),
             'Drop artwork snapshot path, byte or mode inventory differs.')
     require({name for name in base.keys() | control.keys() if base.get(name) != control.get(name)}
-            == DROP_ART_CONTROLS, 'Drop artwork controls changed outside reviewed scope.')
-    require(all(control.get(name, (None,))[0] == '100644' for name in DROP_ART_CONTROLS),
+            == controls, 'Drop artwork controls changed outside reviewed scope.')
+    require(all(control.get(name, (None,))[0] == '100644' for name in controls),
             'Drop artwork trusted controls must be regular files.')
-    reviewed.update({name: control[name] for name in DROP_ART_CONTROLS})
+    reviewed.update({name: control[name] for name in controls})
     require(candidate == reviewed, 'Drop artwork complete source inventory differs.')
-    return {name: candidate[name][1] for name in DROP_ART_BLOBS.keys() | DROP_ART_CONTROLS}
+    return {name: candidate[name][1] for name in app_blobs.keys() | controls}
 
 
 def verify_drop_art_host_scope(expected, changes, proof, *, enable_crypto, enable_first_host, recover_prepared):
     candidate = proof.get('candidateVerification') or {}
-    if expected == DROP_ART_LIVE or candidate.get('head_branch') == DROP_ART_CANDIDATE_BRANCH:
-        require(expected == DROP_ART_LIVE
+    if expected in (DROP_ART_LIVE, DROP_HOME_LIVE) or candidate.get('head_branch') == DROP_ART_CANDIDATE_BRANCH:
+        app_blobs, controls = ((DROP_HOME_BLOBS, DROP_HOME_CONTROLS) if expected == DROP_HOME_LIVE
+                              else (DROP_ART_BLOBS, DROP_ART_CONTROLS))
+        require(expected in (DROP_ART_LIVE, DROP_HOME_LIVE)
                 and candidate.get('head_branch') == DROP_ART_CANDIDATE_BRANCH
                 and candidate.get('event') == 'workflow_dispatch'
                 and candidate.get('schema') == 'tickets-parallel-candidate/v2'
@@ -4554,13 +4583,13 @@ def verify_drop_art_host_scope(expected, changes, proof, *, enable_crypto, enabl
         require(not enable_crypto and not enable_first_host and not recover_prepared,
                 'Drop artwork must preserve runtime configuration and normal recovery guards.')
         require(len(changes) == len(set(changes))
-                and set(changes) == DROP_ART_BLOBS.keys() | DROP_ART_CONTROLS
+                and set(changes) == app_blobs.keys() | controls
                 and not migration_plan(changes), 'Drop artwork requires exact code-only source inventory.')
 
 
 def reviewed_application_blobs(expected, source):
     """Select each exact application tree only from its approved live baseline."""
-    if expected == DROP_ART_LIVE:
+    if expected in (DROP_ART_LIVE, DROP_HOME_LIVE):
         return reviewed_drop_art_application_blobs(expected, source)
     if expected == BOX_UNIFIED_LIVE:
         return reviewed_box_unified_application_blobs(expected, source)
@@ -4694,7 +4723,7 @@ def vetted_changes(expected, source):
         require(before.count(original) == 1 and after == before.replace(
             original, "'SEEV_ENABLED', 'SEEV_CRYPTO_ENABLED', 'SEEV_ENVIRONMENT',"),
             "Only the vetted crypto configuration-name addition is permitted.")
-    if expected == DROP_ART_LIVE:
+    if expected in (DROP_ART_LIVE, DROP_HOME_LIVE):
         require(not migration_plan(changed), 'Drop artwork cannot introduce migrations.')
         return changed
     if expected == BOX_UNIFIED_LIVE:
@@ -5052,7 +5081,7 @@ def verify_box_unified_parallel_scope(candidate, expected, source, candidate_mod
 
 
 def verify_drop_art_parallel_scope(candidate, expected, source, candidate_mode="parallel-v1"):
-    if expected == DROP_ART_LIVE or candidate.get("head_branch") == DROP_ART_CANDIDATE_BRANCH:
+    if expected in (DROP_ART_LIVE, DROP_HOME_LIVE) or candidate.get("head_branch") == DROP_ART_CANDIDATE_BRANCH:
         require(candidate_mode == "parallel-v1" and candidate.get("head_branch") == DROP_ART_CANDIDATE_BRANCH
                 and candidate.get("event") == "workflow_dispatch",
                 "Drop artwork requires its exact parallel candidate.")

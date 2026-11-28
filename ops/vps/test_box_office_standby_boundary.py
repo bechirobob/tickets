@@ -180,6 +180,15 @@ class StandbyBoundaryTests(unittest.TestCase):
         with self.assertRaisesRegex(boundary.BoundaryError, 'merge tree differs'):
             self.outcome(**(context | {'head': self.commit('unexpected file')}))
 
+    def test_drop_home_exact_release_skips_cloudflare(self):
+        trusted, snapshot, head = self.canvas_fixture(boundary.DROP_HOME_CONTROLS)
+        context = dict(before=trusted, head=head, base=self.head, base_tree=self.rev_tree(self.head),
+                       snapshot=snapshot, snapshot_tree=self.rev_tree(snapshot), controls=boundary.DROP_HOME_CONTROLS)
+        self.assertFalse(self.outcome(**context))
+        self.put('app/checkout/page.tsx', 'unrelated checkout edit')
+        with self.assertRaisesRegex(boundary.BoundaryError, 'merge tree differs'):
+            self.outcome(**(context | {'head': self.commit('unexpected checkout change')}))
+
     def test_unrelated_push_without_pending_controls_still_allows(self):
         self.git('checkout', '-q', '--detach', self.base)
         self.put('app/earlier.tsx', 'ordinary unrelated app work')
