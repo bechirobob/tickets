@@ -4084,6 +4084,16 @@ SHUKO_TEST_CONTROLS = {
 SHUKO_PAID_TEST_CONTROLS = {**SHUKO_TEST_CONTROLS, **{'ops/vps/code-release.py': ('100644', '33fb5aedbede4ec109fe7e01a16f95c1ae020c3f'), 'ops/vps/box_office_standby_boundary.py': ('100644', '8a0987009059a9fbd92f3cabe7535684e4835da3'), 'ops/vps/test_shuko_release.py': ('100644', 'acaa6727000df9961991c6e8d96fdffe736873be'), 'tests/e2e/shuko-announcement.spec.ts': ('100644', '7797c3944fb5c806984a17bf15db503d305fb687')}}
 SHUKO_PAID_OPERATOR_BLOB = SHUKO_PAID_TEST_CONTROLS['ops/vps/code-release.py'][1]
 
+
+
+SEEV_ROTATION_OPERATOR_BLOB = '244f3db9770006acbe87e16bdf930b129c1bac9a'
+SEEV_ROTATION_TEST_CONTROLS = {
+    'ops/vps/code-release.py': ('100644', SEEV_ROTATION_OPERATOR_BLOB),
+    'ops/vps/box_office_standby_boundary.py': ('100644', '4afcf3c6336583d5b2df9ced00cf4876e946405b'),
+    'ops/vps/test_box_office_standby_boundary.py': ('100644', '4c3e620b8508fafbd2af22f70c29386529a98dc8'),
+}
+
+
 def box_office_source_family(root):
     root = Path(root)
     digest = lambda raw: release.hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
@@ -4092,7 +4102,7 @@ def box_office_source_family(root):
     operator_blob = digest(operator.read_bytes()) if operator.is_file() and not operator.is_symlink() else None
     introduced = any(os.path.lexists(root/name) for name in (
         'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py'))
-    if not (selected or operator_blob in (BOX_OFFICE_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB) or introduced):
+    if not (selected or operator_blob in (BOX_OFFICE_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, SEEV_ROTATION_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB) or introduced):
         return None
     iphone = operator_blob == BOX_IPHONE_OPERATOR_BLOB
     unified = operator_blob == BOX_UNIFIED_OPERATOR_BLOB
@@ -4100,7 +4110,12 @@ def box_office_source_family(root):
     drop_home = operator_blob == DROP_HOME_OPERATOR_BLOB
     paid_shuko = operator_blob == SHUKO_PAID_OPERATOR_BLOB
     shuko = paid_shuko or operator_blob == SHUKO_OPERATOR_BLOB
-    if shuko:
+    seev_rotation = operator_blob == SEEV_ROTATION_OPERATOR_BLOB
+    if seev_rotation:
+        pins, control_paths = SEEV_ROTATION_TEST_CONTROLS, release.SEEV_ROTATION_CONTROLS
+        base_revision, base_tree = release.SEEV_ROTATION_LIVE, release.SEEV_ROTATION_BASE_TREE
+        app_revision, app_tree, app_pins = release.SEEV_ROTATION_SNAPSHOT, release.SEEV_ROTATION_SNAPSHOT_TREE, release.SEEV_ROTATION_BLOBS
+    elif shuko:
         pins = SHUKO_PAID_TEST_CONTROLS if paid_shuko else SHUKO_TEST_CONTROLS
         control_paths = release.SHUKO_CONTROLS
         base_revision, base_tree = release.SHUKO_LIVE, release.SHUKO_BASE_TREE
@@ -4176,11 +4191,13 @@ def box_office_source_family(root):
         archive_pins = {**BOX_OFFICE_TEST_CONTROLS, **controls} if iphone or unified or drop_art else controls
         if drop_art:
             archive_pins = {**BOX_OFFICE_TEST_CONTROLS, **BOX_UNIFIED_TEST_CONTROLS, **controls}
-        if drop_home:
+        if drop_home or seev_rotation:
             archive_pins = {**BOX_OFFICE_TEST_CONTROLS, **BOX_UNIFIED_TEST_CONTROLS, **DROP_ART_TEST_CONTROLS, **controls}
         if shuko:
             archive_pins = {**BOX_OFFICE_TEST_CONTROLS, **BOX_UNIFIED_TEST_CONTROLS, **DROP_ART_TEST_CONTROLS,
                             **DROP_HOME_TEST_CONTROLS, **controls}
+        if seev_rotation:
+            archive_pins = {**archive_pins, **DROP_HOME_TEST_CONTROLS, **SHUKO_PAID_TEST_CONTROLS, **controls}
         manifest = {**INSTALLMENT_STAGED_PINS,
                     **{name: pin for name, pin in archive_pins.items() if name not in outside_archive}}
         validate_staged_inventory(root, manifest)
@@ -5123,6 +5140,115 @@ class RetentionProtectionTests(DeploymentFixture):
             self.deployment.transact()
         self.assert_restored()
         self.assertTrue((self.deployment.releases / ORIGINAL).is_dir())
+
+
+class SeevCutoverTests(DeploymentFixture):
+    fresh = 'X' * 43  # Synthetic, never loaded from the environment.
+
+    def setUp(self):
+        super().setUp()
+        self.updated = release.seev_cutover_config(self.config_before, self.fresh)
+        # Use existing host fixtures; the release-proof parser has its own suite.
+        # Run production preflight first, then attach the synthetic Seev identity.
+        self.deployment.preflight()
+        self.deployment.proof['candidateVerification'] = {'head_branch': release.SEEV_ROTATION_BRANCH}
+        for target in (patch.object(self.deployment, 'preflight'),
+                       patch.object(release, 'SEEV_ROTATION_LIVE', OLD),
+                       patch.object(sys.stdin, 'isatty', return_value=True)):
+            target.start()
+            self.addCleanup(target.stop)
+        self.database = self.deployment.root/'var/lib/becore-tickets/tickets.sqlite'
+        with release.sqlite3.connect(self.database) as db:
+            db.executescript("""CREATE TABLE orders(payment_provider, payment_environment, status);
+                CREATE TABLE installment_charges(order_id, state);
+                CREATE TABLE installment_plans(order_id, provider, environment);""")
+        self.database.chmod(0o600)
+
+    def test_only_secret_value_changes_and_current_code_reverts_with_new_key(self):
+        self.assertEqual(self.updated, self.config_before.replace(b'also-private', self.fresh.encode()))
+        self.system.fail = 'public'
+        with patch.object(release, 'read_seev_cutover_config', return_value=self.updated), self.assertRaises(release.ReleaseError):
+            self.deployment.transact()
+        self.assertEqual(self.system.revision, OLD)
+        self.assertEqual(self.deployment.config.read_bytes(), self.updated)
+        self.assertEqual(self.system.effective_checks[-1], self.updated)
+        self.assertFalse((self.deployment.snapshot/'config.before').exists())
+
+    def test_success_verifies_webhook_under_fresh_key(self):
+        with patch.object(release, 'read_seev_cutover_config', return_value=self.updated), \
+                patch.object(self.system, 'verify_seev_webhook') as probe:
+            self.deployment.transact()
+        probe.assert_called_once_with(self.fresh)
+        self.assertEqual(self.system.revision, NEW)
+        self.assertEqual(self.deployment.config.read_bytes(), self.updated)
+        self.assertFalse((self.deployment.snapshot/'config.before').exists())
+
+    def test_pending_production_orders_and_charges_stop_before_entry(self):
+        with release.sqlite3.connect(self.database) as db:
+            db.executescript("""INSERT INTO orders VALUES ('seevplus','production','payment_pending'),
+                ('paystack','production','payment_pending'), ('seevplus','sandbox','payment_pending');
+                INSERT INTO installment_plans VALUES ('a','seevplus','production'), ('b','seevplus','sandbox');
+                INSERT INTO installment_charges VALUES ('a','review'), ('a','confirmed'), ('b','pending');""")
+        with patch.object(release, 'read_seev_cutover_config') as entry, \
+                self.assertRaisesRegex(release.ReleaseError, '1 orders, 1 installment charges'):
+            self.deployment.transact()
+        entry.assert_not_called()
+        self.assertEqual(self.system.restarts, 0)
+        self.assertFalse(self.deployment.snapshot.exists())
+
+    def test_pending_order_arriving_during_staging_stops_before_entry(self):
+        with patch.object(release, 'seev_pending_counts', side_effect=[(0, 0), (1, 0)]), \
+                patch.object(release, 'read_seev_cutover_config') as entry, self.assertRaises(release.ReleaseError):
+            self.deployment.transact()
+        entry.assert_not_called()
+        self.assertEqual(self.system.restarts, 0)
+
+    def test_cancellation_and_mismatched_input_do_not_restart_service(self):
+        with patch.object(release, 'read_seev_cutover_config', side_effect=EOFError), self.assertRaises(release.ReleaseError):
+            self.deployment.transact()
+        self.assertEqual(self.system.restarts, 0)
+        self.assertEqual(self.deployment.config.read_bytes(), self.config_before)
+        for invalid in ('', 'a' * 44, self.fresh):
+            with self.assertRaises(release.ReleaseError):
+                release.seev_cutover_config(self.updated, invalid)
+
+    def test_terminal_suppresses_mock_key_before_prompt_and_restores_echo(self):
+        import pty
+        import select
+        import termios
+        pid, fd = pty.fork()
+        if pid == 0:
+            try:
+                result = release.read_seev_cutover_config(self.config_before)
+                os._exit(0 if result == self.updated else 1)
+            except BaseException:
+                os._exit(1)
+        try:
+            prompt = b''
+            while not prompt.endswith(b'(hidden): '):
+                self.assertTrue(select.select([fd], [], [], 5)[0])
+                prompt += os.read(fd, 1024)
+            self.assertFalse(termios.tcgetattr(fd)[3] & (termios.ECHO | termios.ECHONL))
+            os.write(fd, self.fresh.encode() + bytes([10]))
+            self.assertTrue(select.select([fd], [], [], 5)[0])
+            self.assertNotIn(self.fresh.encode(), os.read(fd, 1024))
+            self.assertEqual(os.waitpid(pid, 0)[1], 0)
+            pid = None
+            self.assertTrue(termios.tcgetattr(fd)[3] & termios.ECHO)
+        finally:
+            if pid:
+                try:
+                    os.kill(pid, 9)
+                except ProcessLookupError:
+                    pass
+                os.waitpid(pid, 0)
+            os.close(fd)
+
+    def test_noninteractive_apply_fails_before_staging(self):
+        with patch.object(sys.stdin, 'isatty', return_value=False), self.assertRaises(release.ReleaseError):
+            self.deployment.transact()
+        self.assertFalse(self.deployment.snapshot.exists())
+        self.assertEqual(self.system.restarts, 0)
 
 
 class DeploymentTests(DeploymentFixture):
@@ -14592,7 +14718,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (SHUKO_PAID_OPERATOR_BLOB, SEEV_ROTATION_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'

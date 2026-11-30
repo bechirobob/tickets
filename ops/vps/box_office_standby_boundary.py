@@ -53,6 +53,16 @@ SHUKO_CONTROLS = frozenset({
     'tests/e2e/shuko-announcement.spec.ts',
     'tests/test_candidate_parallel_workflow.py',
 })
+SEEV_ROTATION_LIVE = 'a8e8ddfa76cb5ba85c96012d047315d057465fae'
+SEEV_ROTATION_BASE_TREE = '08b8192e8893cd807c030ca0c92ebeb233fadb86'
+SEEV_ROTATION_SNAPSHOT = '3513a823a593d2871902035fe8986e066d48257c'
+SEEV_ROTATION_SNAPSHOT_TREE = 'ae67ae1b4a4ce1e51ffccd0f774e8ac3f4c99875'
+SEEV_ROTATION_CONTROLS = frozenset({
+    'ops/vps/test_code_release.py',
+    'ops/vps/code-release.py',
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/test_box_office_standby_boundary.py',
+})
 SHA = re.compile(r'[a-f0-9]{40}\Z')
 
 
@@ -188,6 +198,12 @@ def main():
                 snapshot=SHUKO_SNAPSHOT, snapshot_tree=SHUKO_SNAPSHOT_TREE)
         if allowed:
             allowed = allow_shuko_paid_cloudflare(Path.cwd(), **context)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', SEEV_ROTATION_LIVE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), SEEV_ROTATION_LIVE, context['head'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=SEEV_ROTATION_CONTROLS,
+                base=SEEV_ROTATION_LIVE, base_tree=SEEV_ROTATION_BASE_TREE,
+                snapshot=SEEV_ROTATION_SNAPSHOT, snapshot_tree=SEEV_ROTATION_SNAPSHOT_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact Box Office VPS-only release; Cloudflare untouched.')
