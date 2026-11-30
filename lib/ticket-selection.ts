@@ -1,4 +1,5 @@
 import type { CuratedEvent } from "../app/events";
+import { shukoSalesWithOpenEnd } from "./shuko-launch";
 
 const MAX_ADMISSIONS_PER_ORDER = 10;
 
@@ -11,7 +12,7 @@ export function resolveTicketSelection(
   const tier = event.ticketTiers.find((candidate) => candidate.id === ticketTierId);
 
   if (
-    (event.scheduleStatus && event.scheduleStatus !== "confirmed")
+    (event.scheduleStatus && event.scheduleStatus !== "confirmed" && !shukoSalesWithOpenEnd(event.slug,event.scheduleStatus))
     || !tier
     || tier.status !== "available"
     || !Number.isInteger(unitQuantity)

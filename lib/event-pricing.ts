@@ -1,4 +1,5 @@
 import type { CustomerEvent } from "./customer-screen";
+import { SHUKO_PAYSTACK_EVENT } from "./shuko-launch";
 
 /** Advertise the face value of an available ticket/package. Fees belong to checkout. */
 export function discoveryFaceMinor<T extends CustomerEvent>(event: T): number {
@@ -18,8 +19,9 @@ export function discoveryOffer<T extends CustomerEvent>(event: T): { label: stri
   if (event.registrationMode === 'rsvp') return { label: 'RSVP', action: 'RSVP', href: `/rsvp/${event.slug}` };
   if (event.registrationMode === 'interest') return { label: 'Keep me posted', action: 'Keep me posted', href: `/rsvp/${event.slug}` };
   if (event.scheduleStatus === 'coming_soon') return { label: 'Tickets coming soon', action: 'Event details', href };
-  if (event.scheduleStatus === 'end_pending') return { label: `GH₵${discoveryPrice(event)} · Sales soon`, action: 'Event details', href };
+  if (event.slug !== SHUKO_PAYSTACK_EVENT && event.scheduleStatus === 'end_pending') return { label: `GH₵${discoveryPrice(event)} · Sales soon`, action: 'Event details', href };
   if (event.eventState === 'sold_out') return { label: 'Sold out', action: 'Event details', href };
+  if (event.slug === SHUKO_PAYSTACK_EVENT && event.ticketTiers.some(tier => tier.status === 'available')) return { label: `From GH₵${discoveryPrice(event)}`, action: 'Event details', href };
   if (event.ticketTiers.some(tier => tier.status === 'available')) return { label: `From GH₵${discoveryPrice(event)}`, action: 'Get tickets', href: `/checkout/${event.slug}` };
   return { label: event.ticketTiers.some(tier => tier.status === 'upcoming') ? 'Sales soon' : 'Sales closed', action: 'Event details', href };
 }
