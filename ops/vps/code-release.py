@@ -4587,8 +4587,86 @@ def verify_drop_art_host_scope(expected, changes, proof, *, enable_crypto, enabl
                 and not migration_plan(changes), 'Drop artwork requires exact code-only source inventory.')
 
 
+SEEV_ROTATION_LIVE = 'bbb8db82bd239f0000e8693499aa0f6cd2114247'
+SEEV_ROTATION_BASE_TREE = '2853eb39d97cbe7ae4fb80a2cd906b0adeadb104'
+SEEV_ROTATION_SNAPSHOT = 'd05ea2d0f53d74dad6c95f315ea5ed317c3650c7'
+SEEV_ROTATION_SNAPSHOT_TREE = '19b32490756471a5be8bc9bf262dc24e78c76357'
+SEEV_ROTATION_CONTROLS = frozenset({
+    'ops/vps/test_code_release.py',
+    'ops/vps/code-release.py',
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/test_box_office_standby_boundary.py',
+})
+SEEV_ROTATION_BRANCH = 'release/tickets-seevplus-key-rotation-20261128'
+SEEV_ROTATION_WORKFLOW_BLOB = '1c4433e235444bced932dfa05e84524ae00db198'
+SEEV_ROTATION_BLOBS = {
+    'lib/seevplus.ts': '585246236e15e4ca242e11faf728a486fd3f9d00',
+    'tests/seevplus.test.ts': '69202a2de8347b02a9493df9b80734cb6b0779dc',
+    'docs/runbooks/seevplus.md': 'c9ead826c0fd1beb2fd42140a9664a2c6e0f1582',
+}
+
+
+def reviewed_seev_rotation_blobs(expected, source):
+    require(expected == SEEV_ROTATION_LIVE, 'SeevPlus verifier live baseline differs.')
+    for revision, tree in ((expected, SEEV_ROTATION_BASE_TREE),
+                            (SEEV_ROTATION_SNAPSHOT, SEEV_ROTATION_SNAPSHOT_TREE)):
+        require(git('rev-parse', revision + '^{tree}') == tree,
+                'SeevPlus verifier reviewed tree differs.')
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(trusted not in (expected, SEEV_ROTATION_SNAPSHOT, source),
+            'SeevPlus verifier requires merged independent controls.')
+    for before, after in ((expected, trusted), (expected, SEEV_ROTATION_SNAPSHOT),
+                          (SEEV_ROTATION_SNAPSHOT, source)):
+        require(git('merge-base', before, after) == before,
+                'SeevPlus verifier reviewed ancestry differs.')
+    base, snapshot = rsc_patch_tree_entries(expected), rsc_patch_tree_entries(SEEV_ROTATION_SNAPSHOT)
+    control, candidate = rsc_patch_tree_entries(trusted), rsc_patch_tree_entries(source)
+    require(SEEV_ROTATION_CONTROLS.isdisjoint(SEEV_ROTATION_BLOBS),
+            'SeevPlus verifier application and controls overlap.')
+    reviewed = {**base, **{name: ('100644', blob) for name, blob in SEEV_ROTATION_BLOBS.items()}}
+    require(snapshot == reviewed and all(base.get(name) != snapshot[name] for name in SEEV_ROTATION_BLOBS),
+            'SeevPlus verifier snapshot path, byte or mode differs.')
+    require({name for name in base.keys() | control.keys() if base.get(name) != control.get(name)}
+            == SEEV_ROTATION_CONTROLS
+            and all(control.get(name, (None,))[0] == '100644' for name in SEEV_ROTATION_CONTROLS),
+            'SeevPlus verifier independent control inventory differs.')
+    reviewed.update({name: control[name] for name in SEEV_ROTATION_CONTROLS})
+    require(candidate == reviewed, 'SeevPlus verifier complete candidate tree differs.')
+    return {name: candidate[name][1] for name in SEEV_ROTATION_BLOBS.keys() | SEEV_ROTATION_CONTROLS}
+
+
+def verify_seev_rotation_candidate(candidate, expected, source, candidate_mode):
+    if expected == SEEV_ROTATION_LIVE or candidate.get('head_branch') == SEEV_ROTATION_BRANCH:
+        require(candidate_mode == 'parallel-v1'
+                and candidate.get('head_branch') == SEEV_ROTATION_BRANCH
+                and candidate.get('event') == 'workflow_dispatch'
+                and git('rev-parse', source + ':.github/workflows/candidate-parallel-checks.yml')
+                == SEEV_ROTATION_WORKFLOW_BLOB,
+                'SeevPlus verifier requires the full reviewed parallel checks.')
+        reviewed_seev_rotation_blobs(expected, source)
+
+
+def verify_seev_rotation_host(expected, changes, proof, *, enable_crypto, enable_first_host, recover_prepared):
+    candidate = proof.get('candidateVerification') or {}
+    if expected == SEEV_ROTATION_LIVE or candidate.get('head_branch') == SEEV_ROTATION_BRANCH:
+        require(expected == SEEV_ROTATION_LIVE
+                and candidate.get('head_branch') == SEEV_ROTATION_BRANCH
+                and candidate.get('event') == 'workflow_dispatch'
+                and candidate.get('schema') == 'tickets-parallel-candidate/v2'
+                and candidate.get('workflow_blob') == SEEV_ROTATION_WORKFLOW_BLOB,
+                'SeevPlus verifier host requires exact parallel evidence.')
+        require(not enable_crypto and not enable_first_host and not recover_prepared
+                and len(changes) == len(set(changes))
+                and set(changes) == SEEV_ROTATION_BLOBS.keys() | SEEV_ROTATION_CONTROLS
+                and not migration_plan(changes),
+                'SeevPlus verifier is code-only; preserve credential, data and recovery controls.')
+
+
 def reviewed_application_blobs(expected, source):
     """Select each exact application tree only from its approved live baseline."""
+    if expected == SEEV_ROTATION_LIVE:
+        return reviewed_seev_rotation_blobs(expected, source)
     if expected in (DROP_ART_LIVE, DROP_HOME_LIVE):
         return reviewed_drop_art_application_blobs(expected, source)
     if expected == BOX_UNIFIED_LIVE:
@@ -4723,6 +4801,9 @@ def vetted_changes(expected, source):
         require(before.count(original) == 1 and after == before.replace(
             original, "'SEEV_ENABLED', 'SEEV_CRYPTO_ENABLED', 'SEEV_ENVIRONMENT',"),
             "Only the vetted crypto configuration-name addition is permitted.")
+    if expected == SEEV_ROTATION_LIVE:
+        require(not migration_plan(changed), 'SeevPlus verifier cannot introduce migrations.')
+        return changed
     if expected in (DROP_ART_LIVE, DROP_HOME_LIVE):
         require(not migration_plan(changed), 'Drop artwork cannot introduce migrations.')
         return changed
@@ -5023,7 +5104,7 @@ def admitted_parallel_ref(event, branch):
     # Preserve historical admission; only this reviewed release gains a manual ref.
     return (branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
-                branch in (DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
+                branch in (SEEV_ROTATION_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
 
 
 def verify_combined_parallel_scope(candidate, expected, source):
@@ -5412,6 +5493,7 @@ def verify_ci(args):
     verify_box_iphone_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_box_unified_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_drop_art_parallel_scope(candidate, args.expected, args.source, candidate_mode)
+    verify_seev_rotation_candidate(candidate, args.expected, args.source, candidate_mode)
     verify_installment_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_room_refresh_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_customer_parallel_scope(candidate, args.expected, args.source, candidate_mode)
@@ -6445,6 +6527,9 @@ class Deployment:
                                      enable_crypto=self.enable_crypto, enable_first_host=self.enable_first_host,
                                      recover_prepared=self.recover_prepared)
         verify_drop_art_host_scope(self.expected, changes, self.proof,
+                                   enable_crypto=self.enable_crypto, enable_first_host=self.enable_first_host,
+                                   recover_prepared=self.recover_prepared)
+        verify_seev_rotation_host(self.expected, changes, self.proof,
                                    enable_crypto=self.enable_crypto, enable_first_host=self.enable_first_host,
                                    recover_prepared=self.recover_prepared)
         if self.expected == INSTALLMENT_LIVE:
