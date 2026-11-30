@@ -6,6 +6,7 @@ import Link from "next/link";
 import { CheckCircle2, Clock3, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { SHUKO_BALANCE_PATH } from "../../../lib/shuko-launch";
 
 export default function PaymentReturn() {
   const params = useSearchParams();
@@ -14,6 +15,7 @@ export default function PaymentReturn() {
   const resumeCheckout = params.get("pending") === "1";
   const [state, setState] = useState<"checking" | "ready" | "failed">("checking");
   const [eventSlug, setEventSlug] = useState("");
+  const [tableReserved, setTableReserved] = useState(false);
   const [message, setMessage] = useState(() => params.get("pending") === "1"
     ? "Your payment hasn’t given us an answer yet. We’re checking it. Don’t pay again."
     : params.get("prompt") === "1"
@@ -41,7 +43,7 @@ export default function PaymentReturn() {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ reference, claim, resumeCheckout }),
         });
-        const result = await response.json() as { pending?: boolean; authorizationUrl?: string; signedIn?: boolean; eventSlug?: string; error?: string };
+        const result = await response.json() as { pending?: boolean; authorizationUrl?: string; signedIn?: boolean; eventSlug?: string; error?: string; balanceUrl?: string };
         if (cancelled) return;
         if (response.status === 202 && result.authorizationUrl) {
           const url = new URL(result.authorizationUrl);
@@ -55,8 +57,10 @@ export default function PaymentReturn() {
           try { sessionStorage.removeItem(`bct:payment-attempt:${purchasedEvent}`); } catch { /* Storage is optional. */ }
           setEventSlug(purchasedEvent);
           setState("ready");
-          setMessage("You’re in. Your ticket is ready in My Nights.");
-          timer = setTimeout(() => window.location.replace(purchasedEvent ? `/my-nights/${encodeURIComponent(purchasedEvent)}?welcome=1` : "/my-nights?welcome=1"), 700);
+          const reserved = result.balanceUrl === SHUKO_BALANCE_PATH;
+          setTableReserved(reserved);
+          setMessage(reserved ? "Your table is reserved. Tickets will be issued once the balance clears." : "You’re in. Your ticket is ready in My Nights.");
+          timer = setTimeout(() => window.location.replace(reserved ? SHUKO_BALANCE_PATH : purchasedEvent ? `/my-nights/${encodeURIComponent(purchasedEvent)}?welcome=1` : "/my-nights?welcome=1"), 700);
           return;
         }
         if (response.status === 202 && attempt < 72) {
@@ -83,13 +87,13 @@ export default function PaymentReturn() {
       <header className="payment-outcome-header"><Link href="/" aria-label="BeCore Tickets home" className="night-brand-link"><BrandLogo /></Link></header>
       <div>
       {state === "ready" ? <CheckCircle2 size={45} /> : <Clock3 size={45} />}
-      <p className="eyebrow">{state === "ready" ? "Payment confirmed" : state === "failed" ? "Payment not confirmed" : "Processing"}</p>
-      <h1>{state === "ready" ? "All sorted." : state === "failed" ? "A small hold-up." : "Confirming your payment"}</h1>
+      <p className="eyebrow">{tableReserved ? "Deposit confirmed" : state === "ready" ? "Payment confirmed" : state === "failed" ? "Payment not confirmed" : "Processing"}</p>
+      <h1>{tableReserved ? "Your table is reserved" : state === "ready" ? "All sorted." : state === "failed" ? "A small hold-up." : "Confirming your payment"}</h1>
       <p role="status" aria-atomic="true">{message}</p>
       <BookingProgress active={state === "ready" ? "Confirmation" : "Processing"} />
       {state === "ready" ? <div className="payment-confirmation-stub">
         <strong>BeCore Tickets</strong>
-        <Link href={eventSlug ? `/my-nights/${encodeURIComponent(eventSlug)}?welcome=1` : "/my-nights"}>Open My Night</Link>
+        <Link href={tableReserved ? SHUKO_BALANCE_PATH : eventSlug ? `/my-nights/${encodeURIComponent(eventSlug)}?welcome=1` : "/my-nights"}>{tableReserved ? "Pay balance" : "Open My Night"}</Link>
       </div> : <>
         <Link href="/my-nights">Open My Nights</Link>
         <span><ShieldCheck size={15} /> Once payment clears, your ticket is right here.</span>

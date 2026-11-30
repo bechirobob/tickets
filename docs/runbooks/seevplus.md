@@ -51,6 +51,25 @@ any secret or signature. Do not restore the exposed key as a rollback.
 
 ## Verification before activation
 
+### Shuko Clubhouse
+
+Only enable `SHUKO_SEEV_MOMO` on Hermes after the configured key matches the
+current production endpoint key and the public callback accepts the current
+signature and rejects an invalid one. Use a synthetic callback with no
+transaction or an approved provider test delivery. Keep card checkout on
+Paystack. Preserve all references already issued by either provider.
+
+`SHUKO_TABLE_DEPOSITS` separately enables optional deposits on table tiers until
+4 December 2026 at 21:00 UTC (Accra time). The deposit is 40% of the booking total
+in pesewas, rounded to the nearest pesewa. A confirmed deposit consumes the
+existing table reservation and queues a reservation receipt with a balance
+link. Only a confirmed full balance issues passes. A late or unproven balance
+appears in staff orders as a charge in review, with the reservation retained.
+
+Turn both Shuko flags off to roll back new MoMo routing and deposit enrollment.
+Keep SeevCash configured and the installment-capable release active so buyers
+can finish existing balances and the ledger can reconcile in-flight payments.
+
 1. Apply `0033_seevplus_checkout.sql` to the isolated test database, build, and
    configure the sandbox secrets. Do not reuse the production customer database.
 2. Buy a test admission with each offered MoMo network. Exercise Seev's sandbox

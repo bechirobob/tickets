@@ -14,6 +14,7 @@ import type { CuratedEvent } from "../../events";
 import { eventPresentationStyle } from "../../../lib/event-presentation";
 import { formatGhanaCedis } from "../../../lib/ticket-tiers";
 import { trackProductMetric } from "../../../lib/client-analytics";
+import { formatShukoDeadline, SHUKO_EVENT, shukoDepositMinor, shukoTableTier } from "../../../lib/shuko-launch";
 
 const subscribeToReadiness = () => () => {};
 const clientIsReady = () => true;
@@ -25,7 +26,7 @@ const paymentNetworks = [
   { id: "at", label: "AT Money", icon: "/payment-providers/at-money.svg" },
 ] as const;
 
-export default function CheckoutForm({ installmentStepMinor, slug, event, feeBasisPoints, seevEnabled = false, seevCryptoEnabled = false, paystackEnabled = true }: { installmentStepMinor?: number; paystackEnabled?: boolean; seevEnabled?: boolean; seevCryptoEnabled?: boolean; slug: string; event: CuratedEvent; feeBasisPoints: number }) {
+export default function CheckoutForm({ installmentStepMinor, shukoDepositDeadline, slug, event, feeBasisPoints, seevEnabled = false, seevCryptoEnabled = false, paystackEnabled = true }: { installmentStepMinor?: number; shukoDepositDeadline?: string | null; paystackEnabled?: boolean; seevEnabled?: boolean; seevCryptoEnabled?: boolean; slug: string; event: CuratedEvent; feeBasisPoints: number }) {
   const params = useSearchParams();
   const [paymentChoice,setPaymentChoice]=useState<"installment"|"balance">("balance");
   const ready = useSyncExternalStore(subscribeToReadiness, clientIsReady, serverIsReady);
@@ -38,7 +39,7 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
     const requested = params.get("tier");
     return event.ticketTiers.find((tier) => tier.status === "available" && (!requested || tier.id === requested))?.id ?? event.ticketTiers.find((tier) => tier.status === "available")?.id ?? event.ticketTiers[0].id;
   });
-  const [momoProvider, setMomoProvider] = useState<"paystack" | "seevplus">(seevEnabled ? "seevplus" : "paystack");
+  const [chosenMomoProvider, setMomoProvider] = useState<"paystack" | "seevplus">(seevEnabled ? "seevplus" : "paystack");
   const [network, setNetwork] = useState("mtn");
   const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card" | "crypto" | null>(null);
   const [message, setMessage] = useState("");
@@ -57,6 +58,8 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
   const paymentMethodChoice = useRef<HTMLInputElement>(null);
   const policyChoice = useRef<HTMLInputElement>(null);
   const paymentAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
+  const isShuko = slug === SHUKO_EVENT;
+  const momoProvider = isShuko ? (seevEnabled ? "seevplus" : "paystack") : chosenMomoProvider;
   const paymentProvider = paymentMethod === "card" ? "paystack" : paymentMethod === "crypto" ? "seevplus" : momoProvider;
   const selectedTier = event.ticketTiers.find((tier) => tier.id === selectedTierId) ?? event.ticketTiers[0];
   const ticketTotalMinor = quantity * selectedTier.priceMinor;
@@ -64,7 +67,10 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
   const discountMinor=activeCoupon?.discountMinor??0;
   const feeMinor = useMemo(() => Math.round((ticketTotalMinor-discountMinor) * feePercent / 100), [ticketTotalMinor,discountMinor,feePercent]);
   const totalMinor = ticketTotalMinor-discountMinor+feeMinor;
-  const dueMinor=installmentStepMinor && paymentChoice === "installment" ? Math.min(totalMinor,installmentStepMinor) : totalMinor;
+  const shukoDeposit = shukoDepositDeadline && paymentMethod === "mobile_money" && shukoTableTier(selectedTier.id)
+    ? shukoDepositMinor(totalMinor) : 0;
+  const stepMinor = shukoDeposit > 0 && shukoDeposit < totalMinor ? shukoDeposit : installmentStepMinor;
+  const dueMinor = stepMinor && paymentChoice === "installment" ? Math.min(totalMinor, stepMinor) : totalMinor;
   async function applyCoupon(){
     if(quoting||isPaying)return;setQuoting(true);setCouponMessage('');setCoupon(null);
     try{const r=await fetch('/api/payments/quote',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({eventSlug:slug,tierId:selectedTierId,quantity,code:couponCode}),signal:AbortSignal.timeout(15000)});const d=await r.json() as {discountMinor:number;error?:string};if(!r.ok)throw new Error(d.error??'The code could not be applied.');setCoupon({code:couponCode.trim().toUpperCase(),tierId:selectedTierId,quantity,discountMinor:d.discountMinor});setCouponMessage('Discount applied.');}catch(e){setCouponMessage(e instanceof Error?e.message:'Try again.');}finally{setQuoting(false);}
@@ -123,7 +129,7 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
-      const payload = JSON.stringify({ eventSlug: slug, ticketTierId: selectedTier.id, quantity, paymentMethod, paymentProvider, network: paymentProvider === "paystack" && paymentMethod === "mobile_money" ? network : undefined, email, phone, fullName, acceptedPolicies, platformAnnouncementsOptIn, offer: params.get("offer"), promoterCode: params.get("ref"), couponCode:activeCoupon?.code??"", expectedTotalMinor: totalMinor, paymentChoice: installmentStepMinor ? paymentChoice : undefined });
+      const payload = JSON.stringify({ eventSlug: slug, ticketTierId: selectedTier.id, quantity, paymentMethod, paymentProvider, network: paymentProvider === "paystack" && paymentMethod === "mobile_money" ? network : undefined, email, phone, fullName, acceptedPolicies, platformAnnouncementsOptIn, offer: params.get("offer"), promoterCode: params.get("ref"), couponCode:activeCoupon?.code??"", expectedTotalMinor: totalMinor, paymentChoice: stepMinor ? paymentChoice : undefined });
       const fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload))), (byte) => byte.toString(16).padStart(2, "0")).join("");
       const storageKey = `bct:payment-attempt:${slug}`;
       if (!paymentAttempt.current) {
@@ -251,7 +257,7 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
                 <span className="checkout-method-marks" aria-hidden="true">{paymentNetworks.map(item => <Image key={item.id} src={item.icon} alt="" width={28} height={20} />)}</span>
               </label>
               {paymentMethod === "mobile_money" ? <div className="payment-method-detail">
-                {seevEnabled && paystackEnabled ? <fieldset className="checkout-provider-choice" disabled={isPaying}>
+                {!isShuko && seevEnabled && paystackEnabled ? <fieldset className="checkout-provider-choice" disabled={isPaying}>
                   <legend>Pay through</legend>
                   <label><input type="radio" name="momoProvider" value="paystack" checked={momoProvider === "paystack"} onChange={() => { setMomoProvider("paystack"); setMessage(""); setInvalidField(null); }} />Paystack</label>
                   <label><input type="radio" name="momoProvider" value="seevplus" checked={momoProvider === "seevplus"} onChange={() => { setMomoProvider("seevplus"); setMessage(""); setInvalidField(null); }} />SeevCash</label>
@@ -308,7 +314,17 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
             {selectedTier.admissionsPerUnit > 1 && <span>Admissions included <b>{admissionCount}</b></span>}
             <span>Booking fee ({feePercent}%) <b>{formatGhanaCedis(feeMinor)}</b></span>
             <strong className="checkout-final-total">Total <b>{formatGhanaCedis(totalMinor)}</b></strong>
-            {installmentStepMinor ? <><label><input type="radio" name="paymentChoice" checked={paymentChoice === "balance"} disabled={isPaying} onChange={()=>setPaymentChoice("balance")}/> Pay in full</label><label><input type="radio" name="paymentChoice" checked={paymentChoice === "installment"} disabled={isPaying} onChange={()=>setPaymentChoice("installment")}/> Pay {formatGhanaCedis(Math.min(totalMinor,installmentStepMinor))} now</label><span>Due today <b>{formatGhanaCedis(dueMinor)}</b></span>{paymentChoice === "installment" ? <><span>Remaining <b>{formatGhanaCedis(totalMinor-dueMinor)}</b></span><p className="secure-note">Ticket and Room access after payment. Pay the balance before entry.</p></> : null}</> : null}
+            {stepMinor ? <>
+              <label><input type="radio" name="paymentChoice" checked={paymentChoice === "balance"} disabled={isPaying} onChange={() => setPaymentChoice("balance")}/> Pay in full</label>
+              <label><input type="radio" name="paymentChoice" checked={paymentChoice === "installment"} disabled={isPaying} onChange={() => setPaymentChoice("installment")}/> {shukoDeposit ? "40% table deposit" : "Pay now"} · {formatGhanaCedis(Math.min(totalMinor, stepMinor))}</label>
+              <span>Due today <b>{formatGhanaCedis(dueMinor)}</b></span>
+              {paymentChoice === "installment" ? <>
+                <span>Remaining <b>{formatGhanaCedis(totalMinor - dueMinor)}</b></span>
+                <p className="secure-note">{shukoDeposit && shukoDepositDeadline
+                  ? `Your table is reserved when the deposit clears. Pay the balance by ${formatShukoDeadline(shukoDepositDeadline)} to receive your tickets.`
+                  : "Ticket and Room access after payment. Pay the balance before entry."}</p>
+              </> : null}
+            </> : null}
           </div>
           <ActionButton type="button" className="pay-button" aria-busy={!ready || isPaying} aria-describedby={message ? "checkout-payment-message" : undefined} icon={<LockKeyhole size={17} />} onClick={continueToPay} disabled={!ready || quoting || isPaying || (!paystackEnabled && !seevEnabled)}>{!paystackEnabled && !seevEnabled ? "Checkout opens soon" : !ready ? "Preparing checkout…" : isPaying ? "Making it official…" : paymentMethod === "card" ? `Continue to card payment · ${formatGhanaCedis(totalMinor)}` : paymentMethod === "mobile_money" ? `Pay with MoMo · ${formatGhanaCedis(dueMinor)}` : paymentMethod === "crypto" ? `Continue to USDC payment · ${formatGhanaCedis(totalMinor)}` : "Choose a payment method"}</ActionButton>
           <p id="checkout-payment-message" className="payment-message" role="status" aria-atomic="true">{message}</p>
