@@ -34,6 +34,23 @@ DROP_HOME_CONTROLS = frozenset({
     'ops/vps/box_office_standby_boundary.py',
     'ops/vps/test_box_office_standby_boundary.py',
 })
+SHUKO_LIVE = 'bbb8db82bd239f0000e8693499aa0f6cd2114247'
+SHUKO_BASE_TREE = '2853eb39d97cbe7ae4fb80a2cd906b0adeadb104'
+SHUKO_SNAPSHOT = '6d52514f80ff53aba4e77ccbeca4c102112a82c7'
+SHUKO_SNAPSHOT_TREE = '5ae4a298a0b25dec1c7c84346823e388cce9dc11'
+SHUKO_CONTROLS = frozenset({
+    '.github/workflows/candidate-parallel-checks.yml',
+    '.github/workflows/deploy.yml',
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/code-release.py',
+    'ops/vps/parallel_candidate.py',
+    'ops/vps/recovery_maintenance_test_support.py',
+    'ops/vps/test_code_release.py',
+    'ops/vps/test_parallel_candidate.py',
+    'ops/vps/test_shuko_release.py',
+    'tests/e2e/shuko-announcement.spec.ts',
+    'tests/test_candidate_parallel_workflow.py',
+})
 SHA = re.compile(r'[a-f0-9]{40}\Z')
 
 
@@ -136,6 +153,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=DROP_HOME_CONTROLS,
                 base=DROP_HOME_LIVE, base_tree=DROP_HOME_BASE_TREE,
                 snapshot=DROP_HOME_SNAPSHOT, snapshot_tree=DROP_HOME_SNAPSHOT_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', SHUKO_LIVE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), SHUKO_LIVE, context['head'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=SHUKO_CONTROLS,
+                base=SHUKO_LIVE, base_tree=SHUKO_BASE_TREE,
+                snapshot=SHUKO_SNAPSHOT, snapshot_tree=SHUKO_SNAPSHOT_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact Box Office VPS-only release; Cloudflare untouched.')

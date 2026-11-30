@@ -4587,8 +4587,84 @@ def verify_drop_art_host_scope(expected, changes, proof, *, enable_crypto, enabl
                 and not migration_plan(changes), 'Drop artwork requires exact code-only source inventory.')
 
 
+SHUKO_LIVE = 'bbb8db82bd239f0000e8693499aa0f6cd2114247'
+SHUKO_BASE_TREE = '2853eb39d97cbe7ae4fb80a2cd906b0adeadb104'
+SHUKO_SNAPSHOT = '6d52514f80ff53aba4e77ccbeca4c102112a82c7'
+SHUKO_SNAPSHOT_TREE = '5ae4a298a0b25dec1c7c84346823e388cce9dc11'
+SHUKO_BRANCH = 'release/tickets-shuko-announcement-20261130'
+SHUKO_WORKFLOW_BLOB = '940e94dc091851d70818c162ac7d47d8de8dbfe9'
+SHUKO_CONTROLS = frozenset({
+    '.github/workflows/candidate-parallel-checks.yml',
+    '.github/workflows/deploy.yml',
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/code-release.py',
+    'ops/vps/parallel_candidate.py',
+    'ops/vps/recovery_maintenance_test_support.py',
+    'ops/vps/test_code_release.py',
+    'ops/vps/test_parallel_candidate.py',
+    'ops/vps/test_shuko_release.py',
+    'tests/e2e/shuko-announcement.spec.ts',
+    'tests/test_candidate_parallel_workflow.py',
+})
+SHUKO_BLOBS = {
+    "app/event-explorer.tsx": "0023a08cb628278932489039083859c8d343f210",
+    "app/shuko-announcement.css": "e6515e1cbe6c8997355fe3a8a708319af3640fde",
+    "public/announcements/clubhouse-flyer-mark.webp": "89eca5e14c035d90b0ebedaa00172de8ac099c27",
+    "public/announcements/font-license.txt": "1c2ebf67357c187ece4d70cb333357b6b0e71a74",
+    "public/announcements/shuko-card.webp": "e2cb0e23884caa4edea06bfb4b6a0b1973f6093e",
+    "public/announcements/shuko-clubhouse.html": "f65d63be0d28b98d7428d68b5ee283dfe5b6b005",
+    "public/announcements/shuko-clubhouse.webp": "d4be158fa5064c0effa03d4e010dd3879dd34a99",
+    "public/announcements/shuko-display.woff": "28705d35b163d17ce927a60e052f363cfa832dd2",
+    "public/announcements/shuko-paper.webp": "42c21ac2a3e1e25e3f6fb0beff1c8b29bf164169",
+    "public/announcements/shuko.css": "c24b6e74b867ed172ebcf802afaead5b50fcb2ec",
+    "public/announcements/yorke-way-flyer-mark.webp": "c525a9dd17ec157e17a421e5e9bd515dd28ae19a"
+}
+
+
+def reviewed_shuko_application_blobs(expected, source):
+    require(expected == SHUKO_LIVE, 'Shuko live baseline differs.')
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(trusted not in (expected, SHUKO_SNAPSHOT, source)
+            and git('merge-base', expected, trusted) == expected
+            and git('merge-base', SHUKO_SNAPSHOT, source) == SHUKO_SNAPSHOT,
+            'Shuko requires independent merged controls and the reviewed snapshot.')
+    require(git('rev-parse', expected + '^{tree}') == SHUKO_BASE_TREE
+            and git('rev-parse', SHUKO_SNAPSHOT + '^{tree}') == SHUKO_SNAPSHOT_TREE
+            and git('rev-list', '--parents', '-n', '1', SHUKO_SNAPSHOT) == SHUKO_SNAPSHOT + ' ' + expected,
+            'Shuko reviewed baseline or application snapshot differs.')
+    base, control = rsc_patch_tree_entries(expected), rsc_patch_tree_entries(trusted)
+    snapshot, candidate = rsc_patch_tree_entries(SHUKO_SNAPSHOT), rsc_patch_tree_entries(source)
+    app = {path: ('100644', blob) for path, blob in SHUKO_BLOBS.items()}
+    require(SHUKO_CONTROLS.isdisjoint(app) and snapshot == {**base, **app}
+            and all(base.get(path) != value for path, value in app.items()),
+            'Shuko application files differ from exact review.')
+    require({path for path in base.keys() | control.keys() if base.get(path) != control.get(path)}
+            == SHUKO_CONTROLS and all(control.get(path, (None,))[0] == '100644' for path in SHUKO_CONTROLS),
+            'Shuko independently merged controls differ from their exact file scope.')
+    require(control['.github/workflows/candidate-parallel-checks.yml'][1] == SHUKO_WORKFLOW_BLOB
+            and candidate == {**control, **app}, 'Shuko candidate differs from the reviewed complete tree.')
+    return {path: candidate[path][1] for path in SHUKO_CONTROLS | app.keys()}
+
+
+def verify_shuko_host_scope(expected, changes, proof, *, enable_crypto, enable_first_host, recover_prepared):
+    candidate = proof.get('candidateVerification') or {}
+    if expected == SHUKO_LIVE or candidate.get('head_branch') == SHUKO_BRANCH:
+        require(expected == SHUKO_LIVE and candidate.get('head_branch') == SHUKO_BRANCH
+                and candidate.get('event') == 'workflow_dispatch'
+                and candidate.get('schema') == 'tickets-parallel-candidate/v2'
+                and candidate.get('workflow_blob') == SHUKO_WORKFLOW_BLOB,
+                'Shuko host transaction requires exact focused candidate proof.')
+        require(not enable_crypto and not enable_first_host and not recover_prepared
+                and len(changes) == len(set(changes))
+                and set(changes) == SHUKO_BLOBS.keys() | SHUKO_CONTROLS and not migration_plan(changes),
+                'Shuko host transaction must stay announcement-only.')
+
+
 def reviewed_application_blobs(expected, source):
     """Select each exact application tree only from its approved live baseline."""
+    if expected == SHUKO_LIVE:
+        return reviewed_shuko_application_blobs(expected, source)
     if expected in (DROP_ART_LIVE, DROP_HOME_LIVE):
         return reviewed_drop_art_application_blobs(expected, source)
     if expected == BOX_UNIFIED_LIVE:
@@ -4723,6 +4799,9 @@ def vetted_changes(expected, source):
         require(before.count(original) == 1 and after == before.replace(
             original, "'SEEV_ENABLED', 'SEEV_CRYPTO_ENABLED', 'SEEV_ENVIRONMENT',"),
             "Only the vetted crypto configuration-name addition is permitted.")
+    if expected == SHUKO_LIVE:
+        require(not migration_plan(changed), 'Shuko cannot introduce migrations.')
+        return changed
     if expected in (DROP_ART_LIVE, DROP_HOME_LIVE):
         require(not migration_plan(changed), 'Drop artwork cannot introduce migrations.')
         return changed
@@ -5023,7 +5102,7 @@ def admitted_parallel_ref(event, branch):
     # Preserve historical admission; only this reviewed release gains a manual ref.
     return (branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
-                branch in (DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
+                branch in (SHUKO_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
 
 
 def verify_combined_parallel_scope(candidate, expected, source):
@@ -5412,6 +5491,10 @@ def verify_ci(args):
     verify_box_iphone_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_box_unified_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_drop_art_parallel_scope(candidate, args.expected, args.source, candidate_mode)
+    if args.expected == SHUKO_LIVE or candidate.get('head_branch') == SHUKO_BRANCH:
+        require(candidate_mode == 'parallel-v1' and candidate.get('head_branch') == SHUKO_BRANCH
+                and candidate.get('event') == 'workflow_dispatch', 'Shuko requires exact manual candidate verification.')
+        reviewed_shuko_application_blobs(args.expected, args.source)
     verify_installment_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_room_refresh_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_customer_parallel_scope(candidate, args.expected, args.source, candidate_mode)
@@ -6447,6 +6530,9 @@ class Deployment:
         verify_drop_art_host_scope(self.expected, changes, self.proof,
                                    enable_crypto=self.enable_crypto, enable_first_host=self.enable_first_host,
                                    recover_prepared=self.recover_prepared)
+        verify_shuko_host_scope(self.expected, changes, self.proof,
+                               enable_crypto=self.enable_crypto, enable_first_host=self.enable_first_host,
+                               recover_prepared=self.recover_prepared)
         if self.expected == INSTALLMENT_LIVE:
             require(not self.enable_crypto and not self.enable_first_host,
                     "Installments must preserve runtime configuration.")
