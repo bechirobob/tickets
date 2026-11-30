@@ -107,6 +107,42 @@ class Admission(unittest.TestCase):
             self.assertIn("test -t 0", terminal.getvalue())
             self.assertIn("code-release.py apply --source " + a.SOURCE, terminal.getvalue())
 
+    def test_policy_merge_suppresses_only_the_exact_reviewed_push(self):
+        base = "8b4d2e234e74e6a4fb1c0a3f1dd32c110e258d99"
+        parent = "c75850ccb32e81fffae43477dead266e92fa1e61"
+        tree = subprocess.check_output(["git", "write-tree"], text=True).strip()
+        root = Path.cwd()
+        with tempfile.TemporaryDirectory() as directory:
+            temp = Path(directory)
+            upstream, runner = temp / "upstream", temp / "runner"
+            for target in (upstream, runner):
+                subprocess.run(["git", "clone", "-q", "--bare", "--shared", str(root), str(target)], check=True)
+            def git(*args, data=None):
+                return subprocess.check_output(["git", "-C", str(upstream), "-c", "user.name=Test",
+                    "-c", "user.email=test@invalid.example", *args], input=data, text=True).strip()
+            # Local bare clones share objects but no repository credentials or network.
+            reviewed = git("commit-tree", tree, "-p", parent, "-m", "Reviewed fixture")
+            extra = git("hash-object", "-w", "--stdin", data="extra")
+            entries = git("ls-tree", tree) + "\n100644 blob " + extra + "\tunexpected.txt\n"
+            mixed_tree = git("mktree", data=entries)
+            mixed = git("commit-tree", mixed_tree, "-p", reviewed, "-m", "Mixed fixture")
+            subprocess.run(["git", "-C", str(runner), "remote", "set-url", "origin", str(upstream)], check=True)
+            subprocess.run(["git", "-C", str(runner), "fetch", "-q", str(upstream), reviewed, mixed], check=True)
+            for name, before, flag in (("deploy", "BECORE_PUSH_BEFORE", "allow_cloudflare=false"),
+                                       ("vps-runtime", "RECOVERY_BEFORE", "matches=true")):
+                raw = (root / f".github/workflows/{name}.yml").read_text()
+                script = raw.split("# Begin the one-release Seev policy merge check.\n", 1)[1].split(
+                    "# End the one-release Seev policy merge check.", 1)[0]
+                for pr_head, pushed, expected_status in ((reviewed, reviewed, 0), (reviewed, mixed, 1),
+                                                         (mixed, mixed, 1)):
+                    git("update-ref", "refs/pull/451/head", pr_head)
+                    output = temp / "output"
+                    output.write_text("")
+                    result = subprocess.run(["bash", "-eu", "-o", "pipefail", "-c", script], cwd=runner,
+                        env={**os.environ, before: base, "GITHUB_SHA": pushed, "GITHUB_OUTPUT": str(output)})
+                    self.assertEqual(result.returncode, expected_status)
+                    self.assertEqual(output.read_text().strip(), flag if expected_status == 0 else "")
+
     def test_tampered_runtime_rejected_before_extraction(self):
         with tempfile.TemporaryDirectory() as directory:
             archive = Path(directory) / "runtime.zip"

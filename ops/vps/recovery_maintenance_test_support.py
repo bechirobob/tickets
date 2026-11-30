@@ -95,6 +95,15 @@ def restore_workflow(name, raw):
     # pin tests still check the reconstructed original bytes below.
     if digest(raw) != OVERLAY[name][1]:
         return raw
+    # Recognize only the complete reviewed workflow and reconstruct its exact parent.
+    policy_workflows = {'.github/workflows/deploy.yml': ('8433a92a286195bacade03cc535391f39698794d', '4de9bb14777c0d418def63d9aafacda63fb987be'), '.github/workflows/vps-runtime.yml': ('d7bdad54debde1b7c4908567c6e1c89ce9980785', '1828a8f0a00aa407a3f5bd9fa1f8c650e70b3a08')}
+    if name in policy_workflows and digest(raw) == policy_workflows[name][0]:
+        begin = raw.index(b'          # Begin the one-release Seev policy merge check.\n')
+        end_marker = b'          # End the one-release Seev policy merge check.\n'
+        end = raw.index(end_marker, begin) + len(end_marker)
+        raw = raw[:begin] + raw[end:]
+        if digest(raw) != policy_workflows[name][1]:
+            raise AssertionError('Seev policy merge changed historical workflow bytes')
     if name == '.github/workflows/deploy.yml':
         raw = restore_box_office_deploy(raw)
     start = raw.index(b'      - name: Classify exact recovery maintenance\n')

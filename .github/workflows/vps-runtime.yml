@@ -58,6 +58,19 @@ jobs:
           unset "${!GIT_@}"
           export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
           [[ "$RECOVERY_MAINTENANCE_SOURCE" =~ ^[a-f0-9]{40}$ ]]
+          # Begin the one-release Seev policy merge check.
+          policy=.github/seev-hermes/admit.py
+          if git diff --diff-filter=A --name-only "$RECOVERY_BEFORE" "$GITHUB_SHA" -- "$policy" | grep -Fxq "$policy"; then
+            test "$RECOVERY_BEFORE" = 8b4d2e234e74e6a4fb1c0a3f1dd32c110e258d99
+            git fetch --quiet --no-tags origin refs/pull/451/head
+            test "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$(git rev-parse "$GITHUB_SHA^{tree}")"
+            git merge-base --is-ancestor c75850ccb32e81fffae43477dead266e92fa1e61 FETCH_HEAD
+            expected=$(printf '%s\n' .github/seev-hermes/admit.py .github/seev-hermes/test_admit.py .github/workflows/deploy.yml .github/workflows/seev-hermes-admission.yml .github/workflows/vps-runtime.yml ops/vps/recovery_maintenance_test_support.py ops/vps/test_code_release.py)
+            test "$(git diff --no-renames --name-only "$RECOVERY_BEFORE" "$GITHUB_SHA")" = "$expected"
+            echo 'matches=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # End the one-release Seev policy merge check.
           git show "$RECOVERY_MAINTENANCE_SOURCE:ops/vps/recovery_maintenance.py" > "$RUNNER_TEMP/recovery-maintenance.py"
           python3 -I "$RUNNER_TEMP/recovery-maintenance.py"
       - name: Verify exact source ancestry before executing checkout code
