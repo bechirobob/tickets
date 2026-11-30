@@ -16,6 +16,7 @@ export default async function CheckoutPage({ params }: { params: Promise<{ slug:
   if (!registration || registration.mode !== "paid" || !registrationsOpen(registration)) redirect(`/event/${slug}`);
   if (!event.ticketTiers.some((tier) => tier.status === "available")) redirect(`/event/${slug}`);
   const { env } = await import("cloudflare:workers");
-  const installment=await installmentSettings(env.DB,slug);
-  return <CheckoutForm installmentStepMinor={installment?.stepMinor} paystackEnabled={!installment && paystackAvailable(env,event.isTestEvent)} seevEnabled={seevAvailable(env, event.isTestEvent)} seevCryptoEnabled={!installment && seevCryptoAvailable(env, event.isTestEvent)} slug={slug} event={event} feeBasisPoints={await resolveBookingFee(slug)} />;
+  const paystackOnly = slug === "shuko-clubhouse";
+  const installment=paystackOnly ? null : await installmentSettings(env.DB,slug);
+  return <CheckoutForm installmentStepMinor={installment?.stepMinor} paystackEnabled={!installment && paystackAvailable(env,event.isTestEvent)} seevEnabled={!paystackOnly && seevAvailable(env, event.isTestEvent)} seevCryptoEnabled={!paystackOnly && !installment && seevCryptoAvailable(env, event.isTestEvent)} slug={slug} event={event} feeBasisPoints={await resolveBookingFee(slug)} />;
 }

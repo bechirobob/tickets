@@ -4,7 +4,7 @@ import { POST as initializePayment } from "../app/api/payments/initialize/route"
 import { refreshExpiredPreviewEvents } from "../lib/preview-events";
 import { GET as bookingFeeQuote } from "../app/api/config/booking-fee/route";
 import { findCuratedEvent, findPublicRoomEvent, getPublicEvents } from "../app/events";
-import { discoveryFaceMinor } from "../lib/event-pricing";
+import { discoveryFaceMinor, discoveryOffer } from "../lib/event-pricing";
 
 const eventSlug = "inventory-payment-test";
 
@@ -58,6 +58,45 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("payment ticket validation", () => {
+  it("blocks switching the Shuko checkout to Seev or crypto before creating an order", async () => {
+    for (const input of [{paymentProvider:"seevplus",paymentMethod:"mobile_money"},{paymentProvider:"paystack",paymentMethod:"crypto"}]) {
+      const request = new Request("https://tickets.becoreops.com/api/payments/initialize", {
+        method:"POST",
+        headers:{"content-type":"application/json",origin:"https://tickets.becoreops.com"},
+        body:JSON.stringify({eventSlug:"shuko-clubhouse",acceptedPolicies:true,...input}),
+      });
+      const reply = await initializePayment(request);
+      expect(reply.status).toBe(400);
+      expect(await reply.json()).toMatchObject({error:"Choose Paystack MoMo or card for Shuko Clubhouse."});
+    }
+    expect(await env.DB.prepare("SELECT 1 FROM orders WHERE event_slug='shuko-clubhouse'").first()).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("accepts Paystack MoMo and card for a confirmed Shuko start with no public end", async () => {
+    const slug = "shuko-clubhouse";
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO curated_event_records
+        (id,submission_id,slug,title,venue,venue_map_url,area,starts_at,ends_at,vibe,price_from_minor,capacity,sales_open_at,sales_close_at,age_restriction,lineup,event_state,image_url,curation_note,status,published_at,created_at,updated_at,schedule_status)
+        SELECT 'shuko:test','shuko:submission',?,'Shuko Clubhouse',venue,venue_map_url,area,starts_at,ends_at,vibe,20000,368,sales_open_at,sales_close_at,age_restriction,lineup,event_state,image_url,curation_note,status,published_at,created_at,updated_at,'end_pending'
+        FROM curated_event_records WHERE slug=?`).bind(slug,eventSlug),
+      env.DB.prepare(`INSERT INTO event_ticket_tiers
+        (id,event_slug,code,name,description,price_minor,admissions_per_unit,capacity_admissions,max_units_per_order,status,sales_open_at,sales_close_at,sort_order,created_at,updated_at)
+        SELECT 'shuko:table',?,'table-for-3','Table for 3','3 tickets included',400000,3,24,1,status,sales_open_at,sales_close_at,0,created_at,updated_at
+        FROM event_ticket_tiers WHERE id='payment-tier-general'`).bind(slug),
+    ]);
+    const event = await findCuratedEvent(slug);
+    expect(event).toMatchObject({endsAt:null,ticketTiers:[{status:"available",admissionsPerUnit:3}]});
+    expect(discoveryOffer(event!)).toEqual({label:"From GH₵4,000",action:"Event details",href:"/event/shuko-clubhouse"});
+    for (const [method,email] of [["mobile_money","momo@example.test"],["card","card@example.test"]] as const) {
+      const base = paymentRequest(slug,"table-for-3",1,"mtn",method);
+      const request = new Request(base.url,{method:"POST",headers:base.headers,body:JSON.stringify({...await base.json<Record<string, unknown>>(),email})});
+      const response = await initializePayment(request);
+      expect(response.status).toBe(200);
+    }
+    const orders = await env.DB.prepare("SELECT face_amount_minor AS face, quantity, payment_provider AS provider FROM orders WHERE event_slug=?").bind(slug).all();
+    expect(orders.results).toEqual([{face:400000,quantity:3,provider:"paystack"},{face:400000,quantity:3,provider:"paystack"}]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS count FROM installment_plans p JOIN orders o ON o.id=p.order_id WHERE o.event_slug=?").bind(slug).first()).toEqual({count:0});
+  });
   it("rejects checkout when archive wins after the initial event read", async () => {
     const batch = env.DB.batch.bind(env.DB);
     const intercepted = vi.spyOn(env.DB, 'batch').mockImplementationOnce(async statements => {

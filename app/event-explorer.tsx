@@ -15,23 +15,6 @@ import { discoveryOffer } from "../lib/event-pricing";
 import PosterLink from "./poster-link";
 import VelvetRope from "./hosts/velvet-rope";
 import { eventColourScheme, eventPresentationStyle } from "../lib/event-presentation";
-import "./shuko-announcement.css";
-
-const shukoAnnouncementStarts = Date.parse("2026-12-05T21:00:00Z");
-
-function ShukoAnnouncement() {
-  return <article className="shuko-drop-announcement" aria-labelledby="shuko-drop-title">
-    <Image src="/announcements/shuko-card.webp" alt="Shuko Clubhouse flyer" width={588} height={388} unoptimized />
-    <div>
-      <p><time dateTime="2026-12-05T21:00:00Z">Sat 5 Dec · 9 p.m.</time></p>
-      <h2 id="shuko-drop-title">Shuko Clubhouse</h2>
-      <p>Shuko Bar &amp; Lounge · Labone</p>
-      <p>Tickets coming soon</p>
-      <a href="/announcements/shuko-clubhouse.html">Event details</a>
-    </div>
-  </article>;
-}
-
 type WindowFilter = EventWindow;
 type VibeFilter = CustomerEvent["vibe"] | "All";
 
@@ -54,7 +37,6 @@ export default function EventExplorer({ events, full = false, featuredSlug }: { 
   const searchInput = useRef<HTMLInputElement>(null);
   const nextWindowButton = useRef<HTMLButtonElement>(null);
   const now = useCurrentTime();
-  const showShuko = now < shukoAnnouncementStarts && !events.some(event => event.slug === "shuko-clubhouse" || event.title.trim().toLowerCase() === "shuko clubhouse");
   const pageSize = full ? 12 : 6;
   const areas = useMemo(() => ["All areas", ...new Set(events.map((event) => event.area))], [events]);
   const visible = useMemo(() => events.filter((event) => matchesEventWindow(event, windowFilter, now, selectedDate)
@@ -78,7 +60,6 @@ export default function EventExplorer({ events, full = false, featuredSlug }: { 
   }
 
   if (!events.length) {
-    if (showShuko) return <ShukoAnnouncement />;
     const EmptyHeading = full ? "h2" : "h3";
     return <section className="event-empty">
       <div className="event-empty__status">
@@ -90,7 +71,6 @@ export default function EventExplorer({ events, full = false, featuredSlug }: { 
   }
 
   return <div className={`drop-explorer discovery-explorer${full ? " drop-explorer--full" : ""}`}>
-    {showShuko && !hasFilters && currentPage === 0 ? <ShukoAnnouncement /> : null}
     {full ? <label className="discovery-search"><Search size={19} aria-hidden="true" /><span className="sr-only">Search events, artists or venues</span><input ref={searchInput} type="search" disabled={!ready} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Search events, artists or venues" /></label> : null}
     <div className="drop-controls" aria-label="Filter The Drop">
       <SegmentedControl className="discovery-window" role="group" aria-label="When">
@@ -136,7 +116,7 @@ export default function EventExplorer({ events, full = false, featuredSlug }: { 
           <ActionLink href={`/event/${event.slug}`} variant="text" icon={null} aria-label={`See ${event.title}`}>View event</ActionLink>
         </div>
       </article>)}
-    </div> : <div className="drop-no-match"><CalendarDays size={22} /><h3>Even Accra has a quiet corner.</h3><p>No nights match just yet. Try another date, area or music style.</p><button type="button" onClick={clearFilters}>Show all upcoming nights</button></div>}
+    </div> : <div className="drop-no-match"><h2 className="sr-only">Event results</h2><CalendarDays size={22} aria-hidden="true" /><h3>Even Accra has a quiet corner.</h3><p>No nights match just yet. Try another date, area or music style.</p><button type="button" onClick={clearFilters}>Show all upcoming nights</button></div>}
 
     {full && pageCount > 1 ? <nav className="drop-pagination" aria-label="Event pages"><button type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}><ArrowLeft size={15} /> Previous</button><span>{currentPage + 1} of {pageCount}</span><button type="button" disabled={currentPage >= pageCount - 1} onClick={() => setPage(currentPage + 1)}>Next <ArrowRight size={15} /></button></nav> : null}
   </div>;
