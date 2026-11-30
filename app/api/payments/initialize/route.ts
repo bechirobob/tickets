@@ -44,6 +44,10 @@ export async function POST(request: Request) {
   if (isRetiredCheckoutEvent(body.eventSlug)) return Response.json({ error: "This checkout preview has been retired. Live payment is not allowed." }, { status: 400, headers: { "cache-control": "no-store" } });
   if (body.acceptedPolicies !== true) return Response.json({ error: "Accept the ticket, refund and privacy terms before payment." }, { status: 400 });
   const eventSlug = body.eventSlug?.trim() ?? "";
+  const shukoPaystackLaunch = eventSlug === "shuko-clubhouse";
+  if (shukoPaystackLaunch && ((body.paymentProvider ?? "paystack") !== "paystack" || body.paymentMethod === "crypto")) {
+    return Response.json({ error: "Choose Paystack MoMo or card for Shuko Clubhouse." }, { status: 400, headers: { "cache-control": "no-store" } });
+  }
   const { env } = await import("cloudflare:workers");
   const metadata = requestMetadata(request);
   const email = body.email?.trim().toLowerCase() ?? "";
@@ -78,7 +82,7 @@ export async function POST(request: Request) {
   if (!event || !selection) return Response.json({ error: "That ticket tier is unavailable. Refresh the page and choose an available ticket." }, { status: 400 });
   const registration = await registrationSettings(env.DB, eventSlug);
   if (!registration || registration.mode !== "paid" || !registrationsOpen(registration)) return Response.json({ error: "This event uses registration. Return to the event page to continue." }, { status: 409 });
-  const installment = await installmentSettings(env.DB,eventSlug);
+  const installment = shukoPaystackLaunch ? null : await installmentSettings(env.DB,eventSlug);
   if (body.paymentChoice !== undefined && !["installment","balance"].includes(body.paymentChoice)) return Response.json({error:"Choose a payment option."},{status:400});
   if (body.paymentChoice === "installment" && !installment) return Response.json({error:"Part payment is not available for this event."},{status:400});
   if (installment && (body.paymentProvider !== "seevplus" || (body.paymentMethod ?? "mobile_money") !== "mobile_money")) return Response.json({error:"Use SeevCash MoMo for this event."},{status:400});
@@ -148,7 +152,7 @@ export async function POST(request: Request) {
         AND event.archived_at IS NULL AND event.removed_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM event_registration_settings registration WHERE registration.event_slug = event.slug AND (registration.mode <> 'paid' OR registration.accepting=0 OR (registration.closes_at IS NOT NULL AND registration.closes_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now')))) AND tier.id = ? AND tier.code = ?
         AND (event.status = 'published' OR (event.status = 'scheduled' AND event.scheduled_publish_at <= ?))
-        AND event.schedule_status = 'confirmed'
+        AND (event.schedule_status = 'confirmed' OR (event.slug = 'shuko-clubhouse' AND event.schedule_status = 'end_pending'))
         AND (event.event_state IN ('on_sale', 'rescheduled') OR (event.event_state = 'sold_out' AND ? IS NOT NULL))
         AND (tier.status = 'available' OR ? IS NOT NULL)
         AND (? IS NULL OR EXISTS (SELECT 1 FROM event_waitlist_entries w WHERE w.id=?

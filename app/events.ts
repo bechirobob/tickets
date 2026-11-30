@@ -1,4 +1,5 @@
 import type { TicketTier } from "../lib/ticket-tiers";
+import { shukoSalesWithOpenEnd } from "../lib/shuko-launch";
 
 import type { CuratedEvent, EventState } from "../lib/customer-screen";
 export type { CuratedEvent, EventState } from "../lib/customer-screen";
@@ -93,8 +94,8 @@ function formatEvent(record: EventRecord, tiers: TicketTier[], index: number): C
     awarenessNote: record.awarenessNote,
     guestPerk: record.guestPerk,
     rescheduledFrom: comingSoon ? null : record.rescheduledFrom,
-    salesOpenAt: endPending ? null : record.salesOpenAt,
-    salesCloseAt: endPending ? null : record.salesCloseAt,
+    salesOpenAt: endPending && !shukoSalesWithOpenEnd(record.slug,record.scheduleStatus) ? null : record.salesOpenAt,
+    salesCloseAt: endPending && !shukoSalesWithOpenEnd(record.slug,record.scheduleStatus) ? null : record.salesCloseAt,
     ticketTiers: tiers,
     image: record.imageUrl,
     note: record.curationNote,
@@ -105,7 +106,7 @@ function formatEvent(record: EventRecord, tiers: TicketTier[], index: number): C
 
 function resolveTierStatus(record: EventRecord, tier: TierRecord, now: string): TicketTier["status"] {
   if (tier.configuredStatus === "hidden") return "hidden";
-  if (record.scheduleStatus !== "confirmed") return "upcoming";
+  if (record.scheduleStatus !== "confirmed" && !shukoSalesWithOpenEnd(record.slug,record.scheduleStatus)) return "upcoming";
   if (record.eventState === "cancelled" || record.eventState === "postponed") return "closed";
   if (record.eventState === "sold_out" || tier.configuredStatus === "sold_out") return "sold_out";
   const opensAt = tier.salesOpenAt ?? record.salesOpenAt;
