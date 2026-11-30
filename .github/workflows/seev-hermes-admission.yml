@@ -1,0 +1,48 @@
+name: Review isolated Seev Hermes admission
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/seev-hermes/admit.py
+      - .github/seev-hermes/test_admit.py
+      - .github/workflows/seev-hermes-admission.yml
+  push:
+    branches: [main]
+    paths: [.github/workflows/seev-hermes-admission.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify admission and rejection against fixed source objects
+        run: python3 -B -m unittest discover -s .github/seev-hermes -p 'test_*.py' -v
+  browser:
+    if: github.event_name == 'push' && github.repository == 'bechirobob/tickets' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Request canonical verification of the reviewed Seev revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          repo=bechirobob/tickets
+          branch=release/tickets-seevplus-key-rotation-20261128
+          source=1d30462070894e1363a15dca326808279933d781
+          base=bbb8db82bd239f0000e8693499aa0f6cd2114247
+          # Dispatch only on the initial addition of this workflow to main.
+          previous=$(gh api "repos/$repo/git/trees/$BEFORE?recursive=1")
+          jq -e '.truncated == false and ([.tree[].path] | index(".github/workflows/seev-hermes-admission.yml") == null)' <<< "$previous" >/dev/null
+          test "$(gh api "repos/$repo/git/ref/heads/$branch" --jq .object.sha)" = "$source"
+          gh workflow run candidate-parallel-checks.yml --repo "$repo" --ref "$branch" -f expected_source="$source" -f trusted_base="$base"
