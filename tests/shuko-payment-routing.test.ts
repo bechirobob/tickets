@@ -144,7 +144,12 @@ it("routes new Shuko singles, pairs and full tables to SeevCash, keeps cards and
   expect(await env.DB.prepare("SELECT status,payment_provider FROM orders WHERE reference=?").bind(reference).first()).toEqual({status:"paid",payment_provider:"paystack"});
   for (const tier of ["single", "pair", "table-for-3"]) {
     const momo = await checkout(initialize(tier, { paymentProvider: "seevplus" }));
-    expect(await momo.json()).toMatchObject({ authorizationUrl: expect.stringMatching(/^https:\/\/pay\.seevplus\.com\//) });
+    const payment = await momo.json<{ authorizationUrl: string; reference: string }>();
+    expect(payment.authorizationUrl).toMatch(/^https:\/\/pay\.seevplus\.com\//);
+    const providerReference = new URL(payment.authorizationUrl).pathname.slice(1);
+    expect((await signedCallback(providerReference, beforeDeadline.toISOString())).status).toBe(200);
+    expect(await env.DB.prepare("SELECT status,payment_provider FROM orders WHERE reference=?").bind(payment.reference).first())
+      .toEqual({status:"paid",payment_provider:"seevplus"});
   }
   expect((await checkout(initialize("pair", { paymentProvider: "paystack" }))).status).toBe(400);
   expect((await checkout(initialize("table-for-3", { paymentProvider: "seevplus", paymentMethod: "card" }))).status).toBe(400);
