@@ -4606,6 +4606,89 @@ SEEV_ROTATION_BLOBS = {
 }
 
 
+def seev_cutover_config(raw, fresh):
+    values = configuration(raw)
+    name = 'SEEV_WEBHOOK_SECRET'
+    require(values.get('ENVIRONMENT') == 'production' and values.get('SEEV_ENVIRONMENT') == 'production'
+            and values.get(name), 'Expected the existing production Seev webhook configuration.')
+    require(re.fullmatch(r'[A-Za-z0-9_-]{43}', fresh) and fresh != values[name],
+            'Enter the newly rotated endpoint signing key.')
+    # Locate the top-level value as JSON tokens; leave every other byte alone.
+    text = raw.decode('utf-8')
+    decoder = json.JSONDecoder()
+    index = text.index('{') + 1
+    while True:
+        index += len(text[index:]) - len(text[index:].lstrip())
+        key, index = decoder.raw_decode(text, index)
+        start = text.index(':', index) + 1
+        start += len(text[start:]) - len(text[start:].lstrip())
+        _, end = decoder.raw_decode(text, start)
+        if key == name:
+            updated = (text[:start] + json.dumps(fresh) + text[end:]).encode()
+            require(configuration(updated) == {**values, name: fresh}, 'Seev configuration edit differs.')
+            return updated
+        index = text.index(',', end) + 1
+
+
+def read_seev_cutover_config(raw):
+    import termios
+    # A controlling terminal and working echo suppression are mandatory. Open
+    # and disable echo before inviting the operator to use the provider console.
+    with open('/dev/tty', 'r+b', buffering=0) as tty:
+        saved = termios.tcgetattr(tty)
+        hidden = saved.copy()
+        hidden[3] &= ~(termios.ECHO | termios.ECHONL)
+        try:
+            termios.tcsetattr(tty, termios.TCSAFLUSH, hidden)
+            require(not termios.tcgetattr(tty)[3] & (termios.ECHO | termios.ECHONL),
+                    'Terminal cannot suppress credential echo.')
+            tty.write(b'Verified release staged. Enter fresh Seev signing key (hidden): ')
+            while True:
+                line = tty.readline(1024)
+                if not line:
+                    raise ReleaseError('Private entry cancelled.')
+                if not line.endswith(b'\n'):
+                    termios.tcflush(tty, termios.TCIFLUSH)
+                elif re.fullmatch(rb'[A-Za-z0-9_-]{43}\n', line):
+                    try:
+                        return seev_cutover_config(raw, line[:-1].decode('ascii'))
+                    except ReleaseError:
+                        pass
+                tty.write(b'\nEnter the fresh endpoint signing key again (hidden): ')
+        finally:
+            termios.tcsetattr(tty, termios.TCSAFLUSH, saved)
+            tty.write(b'\n')
+
+
+def seev_pending_counts(database, uid, gid):
+    # Open WAL-backed SQLite as the runtime user. A single SELECT gives one
+    # snapshot and returns counts only, including charges awaiting review.
+    info = database.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_uid == uid and info.st_nlink == 1
+            and not stat.S_IMODE(info.st_mode) & 0o077, 'Expected the private Tickets database.')
+    script = """import sqlite3, sys
+with sqlite3.connect(sys.argv[1], uri=True, timeout=5) as db:
+    db.execute('PRAGMA query_only=ON')
+    print(*db.execute(\"\"\"SELECT
+        (SELECT COUNT(*) FROM orders WHERE payment_provider='seevplus'
+         AND payment_environment='production' AND status='payment_pending'),
+        (SELECT COUNT(*) FROM installment_charges c JOIN installment_plans p ON p.order_id=c.order_id
+         WHERE p.provider='seevplus' AND p.environment='production' AND c.state IN ('pending','review'))\"\"\").fetchone())
+"""
+    out = subprocess.run([sys.executable, '-I', '-c', script, database.as_uri() + '?mode=ro'],
+                         cwd='/', user=uid, group=gid, extra_groups=[] if os.geteuid() == 0 else None,
+                         capture_output=True, timeout=12, check=True)
+    require(re.fullmatch(rb'\d+ \d+\n', out.stdout), 'Pending Seev counts unavailable.')
+    return tuple(map(int, out.stdout.split()))
+
+
+def verify_seev_quiet(system, database):
+    system.verify_database_binding()
+    orders, charges = seev_pending_counts(database, system.application_uid(), system.application_gid())
+    require(orders == 0 and charges == 0,
+            f'Seev reconciliation pending: {orders} orders, {charges} installment charges.')
+
+
 def reviewed_seev_rotation_blobs(expected, source):
     require(expected == SEEV_ROTATION_LIVE, 'SeevPlus verifier live baseline differs.')
     for revision, tree in ((expected, SEEV_ROTATION_BASE_TREE),
@@ -6256,6 +6339,26 @@ class System:
     def application_uid(self):
         return pwd.getpwnam("becore-tickets").pw_uid
 
+    def verify_seev_webhook(self, fresh):
+        import hmac
+        timestamp = str(int(time.time()))
+        body = b'{"event":"signature.check","env":"production","data":{"transaction":{"env":"production"}}}'
+        signature = 'v1=' + hmac.new(fresh.encode(), timestamp.encode() + b'.' + body, hashlib.sha256).hexdigest()
+        invalid = signature[:-1] + ('1' if signature.endswith('0') else '0')
+        url = 'https://' + HOST + '/api/payments/seevplus/webhook'
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRouteRedirect())
+        for current, legacy, expected in ((signature, invalid, 200), (invalid, signature, 401)):
+            request = urllib.request.Request(url, data=body, headers={
+                'Content-Type': 'application/json', 'Cache-Control': 'no-store',
+                'X-Seev-Timestamp': timestamp, 'X-Seev-Signature-Current': current, 'X-Seev-Signature': legacy})
+            try:
+                response = opener.open(request, timeout=10)
+            except urllib.error.HTTPError as error:
+                response = error
+            with response:
+                require(response.geturl() == url and response.status == expected,
+                        'Active Seev webhook did not pass the no-payment signature check.')
+
     def verify_effective_config(self, expected):
         pid = self.property("MainPID")
         require(NUMBER.fullmatch(pid), "Tickets service PID missing.")
@@ -6987,6 +7090,16 @@ class Deployment:
 
     def transact(self):
         self.preflight()
+        seev_cutover = self.expected == SEEV_ROTATION_LIVE
+        if seev_cutover:
+            require(self.proof.get('candidateVerification', {}).get('head_branch') == SEEV_ROTATION_BRANCH,
+                    'Interactive rotation requires the exact reviewed Seev release.')
+            config = configuration(self.before['config'])
+            require(config.get('ENVIRONMENT') == 'production' and config.get('SEEV_ENVIRONMENT') == 'production'
+                    and config.get('SEEV_WEBHOOK_SECRET'), 'Expected the production Seev configuration.')
+            require(sys.stdin.isatty(), 'Seev cutover requires an interactive Hermes terminal.')
+            database = self.root / 'var/lib/becore-tickets/tickets.sqlite'
+            verify_seev_quiet(self.system, database)
         # This data-only correction needs the new opening-time enforcement and
         # flyer asset. Commit the independently verified compatible runtime
         # first; never expose these fields to the old application on rollback.
@@ -6996,6 +7109,8 @@ class Deployment:
             self.quarantine_prepared()
         self.snapshot.mkdir(mode=0o700)
         for name, raw in self.before.items():
+            if seev_cutover and name == 'config':
+                continue  # An obsolete signing key must never become a rollback input.
             atomic_write(self.snapshot / (name + ".before"), raw)
         write_json(self.snapshot / "pointers.before.json", self.links)
         write_json(self.snapshot / "modes.before.json", self.modes)
@@ -7015,6 +7130,7 @@ class Deployment:
         if self.approval is not None:
             self.approval.reserve()
         journal_after = None
+        fresh_config = None
         try:
             self.evidence("activating")
             self.preserved()
@@ -7036,6 +7152,12 @@ class Deployment:
                 self.system.verify_database_binding()
                 verify_first_host_target(self.root / "var/lib/becore-tickets/tickets.sqlite", self.first_host_account_id,
                                          self.system.application_uid(), self.system.application_gid())
+            if seev_cutover:
+                verify_seev_quiet(self.system, database)
+                fresh_config = read_seev_cutover_config(self.before['config'])
+                require(self.file(self.config, private=True) == self.before['config'],
+                        'Private configuration changed during key entry.')
+                self.next_config = fresh_config
             if self.next_config != self.before["config"]:
                 atomic_write(self.config, self.next_config)
             atomic_write(self.override, self.next_override, self.modes["override"])
@@ -7049,6 +7171,8 @@ class Deployment:
                         require(status == 200 and hashlib.sha256(body).hexdigest() == expected_digest,
                                 "Compatible event flyer verification failed: " + path)
             self.system.verify_effective_config(self.next_config)
+            if fresh_config is not None:
+                self.system.verify_seev_webhook(configuration(fresh_config)['SEEV_WEBHOOK_SECRET'])
             self.preserved()
             require(self.file(self.config, private=True) == self.next_config, "Configuration drifted during release.")
             require(self.file(self.journal, private=True) == self.before["journal"], "Handover journal drifted.")
@@ -7080,13 +7204,23 @@ class Deployment:
             if self.approval is not None:
                 self.approval.consume()
         except BaseException as failure:
+            if seev_cutover and fresh_config is None:
+                self.evidence('stopped-before-key-installation')
+                if self.approval is not None:
+                    self.approval.failed()
+                raise ReleaseError('Cutover stopped before key installation. Inspect provider state privately.') from failure
             try:
                 # Restore only bytes/pointers owned by this transaction. An outside
                 # update must survive even when it is what caused the release to fail.
                 conflicts = []
+                # Once the provider has rotated, repair a failed atomic write
+                # forward. A third-party edit must still stop automatic recovery.
+                rollback_config = self.before['config'] if fresh_config is None else fresh_config
+                if fresh_config is not None and self.file(self.config, private=True) == self.before['config']:
+                    atomic_write(self.config, fresh_config)
                 for path, original, written, mode in (
                     (self.override, self.before["override"], self.next_override, self.modes["override"]),
-                    (self.config, self.before["config"], self.next_config, 0o600),
+                    (self.config, rollback_config, self.next_config, 0o600),
                     (self.journal, self.before["journal"], journal_after, 0o600),
                 ):
                     try:
@@ -7110,7 +7244,7 @@ class Deployment:
                 self.system.restart()
                 require(self.system.property("WorkingDirectory") == str(self.old_release), "Rollback unit did not load.")
                 ready(self.system, self.expected)
-                self.system.verify_effective_config(self.before["config"])
+                self.system.verify_effective_config(rollback_config)
                 self.preserved()
                 self.evidence("rolled-back")
                 if self.approval is not None:
