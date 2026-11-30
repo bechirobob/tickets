@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  BECORE_RELEASE_SHA: 1d30462070894e1363a15dca326808279933d781
+  BECORE_RELEASE_SHA: a4f1e0fe9295dbeab76c519d57fdeb33ebfad1b2
   BECORE_TRUSTED_BASE: bbb8db82bd239f0000e8693499aa0f6cd2114247
 jobs:
   controls:
@@ -15,14 +15,14 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 63d39a25a3c9134e307a75b4e9eb543d9513b0d9
+          ref: 61d8976627d5abb2a04cae68b59ed08ed99d5800
           fetch-depth: 0
           persist-credentials: false
       - name: Verify exact controls and historical source
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 63d39a25a3c9134e307a75b4e9eb543d9513b0d9
-          test "$(git rev-parse 'HEAD^{tree}')" = ea2697b724ad97bc7a9d207ac3be4b6e7221ded5
+          test "$(git rev-parse HEAD)" = 61d8976627d5abb2a04cae68b59ed08ed99d5800
+          test "$(git rev-parse 'HEAD^{tree}')" = 7fc5843993b2f9efb3baa8b20a90a25a9669470b
           python3 -I -m unittest discover -s tests -p 'test_caption_source.py'
           python3 -I -m unittest discover -s tests -p 'test_audit_release*.py'
           python3 -I -m unittest discover -s tests -p 'test_operator_retry_workflow.py'
@@ -44,18 +44,18 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 1d30462070894e1363a15dca326808279933d781
+          ref: a4f1e0fe9295dbeab76c519d57fdeb33ebfad1b2
           fetch-depth: 0
           persist-credentials: false
       - name: Verify the pinned release and independently stage the audit
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$BECORE_RELEASE_SHA"
-          test "$(git rev-parse 'HEAD^{tree}')" = 57decf76bde4ed4203eb0645547edd5eafb1b87b
+          test "$(git rev-parse 'HEAD^{tree}')" = 863818a697fab27b29085fca69bd15bda8658846
           git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" origin/main
           git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" HEAD
-          git merge-base --is-ancestor 63d39a25a3c9134e307a75b4e9eb543d9513b0d9 HEAD
-          git merge-base --is-ancestor 38da0d0f3c90e2e4d8224611c31dd509463f3a3d HEAD
+          git merge-base --is-ancestor 61d8976627d5abb2a04cae68b59ed08ed99d5800 HEAD
+          git merge-base --is-ancestor 3554944db1915ceea1feba3a2a232916419cb230 HEAD
           test "$(git rev-parse HEAD:lib/seevplus.ts)" = 585246236e15e4ca242e11faf728a486fd3f9d00
           git diff --exit-code HEAD --
           test -z "$(git ls-files --others --exclude-standard)"
@@ -101,7 +101,7 @@ jobs:
           sha256sum tickets-vps-runtime.tar.gz > tickets-vps-runtime.tar.gz.sha256
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: seev-hermes-1d304620
+          name: seev-hermes-a4f1e0fe
           path: |
             tickets-vps-runtime.tar.gz
             tickets-vps-runtime.tar.gz.sha256
