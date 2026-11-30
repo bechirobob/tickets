@@ -126,7 +126,7 @@ dialog.ticket-transfer-modal :is(form, .ticket-return-card) { max-height: calc(1
 .discovery-explorer :is(button, a):focus-visible { outline-color: var(--focus-ring, #666); }
 .discovery-explorer .drop-no-match button { color: #f4f1ea; border-color: #b8b8ac; }
 .discovery-explorer .drop-no-match { color: #b8b8ac; }
-.discovery-explorer .drop-no-match h3 { color: #f4f1ea; }
+.discovery-explorer .drop-no-match h2 { color: #f4f1ea; }
 .discovery-home .event-empty p,
 .discovery-directory .event-empty p { color: #b8b8ac; }
 .discovery-home .event-empty a,
