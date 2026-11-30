@@ -4,7 +4,7 @@ import { createInstallmentCheckout } from "../../../../lib/seev-installments";
 import { preparePlatformAnnouncementChoice } from "../../../../lib/platform-announcements";
 import { limitRequestBody } from '../../../../lib/request-body';
 import { couponQuote, couponUsage } from '../../../../lib/organizer-promotions';
-import { paystackAvailable, paystackEnvironment } from "../../../../lib/paystack-environment";
+import { paystackAvailable, paystackEnvironment, paystackMobileMoneyAllowed } from "../../../../lib/paystack-environment";
 import { registrationSettings, registrationsOpen } from "../../../../lib/registrations";
 import { createSeevCheckout, seevAvailable, seevCryptoAvailable, seevEnvironment } from "../../../../lib/seevplus";
 import { createSecureToken, hashToken, readAttendeeIdentity } from "../../../../lib/attendee-auth";
@@ -88,6 +88,7 @@ export async function POST(request: Request) {
   if (paymentProvider === "seevplus" && !body.fullName?.trim()) return Response.json({ error: "Enter your full name before payment." }, { status: 400 });
   const paymentMethod = body.paymentMethod ?? "mobile_money";
   if (!["mobile_money", "card", "crypto"].includes(paymentMethod)) return Response.json({ error: "Choose an available payment method." }, { status: 400 });
+  if (paymentProvider === "paystack" && paymentMethod === "mobile_money" && !paystackMobileMoneyAllowed(env, event.isTestEvent)) return Response.json({ error: "Use SeevCash for mobile money." }, { status: 400 });
   if (paymentProvider === "seevplus" && paymentMethod === "card") return Response.json({ error: "Choose Paystack for card payment." }, { status: 400 });
   if (paymentMethod === "crypto" && paymentProvider !== "seevplus") return Response.json({ error: "Choose SeevPlus for USDC payment." }, { status: 400 });
   if (paymentMethod === "crypto" && !seevCryptoAvailable(env, event.isTestEvent)) return Response.json({ error: "USDC payment is not available for this event yet. Choose another payment method." }, { status: 503 });

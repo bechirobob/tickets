@@ -8,3 +8,7 @@ export function paystackAvailable(config: Pick<Cloudflare.Env,'PAYSTACK_SECRET_K
   const mode=paystackEnvironment(config.PAYSTACK_SECRET_KEY);
   return Boolean(mode) && (!isTestEvent || mode==='test') && (config.ENVIRONMENT!=='production' || isTestEvent || mode==='live');
 }
+
+export function paystackMobileMoneyAllowed(config: Pick<Cloudflare.Env, 'ENVIRONMENT'>, isTestEvent: boolean) {
+  return isTestEvent || config.ENVIRONMENT !== 'production';
+}
