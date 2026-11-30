@@ -4081,7 +4081,7 @@ SHUKO_TEST_CONTROLS = {
 }
 
 
-SHUKO_PAID_TEST_CONTROLS = {**SHUKO_TEST_CONTROLS, **{'ops/vps/code-release.py': ('100644', '4b93376db20d7bdff07d103f8e8305e7c739ae45'), 'ops/vps/box_office_standby_boundary.py': ('100644', '590837dff1ca245a43fe35080de6ec24a8d2ddc9'), 'ops/vps/test_shuko_release.py': ('100644', 'acaa6727000df9961991c6e8d96fdffe736873be'), 'tests/e2e/shuko-announcement.spec.ts': ('100644', '128a91e66f0c3913ecde3714093637d4e2fbb520')}}
+SHUKO_PAID_TEST_CONTROLS = {**SHUKO_TEST_CONTROLS, **{'ops/vps/code-release.py': ('100644', 'a2002826c0425794ad92dabfe8dd643fc687174e'), 'ops/vps/box_office_standby_boundary.py': ('100644', 'd048d711756bcd60981740803e412df21afc51f4'), 'ops/vps/test_shuko_release.py': ('100644', 'acaa6727000df9961991c6e8d96fdffe736873be'), 'tests/e2e/shuko-announcement.spec.ts': ('100644', '7797c3944fb5c806984a17bf15db503d305fb687')}}
 SHUKO_PAID_OPERATOR_BLOB = SHUKO_PAID_TEST_CONTROLS['ops/vps/code-release.py'][1]
 
 def box_office_source_family(root):

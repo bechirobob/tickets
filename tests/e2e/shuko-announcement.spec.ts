@@ -31,7 +31,8 @@ test("The Drop and Events lead to the same announcement without selling tickets"
 });
 
 test("Paid Shuko has no announcement-only fallback before its inventory is published", async ({ page, request }) => {
-  test.skip(!paidSource, "Applies to the paid Shuko build.");
+  test.skip(!paidSource || Boolean(process.env.E2E_BASE_URL),
+    "This absence check requires an isolated catalogue, not a public production audit.");
   for (const path of ["/", "/events"]) {
     expect((await page.goto(path))?.ok()).toBe(true);
     await expect(page.getByRole("article", { name: "Shuko Clubhouse" })).toHaveCount(0);
