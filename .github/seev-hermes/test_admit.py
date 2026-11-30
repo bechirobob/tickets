@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import importlib.util
 import os
 from pathlib import Path
@@ -60,6 +61,71 @@ class Admission(unittest.TestCase):
             self.pr["merged"] = False
             with self.assertRaises(ValueError):
                 a.independent_review(self.client, 1, "c" * 40)
+
+    def test_owner_review_requires_matching_private_parrot_receipt_and_original_premerge_comment(self):
+        nonce, run = "f" * 64, 789
+        self.pr["base"]["repo"]["owner"] = {"type": "User", "id": 2}
+        self.pr["merged_at"] = "2026-11-30T21:30:00Z"
+        date = "2026-11-30T21:25:00Z"
+        comment = dict(user={"type": "User", "id": 2}, author_association="OWNER", created_at=date, updated_at=date,
+                       issue_url="https://api.github.com/repos/bechirobob/tickets/issues/451",
+                       body=a.owner_statement(self.head, run, nonce))
+        self.calls.update({"pulls/451": self.pr, "pulls/451/reviews?per_page=100": [], "issues/comments/5": comment})
+        with tempfile.TemporaryDirectory() as directory, patch.object(a, "parrot_terminal", return_value="parrot-id"), \
+                patch.object(a, "git", return_value=Path(a.__file__).read_bytes()):
+            path = Path(directory) / "receipt"
+            record = dict(node="parrot-id", nonce=nonce, comment=5)
+            path.write_text(json.dumps(record))
+            path.chmod(0o600)
+            self.assertEqual(a.independent_review(self.client, 451, "c" * 40, run, path), self.head)
+            for change in ({"updated_at": "2026-11-30T22:00:00Z"}, {"user": {"type": "User", "id": 3}},
+                           {"author_association": "MEMBER"}, {"issue_url": "other"},
+                           {"body": a.owner_statement("b" * 40, run, nonce)},
+                           {"body": a.owner_statement(self.head, run + 1, nonce)},
+                           {"created_at": "2026-11-30T23:00:00Z", "updated_at": "2026-11-30T23:00:00Z"}):
+                with self.subTest(change=change), patch.dict(comment, change), self.assertRaises(ValueError):
+                    a.owner_review(self.client, self.pr, run, path)
+            for change in ({"nonce": "0" * 64}, {"node": "other"}):
+                path.write_text(json.dumps({**record, **change}))
+                with self.assertRaises(ValueError):
+                    a.owner_review(self.client, self.pr, run, path)
+            path.write_text(json.dumps(record))
+            path.chmod(0o644)
+            with self.assertRaises(ValueError):
+                a.owner_review(self.client, self.pr, run, path)
+            path.chmod(0o600)
+            self.calls["pulls/451/reviews?per_page=100"] = [{**self.review, "state": "CHANGES_REQUESTED"}]
+            with self.assertRaises(ValueError):
+                a.independent_review(self.client, 451, "c" * 40, run, path)
+
+    def test_record_owner_review_checks_terminal_and_pinned_run_before_confirmation(self):
+        with patch.object(a.sys.stdin, "isatty", return_value=False), self.assertRaises(ValueError):
+            a.parrot_terminal()
+        pr = {**self.pr, "state": "open"}
+        pr["base"]["repo"]["owner"] = {"id": 2}
+        pr["base"]["sha"] = "b" * 40
+        run = dict(head_sha=a.SOURCE, head_branch=a.BRANCH, event="workflow_dispatch",
+                   path=".github/workflows/candidate-parallel-checks.yml", conclusion="success", repository={"id": a.REPO_ID})
+        prefix = "repos/" + a.REPO
+        def api(args, **kwargs):
+            if args[-1].startswith("body="):
+                return b'{"id": 5}'
+            return json.dumps({prefix + "/pulls/451": pr, "user": {"id": 2},
+                               prefix + "/actions/runs/789/attempts/1": run}[args[-1]]).encode()
+        def git(*args):
+            return {"rev-parse": self.head.encode(), "status": b"", "show": Path(a.__file__).read_bytes()}[args[0]]
+        with tempfile.TemporaryDirectory() as directory, patch.object(a, "parrot_terminal", return_value="parrot-id"), \
+                patch.object(a, "git", side_effect=git), patch("subprocess.check_output", side_effect=api), \
+                patch("subprocess.run"), patch("builtins.input", return_value="APPROVE " + self.head[:12]):
+            path = Path(directory) / "receipt"
+            with patch.dict(run, conclusion="failure"), self.assertRaises(ValueError):
+                a.record_owner_review(path, 789)
+            self.assertFalse(path.exists())
+            a.record_owner_review(path, 789)
+            self.assertEqual(json.loads(path.read_text())["comment"], 5)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            with self.assertRaises(ValueError):
+                a.record_owner_review(path, 789)
 
     def test_runtime_producer_and_artifact_are_bound(self):
         repo = {"id": a.REPO_ID}

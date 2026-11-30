@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 import re
 import resource
+import secrets
+import stat
 import shlex
 import shutil
 import subprocess
@@ -71,7 +73,80 @@ def source_checks(main):
             "Runtime producer workflow changed")
 
 
-def independent_review(client, pr_id, main):
+def parrot_terminal():
+    require(sys.stdin.isatty() and sys.stdout.isatty(), "Open the authorized interactive Parrot terminal")
+    status = json.loads(subprocess.check_output(["tailscale", "status", "--json"], timeout=10))
+    node = status["Self"]
+    require(status["BackendState"] == "Running" and node["Online"] is True and
+            node["HostName"].lower() == "parrot", "Expected the online Parrot node")
+    return node["ID"]
+
+
+def owner_statement(head, browser_run, nonce):
+    digest = hashlib.sha256(nonce.encode("ascii")).hexdigest()
+    return (f"I reviewed and approve this single Hermes Seev release.\n"
+            f"Policy {head}\nProduction {BASE}\nCandidate {SOURCE}\nControls {CONTROL}\n"
+            f"Artifact {ARTIFACT} SHA-256 {TAR_SHA}\nBrowser run {browser_run} attempt 1\n"
+            f"Parrot review commitment {digest}")
+
+
+def owner_review(client, pr, browser_run, receipt):
+    # A public GitHub comment alone cannot substitute for the private review on Parrot.
+    node = parrot_terminal()
+    with os.fdopen(os.open(receipt, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "r") as handle:
+        info = os.fstat(handle.fileno())
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid() and info.st_nlink == 1 and
+                stat.S_IMODE(info.st_mode) == 0o600 and 0 < info.st_size < 4096, "Private owner receipt required")
+        record = json.load(handle)
+    require(record["node"] == node and re.fullmatch(r"[a-f0-9]{64}", record["nonce"]) and
+            type(record["comment"]) is int and record["comment"] > 0, "Invalid Parrot review receipt")
+    comment = client.api(f'issues/comments/{record["comment"]}')
+    repo_owner = pr["base"]["repo"]["owner"]
+    require(repo_owner["type"] == "User" and comment["user"]["id"] == repo_owner["id"] and
+            comment["user"]["type"] == "User" and comment["author_association"] == "OWNER" and
+            comment["issue_url"] == f"https://api.github.com/repos/{REPO}/issues/451" and
+            comment["created_at"] == comment["updated_at"] and
+            dt.datetime.fromisoformat(comment["created_at"]) <= dt.datetime.fromisoformat(pr["merged_at"]) and
+            comment["body"] == owner_statement(pr["head"]["sha"], browser_run, record["nonce"]),
+            "Owner approval is missing, edited, late or belongs to a different release")
+
+
+def record_owner_review(receipt, browser_run):
+    node = parrot_terminal()
+    require(not receipt.exists(), "Choose a new private receipt path")
+    api = ["gh", "api", "--hostname", "github.com"]
+    def get(path):
+        return json.loads(subprocess.check_output([*api, path], timeout=30))
+    prefix = f"repos/{REPO}"
+    pr = get(prefix + "/pulls/451")
+    head = pr["head"]["sha"]
+    require(get("user")["id"] == pr["base"]["repo"]["owner"]["id"] and pr["base"]["repo"]["id"] == REPO_ID and
+            pr["head"]["repo"]["id"] == REPO_ID and pr["head"]["ref"] == PR_BRANCH and pr["base"]["ref"] == "main"
+            and pr["state"] == "open" and git("rev-parse", "HEAD").decode().strip() == head and
+            not git("status", "--porcelain") and Path(__file__).read_bytes() == git("show", head + ":" + POLICY),
+            "Review the exact open policy head as repository owner in a clean checkout")
+    run = get(prefix + f"/actions/runs/{browser_run}/attempts/1")
+    require(run["head_sha"] == SOURCE and run["head_branch"] == BRANCH and run["event"] == "workflow_dispatch"
+            and run["path"] == ".github/workflows/candidate-parallel-checks.yml"
+            and run["conclusion"] == "success" and run["repository"]["id"] == REPO_ID, "Successful canonical run required")
+    print(f"Review PR 451 policy {head} and the exact release diff from {BASE} to {SOURCE}.", flush=True)
+    for before, after in ((pr["base"]["sha"], head), (BASE, SOURCE)):
+        subprocess.run(["git", "--no-replace-objects", "diff", "--no-ext-diff", "--no-textconv", before, after], check=True)
+    require(input(f"To approve only this Seev release, type APPROVE {head[:12]}: ") == "APPROVE " + head[:12],
+            "Owner review cancelled")
+    require(get(prefix + "/pulls/451")["head"]["sha"] == head, "Review head moved")
+    nonce = secrets.token_hex(32)
+    # Reserve the private record before publishing. A failed attempt cannot authorize staging.
+    with os.fdopen(os.open(receipt, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
+        comment = json.loads(subprocess.check_output([*api, prefix + "/issues/451/comments", "--method", "POST",
+                              "-f", "body=" + owner_statement(head, browser_run, nonce)], timeout=30))
+        json.dump(dict(node=node, comment=comment["id"], nonce=nonce), handle)
+        handle.flush()
+        os.fsync(handle.fileno())
+    print("Owner review recorded on PR 451. Keep the private receipt on Parrot for staging.")
+
+
+def independent_review(client, pr_id, main, browser_run=None, receipt=None):
     pr = client.api(f"pulls/{pr_id}")
     head = pr["head"]["sha"]
     require(re.fullmatch(r"[a-f0-9]{40}", head) and pr["merged"] is True and
@@ -88,6 +163,10 @@ def independent_review(client, pr_id, main):
         if item["state"] in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}:
             decisions[item["user"]["login"]] = item
     require(all(v["state"] != "CHANGES_REQUESTED" for v in decisions.values()), "Changes requested")
+    if receipt is not None:
+        require(pr_id == 451, "Owner review is limited to PR 451")
+        owner_review(client, pr, browser_run, receipt)
+        return head
     for login, item in decisions.items():
         if (item["state"] == "APPROVED" and item["commit_id"] == head and item["user"]["type"] == "User"
                 and login != pr["user"]["login"] and re.fullmatch(r"[A-Za-z0-9-]+", login)):
@@ -179,7 +258,7 @@ def stage_on_hermes(stage, browser_run):
     print("Wait for the operator's hidden fresh-key prompt before using the provider control.")
 
 
-def prepare(pr, browser_run, parent, stage_remote=False):
+def prepare(pr, browser_run, parent, stage_remote=False, receipt=None):
     os.umask(0o077)
     sys.dont_write_bytecode = True
     require(subprocess.check_output(["node", "-v"]).strip() == b"v24.22.1", "Use the shipping Node v24.22.1")
@@ -201,7 +280,7 @@ def prepare(pr, browser_run, parent, stage_remote=False):
     main = client.api("git/ref/heads/main")["object"]["sha"]
     require(git("rev-parse", "origin/main").decode().strip() == main, "Main moved during preparation")
     git("fetch", "--quiet", "--no-tags", "origin", f"refs/pull/{pr}/head")
-    review = independent_review(client, pr, main)
+    review = independent_review(client, pr, main, browser_run, receipt)
     runtime_identity(client)
     operator = module(ops / "code-release.py")
     evidence = root / "browser"
@@ -249,7 +328,7 @@ def prepare(pr, browser_run, parent, stage_remote=False):
     (stage / "provenance.json").write_text(json.dumps(proof, sort_keys=True) + "\n")
     if stage_remote:
         current_main = client.api("git/ref/heads/main")["object"]["sha"]
-        require(current_main == main and independent_review(client, pr, main) == review,
+        require(current_main == main and independent_review(client, pr, main, browser_run, receipt) == review,
                 "Policy changed during preparation")
         runtime_identity(client)
         stage_on_hermes(stage, browser_run)
@@ -258,10 +337,19 @@ def prepare(pr, browser_run, parent, stage_remote=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--review-pr", type=int, required=True)
+    parser.add_argument("--review-pr", type=int, default=451)
     parser.add_argument("--browser-run", type=int, required=True)
-    parser.add_argument("--output-parent", type=Path, required=True)
+    parser.add_argument("--output-parent", type=Path)
+    parser.add_argument("--owner-receipt", type=Path, help="Private review record on Parrot")
+    parser.add_argument("--record-owner-review", action="store_true")
     parser.add_argument("--stage", action="store_true", help="Transfer verified private inputs to Hermes")
     args = parser.parse_args()
     require(args.review_pr > 0 and args.browser_run > 0, "Positive review and browser run IDs required")
-    prepare(args.review_pr, args.browser_run, args.output_parent, args.stage)
+    receipt = args.owner_receipt.absolute() if args.owner_receipt else None
+    if args.record_owner_review:
+        require(receipt and args.review_pr == 451 and not args.stage and not args.output_parent,
+                "Recording owner review requires only the browser run and a new receipt path")
+        record_owner_review(receipt, args.browser_run)
+    else:
+        require(args.output_parent, "Private output parent required")
+        prepare(args.review_pr, args.browser_run, args.output_parent, args.stage, receipt)
