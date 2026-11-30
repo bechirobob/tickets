@@ -132,8 +132,8 @@ class Admission(unittest.TestCase):
         run = dict(id=a.RUN, run_attempt=1, path=a.PRODUCER, head_sha=a.CARRIER, head_branch=a.CARRIER_BRANCH,
                    event="push", status="completed", conclusion="success", repository=repo, head_repository=repo)
         jobs = [dict(name=name, id=uid, run_id=a.RUN, head_sha=a.CARRIER, status="completed", conclusion="success")
-                for name, uid in (("controls", 142206532713), ("runtime", 142206533232))]
-        artifact = dict(id=a.ARTIFACT, name="seev-hermes-a4f1e0fe", digest="sha256:" + a.ZIP_SHA,
+                for name, uid in (("controls", 142258591527), ("runtime", 142258591232))]
+        artifact = dict(id=a.ARTIFACT, name="seev-hermes-d2366627", digest="sha256:" + a.ZIP_SHA,
                         size_in_bytes=a.ZIP_SIZE, expired=False, expires_at="2099-01-01T00:00:00Z",
                         workflow_run=dict(id=a.RUN, head_sha=a.CARRIER, repository_id=a.REPO_ID, head_repository_id=a.REPO_ID))
         self.calls.update({f"actions/runs/{a.RUN}/attempts/1": run,

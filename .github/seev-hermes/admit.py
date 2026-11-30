@@ -19,24 +19,24 @@ import zipfile
 
 REPO = "bechirobob/tickets"
 REPO_ID = 1330037012
-BASE = "bbb8db82bd239f0000e8693499aa0f6cd2114247"
-SOURCE = "a4f1e0fe9295dbeab76c519d57fdeb33ebfad1b2"
-TREE = "863818a697fab27b29085fca69bd15bda8658846"
-CONTROL = "61d8976627d5abb2a04cae68b59ed08ed99d5800"
-SNAPSHOT = "3554944db1915ceea1feba3a2a232916419cb230"
-BRANCH = "release/tickets-seevplus-key-rotation-20261128"
-CARRIER = "bbdd72dffb6566f9c8272a068874dfb806f788fa"
-CARRIER_BRANCH = "checks/seev-hermes-isolated-20261130"
+BASE = "a8e8ddfa76cb5ba85c96012d047315d057465fae"
+SOURCE = "d2366627f750987c834770bdd6727debd9186b5d"
+TREE = "335c291b04b9b1d68fcd6f9bdcc00145094caed6"
+CONTROL = "b5aa73770a0077e2dd9b06e44fd6fd19c7a5b870"
+SNAPSHOT = "3513a823a593d2871902035fe8986e066d48257c"
+BRANCH = "release/tickets-seevplus-key-rotation-after-shuko"
+CARRIER = "700797b43c5a3c7e341b2d6a26c5dff2a6bb8b55"
+CARRIER_BRANCH = "checks/seev-hermes-isolated-after-shuko"
 PRODUCER = ".github/workflows/seev-hermes-isolated-checks.yml"
 POLICY = ".github/seev-hermes/admit.py"
 PR_BRANCH = "review/seev-hermes-one-release-20261130"
-RUN = 46520191244
-ARTIFACT = 15428825245
-ZIP_SIZE = 62094389
-ZIP_SHA = "b3027ba9680b22fedb7a607d1c0e122421755a58c4ca0eac102ccc9dbee1905a"
-TAR_SHA = "d2dd62c66bd49fc7cb57111177b0385a9118c5ff7afaacf2e9bfb46cbc09f8cb"
+RUN = 46535034950
+ARTIFACT = 15434197161
+ZIP_SIZE = 62575988
+ZIP_SHA = "3d01e385e759e4f439a9e3f16a19d50324dfa62c24d3642f74a147e01ce3d401"
+TAR_SHA = "1e033f201507b39b3351de39cf3de977ace8fdf155cd068fdc44fbc5df2d5c90"
 ARCHIVE = "tickets-vps-runtime.tar.gz"
-APP = {"app/discovery.css", "app/event-explorer.tsx", "app/globals.css", "lib/seevplus.ts", "tests/seevplus.test.ts", "docs/runbooks/seevplus.md"}
+APP = {"lib/seevplus.ts", "tests/seevplus.test.ts", "docs/runbooks/seevplus.md"}
 CONTROLS = {"ops/vps/" + p for p in ("code-release.py", "test_code_release.py",
                                       "box_office_standby_boundary.py", "test_box_office_standby_boundary.py")}
 
@@ -69,7 +69,7 @@ def source_checks(main):
         reviewed = CONTROL if name in CONTROLS else SNAPSHOT
         require(git("ls-tree", SOURCE, "--", name) == git("ls-tree", reviewed, "--", name)
                 and git("ls-tree", SOURCE, "--", name).startswith(b"100644 blob "), "Overlay differs: " + name)
-    require(git("rev-parse", CARRIER + ":" + PRODUCER).strip() == b"1ff7ce148e87b3f2cde476f10efc7c2ec2e6abb6",
+    require(git("rev-parse", CARRIER + ":" + PRODUCER).strip() == b"880cee113d70d136a65e9e0ccd25b8def13d37a0",
             "Runtime producer workflow changed")
 
 
@@ -184,12 +184,12 @@ def runtime_identity(client):
     inventory = client.api(f"actions/runs/{RUN}/attempts/1/jobs?per_page=100")
     jobs = inventory["jobs"]
     require(inventory["total_count"] == len(jobs) == 2 and
-            {(j["name"], j["id"]) for j in jobs} == {("runtime", 142206533232), ("controls", 142206532713)}
+            {(j["name"], j["id"]) for j in jobs} == {("runtime", 142258591232), ("controls", 142258591527)}
             and all(j["run_id"] == RUN and j["head_sha"] == CARRIER and j["status"] == "completed"
                     and j["conclusion"] == "success" for j in jobs), "Runtime jobs differ")
     a = client.api(f"actions/artifacts/{ARTIFACT}")
     require((a["id"], a["name"], a["digest"], a["size_in_bytes"], a["expired"]) ==
-            (ARTIFACT, "seev-hermes-a4f1e0fe", "sha256:" + ZIP_SHA, ZIP_SIZE, False)
+            (ARTIFACT, "seev-hermes-d2366627", "sha256:" + ZIP_SHA, ZIP_SIZE, False)
             and dt.datetime.fromisoformat(a["expires_at"]) > dt.datetime.now(dt.timezone.utc)
             and (a["workflow_run"]["id"], a["workflow_run"]["head_sha"], a["workflow_run"]["repository_id"],
                  a["workflow_run"]["head_repository_id"]) == (RUN, CARRIER, REPO_ID, REPO_ID),
@@ -255,7 +255,7 @@ def stage_on_hermes(stage, browser_run):
                "--archive-digest", TAR_SHA, "--provenance-digest", sha(stage / "provenance.json")]
     print("In an interactive tailscale ssh root@hermes terminal, run:")
     print("test -t 0 && " + verify + " && " + shlex.join(command))
-    print("Wait for the operator's hidden fresh-key prompt before using the provider control.")
+    print("At the hidden prompt, enter the current production key shown by SeevCash Reveal.")
 
 
 def prepare(pr, browser_run, parent, stage_remote=False, receipt=None):

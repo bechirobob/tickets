@@ -25,7 +25,7 @@ jobs:
       - name: Check out the isolated candidate for a clean audit rehearsal
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: a4f1e0fe9295dbeab76c519d57fdeb33ebfad1b2
+          ref: d2366627f750987c834770bdd6727debd9186b5d
           fetch-depth: 0
           persist-credentials: false
           path: candidate
@@ -36,19 +36,19 @@ jobs:
         id: audit
         working-directory: candidate
         env:
-          BECORE_RELEASE_SHA: a4f1e0fe9295dbeab76c519d57fdeb33ebfad1b2
-          BECORE_TRUSTED_BASE: bbb8db82bd239f0000e8693499aa0f6cd2114247
+          BECORE_RELEASE_SHA: d2366627f750987c834770bdd6727debd9186b5d
+          BECORE_TRUSTED_BASE: a8e8ddfa76cb5ba85c96012d047315d057465fae
           BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/seev-rehearsal-audit
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = 863818a697fab27b29085fca69bd15bda8658846
+          test "$(git rev-parse HEAD^{tree})" = 335c291b04b9b1d68fcd6f9bdcc00145094caed6
           git show "$BECORE_TRUSTED_BASE:scripts/audit-release-dependencies.py" > "$RUNNER_TEMP/seev-audit.py"
           python3 -I "$RUNNER_TEMP/seev-audit.py" --phase preinstall
       - name: Verify the installed dependencies and private host audit receipt
         working-directory: candidate
         env:
-          BECORE_RELEASE_SHA: a4f1e0fe9295dbeab76c519d57fdeb33ebfad1b2
-          BECORE_TRUSTED_BASE: bbb8db82bd239f0000e8693499aa0f6cd2114247
+          BECORE_RELEASE_SHA: d2366627f750987c834770bdd6727debd9186b5d
+          BECORE_TRUSTED_BASE: a8e8ddfa76cb5ba85c96012d047315d057465fae
           BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/seev-rehearsal-audit
           BECORE_PREINSTALL_RECEIPT_SHA256: ${{ steps.audit.outputs.audit_receipt_sha256 }}
         run: |
@@ -78,9 +78,9 @@ jobs:
         run: |
           set -euo pipefail
           repo=bechirobob/tickets
-          branch=release/tickets-seevplus-key-rotation-20261128
-          source=a4f1e0fe9295dbeab76c519d57fdeb33ebfad1b2
-          base=bbb8db82bd239f0000e8693499aa0f6cd2114247
+          branch=release/tickets-seevplus-key-rotation-after-shuko
+          source=d2366627f750987c834770bdd6727debd9186b5d
+          base=a8e8ddfa76cb5ba85c96012d047315d057465fae
           # Dispatch only on the initial addition of this workflow to main.
           previous=$(gh api "repos/$repo/git/trees/$BEFORE?recursive=1")
           jq -e '.truncated == false and ([.tree[].path] | index(".github/workflows/seev-hermes-admission.yml") == null)' <<< "$previous" >/dev/null

@@ -4082,10 +4082,10 @@ SHUKO_TEST_CONTROLS = {
 
 
 SEEV_POLICY_FIXTURE = {
-    '.github/seev-hermes/admit.py': ('100644', '2f76f34400bb1f7387b64389942a4169bdd2d31f'),
-    '.github/seev-hermes/test_admit.py': ('100644', 'e218d45e99519ea3e9c17359ea20be3efea15577'),
+    '.github/seev-hermes/admit.py': ('100644', 'c976b9e8b4a33a939e9f3a22f77e1aff77e9f1f1'),
+    '.github/seev-hermes/test_admit.py': ('100644', 'd5f4d07b4a231ff9716b01a810fef3e1e6401f82'),
     '.github/workflows/deploy.yml': ('100644', 'cd4f7ecf5848b1da6991911b23faf5cc1e00d447'),
-    '.github/workflows/seev-hermes-admission.yml': ('100644', '82c855c776aae0556e27ea0a3a09deeb53c7850b'),
+    '.github/workflows/seev-hermes-admission.yml': ('100644', 'a3b339d14b78c2780f0ccb927874f30bbd037302'),
     '.github/workflows/vps-runtime.yml': ('100644', '5451d4327770551a8c02d71dd4ecd4fcef5c7da0'),
     'ops/vps/recovery_maintenance_test_support.py': ('100644', '8bfefce5279a56f5696dfcad474be6df2a52da96'),
 }
