@@ -129,6 +129,31 @@ def allow_cloudflare(root, *, repository, ref, event, before, head, base, base_t
     return False
 
 
+SHUKO_PAID_PARENT = '8b4d2e234e74e6a4fb1c0a3f1dd32c110e258d99'
+SHUKO_PAID_PARENT_TREE = 'a47099289fd0175d3f93b890479ec26a2faad462'
+SHUKO_PAID_SNAPSHOT = '245a5515f80b2147b173280cbe7c36fb68a81fa1'
+SHUKO_PAID_TREE = '9b22b9c24c9366c47e6c85e950e554bc4149a5d2'
+SHUKO_PAID_CONTROL_DELTA = frozenset({
+    'ops/vps/code-release.py',
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/test_code_release.py',
+    'ops/vps/test_shuko_release.py',
+    'tests/e2e/shuko-announcement.spec.ts',
+})
+
+
+def allow_shuko_paid_cloudflare(root, *, before, head, **context):
+    # The first push adding the paid selector must never take the normal standby path.
+    selector = 'lib/shuko-launch.ts'
+    if selector in tree(root, before) or selector not in tree(root, head):
+        return True
+    require(ancestor(root, SHUKO_PAID_PARENT, before) and ancestor(root, SHUKO_PAID_PARENT, SHUKO_PAID_SNAPSHOT),
+            'Paid Shuko must follow the exact reviewed announcement parent; standby untouched.')
+    return allow_cloudflare(root, before=before, head=head, base=SHUKO_PAID_PARENT,
+                            base_tree=SHUKO_PAID_PARENT_TREE, snapshot=SHUKO_PAID_SNAPSHOT,
+                            snapshot_tree=SHUKO_PAID_TREE, controls=SHUKO_PAID_CONTROL_DELTA, **context)
+
+
 def main():
     try:
         context = dict(repository=os.environ['GITHUB_REPOSITORY'],
@@ -161,6 +186,8 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=SHUKO_CONTROLS,
                 base=SHUKO_LIVE, base_tree=SHUKO_BASE_TREE,
                 snapshot=SHUKO_SNAPSHOT, snapshot_tree=SHUKO_SNAPSHOT_TREE)
+        if allowed:
+            allowed = allow_shuko_paid_cloudflare(Path.cwd(), **context)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact Box Office VPS-only release; Cloudflare untouched.')
