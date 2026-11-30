@@ -1,0 +1,52 @@
+name: Verify packaged Seev verifier checksum
+on:
+  push:
+    branches: [checks/seev-hermes-package]
+    paths: [.github/workflows/seev-package-check.yml]
+permissions:
+  actions: read
+jobs:
+  checksum:
+    if: github.repository == 'bechirobob/tickets'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify the immutable producer package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          file="$RUNNER_TEMP/seev-runtime.zip"
+          gh api repos/bechirobob/tickets/actions/artifacts/15434197161 --jq '.workflow_run.id == 46535034950 and .name == "seev-hermes-d2366627" and .expired == false and .size_in_bytes == 62575988' | grep -qx true
+          gh api repos/bechirobob/tickets/actions/artifacts/15434197161/zip > "$file"
+          test "$(stat -c %s "$file")" = 62575988
+          printf '3d01e385e759e4f439a9e3f16a19d50324dfa62c24d3642f74a147e01ce3d401  %s\n' "$file" | sha256sum --check --status
+          python3 -I - "$file" <<'PY'
+          import hashlib, sys, zipfile
+          archive = 'tickets-vps-runtime.tar.gz'
+          with zipfile.ZipFile(sys.argv[1]) as bundle:
+              if sorted(bundle.namelist()) != [archive, archive + '.sha256']:
+                  raise SystemExit('Unexpected package inventory')
+              with bundle.open(archive) as runtime:
+                  digest = hashlib.file_digest(runtime, 'sha256').hexdigest()
+              if bundle.read(archive + '.sha256') != f'{digest}  {archive}\n'.encode():
+                  raise SystemExit('Package checksum differs')
+          print(f'Verified runtime SHA-256 {digest}')
+          PY
+  listing:
+    if: github.repository == 'bechirobob/tickets'
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the public Shuko listing without starting checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          page="$RUNNER_TEMP/shuko.html"
+          status=$(curl --silent --show-error --max-time 15 --output "$page" --write-out '%{http_code}' https://tickets.becoreops.com/event/shuko-clubhouse)
+          printf 'Shuko event HTTP %s\n' "$status"
+          test "$status" = 200
+          grep -qi 'Shuko Clubhouse' "$page"
