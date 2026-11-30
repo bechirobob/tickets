@@ -1,0 +1,109 @@
+name: Verify isolated Seev Hermes runtime
+on:
+  push:
+    branches: [checks/seev-hermes-isolated-20261130]
+    paths: [.github/workflows/seev-hermes-isolated-checks.yml]
+permissions:
+  contents: read
+env:
+  BECORE_RELEASE_SHA: 62571d658a2fb4fa35d2d61a0aa944236d882536
+  BECORE_TRUSTED_BASE: bbb8db82bd239f0000e8693499aa0f6cd2114247
+jobs:
+  controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 519b4d9515e954336a0edc8943f2da851d1a9127
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact controls and historical source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 519b4d9515e954336a0edc8943f2da851d1a9127
+          test "$(git rev-parse 'HEAD^{tree}')" = d43eaee4c5724055af55c8e6ec6382efae4bcfa4
+          python3 -I -m unittest discover -s tests -p 'test_caption_source.py'
+          python3 -I -m unittest discover -s tests -p 'test_audit_release*.py'
+          python3 -I -m unittest discover -s tests -p 'test_operator_retry_workflow.py'
+          python3 -m unittest discover -s ops/vps -p 'test_*.py'
+          python3 -m py_compile ops/vps/code-release.py ops/vps/test_code_release.py ops/vps/runtime_release.py ops/vps/public_runtime_guard.py ops/vps/candidate_evidence.py
+          python3 -m unittest discover -s .github/backup -p 'test_*.py'
+          python3 -m py_compile .github/backup/backup_release.py
+          git diff --check
+      - name: Verify the exact staged operator
+        run: |
+          set -euo pipefail
+          staged="$RUNNER_TEMP/staged-operator"
+          mkdir -m 700 "$staged"
+          git archive HEAD ops/vps ops/email/mailer.py .github/workflows/tickets-code-release.yml .github/workflows/candidate-checks.yml .github/workflows/candidate-parallel-checks.yml .github/workflows/vps-runtime.yml .github/workflows/tickets-release-operator-checks.yml .github/workflows/deploy.yml .github/scripts/verify-caption-control.py scripts/verify-caption-source.py scripts/caption-source-manifest.json tests/test_caption_source.py .github/scripts/verify-audit-control.py scripts/verify-audit-release-source.py scripts/audit-release-dependencies.py scripts/audit-release-manifest.json scripts/audit-checkbox-hotfix.py tests/test_audit_release_source.py tests/test_audit_release_dependencies.py tests/test_checkbox_hotfix_audit.py | tar -x -C "$staged"
+          python3 -m unittest discover -s "$staged/ops/vps" -p 'test_*.py'
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 62571d658a2fb4fa35d2d61a0aa944236d882536
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the pinned release and independently stage the audit
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BECORE_RELEASE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = a4337cbf5cc99dd91486d0bb53a054206db4bda4
+          git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" origin/main
+          git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" HEAD
+          git merge-base --is-ancestor 519b4d9515e954336a0edc8943f2da851d1a9127 HEAD
+          git merge-base --is-ancestor 38da0d0f3c90e2e4d8224611c31dd509463f3a3d HEAD
+          test "$(git rev-parse HEAD:lib/seevplus.ts)" = 585246236e15e4ca242e11faf728a486fd3f9d00
+          git diff --exit-code HEAD --
+          test -z "$(git ls-files --others --exclude-standard)"
+          git show "$BECORE_TRUSTED_BASE:scripts/audit-release-dependencies.py" > "$RUNNER_TEMP/tickets-approved-audit.py"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.1
+      - name: Check locked dependencies before installation
+        id: audit
+        env:
+          BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/tickets-private-audit
+        run: python3 -I "$RUNNER_TEMP/tickets-approved-audit.py" --phase preinstall
+      - run: npm ci --no-audit
+      - name: Verify installed dependencies
+        env:
+          BECORE_PREINSTALL_RECEIPT_SHA256: ${{ steps.audit.outputs.audit_receipt_sha256 }}
+          BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/tickets-private-audit
+        run: python3 -I "$RUNNER_TEMP/tickets-approved-audit.py" --phase postinstall
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:vps
+      - run: python3 -m unittest discover -s ops/vps -p 'test_*.py'
+      - run: npm run build:vps
+      - run: node scripts/verify-vps-runtime.mjs
+      - name: Package exact verified runtime
+        run: |
+          git diff --exit-code --stat HEAD --
+          # Copy only the reviewed runtime closure from the audited installation.
+          # The preparation step verifies native code and the packaged server
+          # outside the checkout, preventing build-tree module fallback.
+          node scripts/prepare-vps-runtime.mjs
+          git diff --exit-code --stat HEAD --
+          cp -a drizzle dist-vps/migrations
+          # Copy reviewed tracked operator source only; test caches never ship.
+          mkdir -p dist-vps/operations
+          git ls-files -z ops/vps | while IFS= read -r -d '' source; do
+            target="dist-vps/operations/${source#ops/vps/}"
+            mkdir -p "$(dirname "$target")"
+            cp -- "$source" "$target"
+          done
+          tar -C dist-vps -czf tickets-vps-runtime.tar.gz .
+          sha256sum tickets-vps-runtime.tar.gz > tickets-vps-runtime.tar.gz.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: seev-hermes-62571d65
+          path: |
+            tickets-vps-runtime.tar.gz
+            tickets-vps-runtime.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 5
