@@ -8,7 +8,7 @@ import { recordProductMetric } from "../../../../lib/product-analytics";
 import { recoverableTickets } from '../../../../lib/ticket-recovery';
 import { shukoReservations } from '../../../../lib/shuko-reservations';
 
-const GENERIC_MESSAGE = "If that email has a booking, a secure access link is on the way.";
+const GENERIC_MESSAGE = "If that email has tickets or registrations, a secure access link is on the way.";
 
 export async function POST(request: Request) {
   const bounded = await limitRequestBody(request);
