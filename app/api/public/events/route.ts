@@ -16,12 +16,13 @@ export async function GET() {
     const events: PublicEvent[] = records.filter(event => !event.isTestEvent).map(event => ({
       slug: event.slug, title: event.title, image: event.image, venue: event.venue,
       area: event.area, vibe: event.vibe, fullDate: event.fullDate, time: event.time,
-      startsAt: event.startsAt, scheduleStatus: event.scheduleStatus ?? 'confirmed',
+      startsAt: event.startsAt, scheduleStatus: event.announcementOnly ? 'coming_soon' : event.scheduleStatus ?? 'confirmed',
+      announcementOnly: event.announcementOnly,
       isVerified: event.isVerified === true, eventState: event.eventState,
-      priceFromMinor: settings.get(event.slug)?.mode === 'rsvp' ? 0 : event.priceFromMinor,
-      registrationMode: settings.get(event.slug)?.mode ?? 'paid',
+      priceFromMinor: event.announcementOnly || settings.get(event.slug)?.mode === 'rsvp' ? 0 : event.priceFromMinor,
+      registrationMode: event.announcementOnly ? 'paid' : settings.get(event.slug)?.mode ?? 'paid',
       registrationOpen: Boolean(settings.get(event.slug) && registrationsOpen(settings.get(event.slug)!) && settings.get(event.slug)?.mode !== 'paid'),
-      ticketsAvailable: settings.get(event.slug)?.mode === 'paid' && event.eventState !== 'cancelled' && event.eventState !== 'postponed'
+      ticketsAvailable: !event.announcementOnly && settings.get(event.slug)?.mode === 'paid' && event.eventState !== 'cancelled' && event.eventState !== 'postponed'
         && event.ticketTiers.some(tier => tier.status === 'available'),
       colourScheme: event.colourScheme ?? null, dressCode: event.dressCode ?? null,
       guestPerk: event.guestPerk ?? null, awarenessNote: event.awarenessNote ?? null,
@@ -31,10 +32,11 @@ export async function GET() {
       const hosts = (await findEventHosts(env.DB, event.slug)).map(host => ({ slug: host.slug, name: host.name, role: host.role, city: host.city, verificationStatus: host.verificationStatus, profileImageUrl: host.profileImageUrl, brandName: host.brandName ?? null, brandLogoUrl: host.brandLogoUrl ?? null }));
       const registration = settings.get(event.slug);
       return {
-        event: customerEvent(event),
+        // Older packaged clients use the existing schedule values and render no tiers or price here.
+        event: customerEvent(event.announcementOnly ? {...event, scheduleStatus: 'confirmed'} : event),
         host: hosts[0] ?? null,
         hosts,
-        registration: registration ? { mode: registration.mode, open: registrationsOpen(registration), maxPartySize: registration.maxPartySize, approvalRequired: Boolean(registration.approvalRequired), roomAccess: Boolean(registration.roomAccess), deadline: registration.closesAt ?? null } : null,
+        registration: registration && !event.announcementOnly ? { mode: registration.mode, open: registrationsOpen(registration), maxPartySize: registration.maxPartySize, approvalRequired: Boolean(registration.approvalRequired), roomAccess: Boolean(registration.roomAccess), deadline: registration.closesAt ?? null } : null,
       };
     }));
     return Response.json({ version: 1, events, screens, updatedAt: new Date().toISOString() } satisfies PublicCatalogue, { headers });

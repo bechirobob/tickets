@@ -1,4 +1,5 @@
 import { boundedFormData, RequestBodyTooLarge } from "../../../lib/request-body";
+import { readEventSchedule } from "../../../lib/event-listing";
 import { getDb } from "../../../db";
 import { partySubmissions } from "../../../db/schema";
 import { hashToken, mutationHasValidOrigin, requestMetadata, recordSecurityEvent } from "../../../lib/admin-session";
@@ -68,23 +69,23 @@ export async function POST(request: Request) {
       return Response.json({ error: "Too many submissions were attempted. Wait a minute and try again." }, { status: 429 });
     }
 
-    const startsAt = required(form, "startsAt", 40);
-    const endsAt = required(form, "endsAt", 40);
-    const startTime = new Date(startsAt).getTime();
-    const endTime = new Date(endsAt).getTime();
-    if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime) {
-      return Response.json({ error: "The end time must be after the start time." }, { status: 400 });
+    const schedule = readEventSchedule(required(form, "startsAt", 40), String(form.get("endsAt") ?? "").trim());
+    const listingMode = form.get("listingMode");
+    if (listingMode !== null && listingMode !== "tickets" && listingMode !== "announce") {
+      return Response.json({ error: "Choose how you want to list this event." }, { status: 400 });
     }
+    const announcementOnly = listingMode === "announce";
 
     const vibe = required(form, "vibe", 30);
     if (!allowedVibes.has(vibe)) return Response.json({ error: "Choose a valid party mood." }, { status: 400 });
 
-    const capacity = Number(form.get("capacity"));
-    const priceFrom = Number(form.get("priceFrom"));
-    if (!Number.isInteger(capacity) || capacity < 20 || capacity > 20000) {
+    const capacity = announcementOnly ? 0 : Number(form.get("capacity"));
+    const priceValue = String(form.get("priceFrom") ?? "").trim();
+    const priceFrom = announcementOnly ? 0 : Number(priceValue);
+    if (!announcementOnly && (!Number.isInteger(capacity) || capacity < 20 || capacity > 20000)) {
       return Response.json({ error: "Capacity must be between 20 and 20,000." }, { status: 400 });
     }
-    if (!Number.isFinite(priceFrom) || priceFrom < 0 || priceFrom > 100000) {
+    if (!announcementOnly && (!priceValue || !Number.isFinite(priceFrom) || priceFrom < 0 || priceFrom > 100000)) {
       return Response.json({ error: "Enter a valid starting ticket price." }, { status: 400 });
     }
 
@@ -117,8 +118,8 @@ export async function POST(request: Request) {
       venueName: required(form, "venueName", 160),
       venueMapUrl: requiredHttpUrl(form, "venueMapUrl"),
       area: required(form, "area", 80),
-      startsAt: new Date(startTime).toISOString(),
-      endsAt: new Date(endTime).toISOString(),
+      ...schedule,
+      announcementOnly,
       vibe: vibe as "Late night" | "Day party" | "Alté" | "Amapiano",
       lineup: required(form, "lineup", 1000),
       capacity,

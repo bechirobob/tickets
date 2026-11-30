@@ -14,6 +14,7 @@ export type PublicEvent = {
   eventState: string;
   priceFromMinor: number;
   ticketsAvailable: boolean;
+  announcementOnly?: boolean;
   registrationMode?: 'paid' | 'rsvp' | 'interest';
   registrationOpen?: boolean;
   colourScheme: string | null;

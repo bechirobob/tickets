@@ -12,6 +12,8 @@ export type CuratedEvent = {
   time: string;
   startsAt: string | null;
   endsAt: string | null;
+  announcementOnly?: boolean;
+  openEnded?: boolean;
   scheduleStatus?: "confirmed" | "coming_soon" | "end_pending";
   isVerified?: boolean;
   venue: string;
@@ -58,7 +60,7 @@ export type CustomerEvent = Omit<CuratedEvent, 'price' | 'bookingFeeBasisPoints'
 export function customerEvent(e: CuratedEvent): CustomerEvent {
   return {
     slug: e.slug, title: e.title, shortDate: e.shortDate, fullDate: e.fullDate, day: e.day, time: e.time,
-    startsAt: e.startsAt, endsAt: e.endsAt, scheduleStatus: e.scheduleStatus, isVerified: e.isVerified,
+    startsAt: e.startsAt, endsAt: e.endsAt, announcementOnly: e.announcementOnly, openEnded: e.openEnded, scheduleStatus: e.scheduleStatus, isVerified: e.isVerified,
     venue: e.venue, venueMapUrl: e.venueMapUrl, area: e.area, vibe: e.vibe, priceFromMinor: e.priceFromMinor,
     ageRestriction: e.ageRestriction, lineup: e.lineup, eventState: e.eventState, isTestEvent: e.isTestEvent,
     dressCode: e.dressCode, colourScheme: e.colourScheme, awarenessNote: e.awarenessNote, guestPerk: e.guestPerk,

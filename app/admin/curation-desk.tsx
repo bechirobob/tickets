@@ -16,7 +16,7 @@ import type { StaffRole } from "../../lib/admin-session";
 type Submission = {
   id: string; organizerName: string; contactName: string; contactEmail: string; contactPhone: string;
   title: string; concept: string; venueName: string; venueMapUrl: string | null; area: string; startsAt: string; endsAt: string;
-  vibe: string; lineup: string; capacity: number; priceFromMinor: number; ageRestriction: string;
+  vibe: string; lineup: string; capacity: number; priceFromMinor: number; ageRestriction: string; announcementOnly?: boolean; openEnded?: boolean;
   posterObjectKey: string | null; status: string; reviewNote: string | null; curationNote: string | null; tagline: string | null;
   scheduledPublishAt: string | null; eventSlug: string | null; createdAt: string;
 };
@@ -114,7 +114,7 @@ export default function CurationDesk({ actor, role, accountId, initialSubmission
         </> : <div className="ops-detail-view"><button className="ops-back" disabled={working} onClick={() => {setSelectedId(null);requestAnimationFrame(()=>{const item=listReturn.current;if(item){document.querySelector<HTMLElement>(`[data-submission-id="${CSS.escape(item.id)}"]`)?.focus({preventScroll:true});window.scrollTo(0,item.scroll);}});}}>← Back to submissions</button>
             {selected && <article className="curation-detail">
               <div className="curation-detail__head"><div><span className={`review-status ${selected.status}`}>{labels[selected.status]}</span><h2>{selected.title}</h2><p>{selected.organizerName} · submitted {new Date(selected.createdAt).toLocaleDateString("en-GH")}</p></div>{selected.posterObjectKey && <img src={`/api/media/${selected.id}`} alt={`${selected.title} poster`} />}</div>
-              <div className="curation-facts"><span><small>When</small>{new Date(selected.startsAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}</span><span><small>Where</small>{selected.venueName}, {selected.area}</span><span><small>Commercial</small>GH₵{(selected.priceFromMinor / 100).toFixed(0)} · {selected.capacity} guests</span><span><small>Audience</small>{selected.ageRestriction} · {selected.vibe}</span></div>
+              <div className="curation-facts"><span><small>When</small>{new Date(selected.startsAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}</span><span><small>Where</small>{selected.venueName}, {selected.area}</span><span><small>Listing</small>{selected.announcementOnly ? "Announce only" : `GH₵${(selected.priceFromMinor / 100).toFixed(0)} · ${selected.capacity} guests`}</span><span><small>Audience</small>{selected.ageRestriction} · {selected.vibe}</span></div>
               <section><h3>The pitch</h3><p>{selected.concept}</p></section>
               <section><h3>Line-up</h3><p>{selected.lineup}</p></section>
               <section><h3>Contact</h3><p>{selected.contactName} · {selected.contactEmail} · {selected.contactPhone}</p></section>

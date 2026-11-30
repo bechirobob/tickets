@@ -1,3 +1,4 @@
+import { readEventSchedule } from "../../../../lib/event-listing";
 import { limitRequestBody } from '../../../../lib/request-body';
 import { hasPermission, mutationHasValidOrigin, readAdminSession, recordAudit, requestMetadata } from "../../../../lib/admin-session";
 import { notifyEventAttendees } from "../../../../lib/notifications";
@@ -52,7 +53,7 @@ export async function GET(request: Request) {
   const [events, tiers] = await Promise.all([
     env.DB.prepare(`
       SELECT id, submission_id AS submissionId, slug, title, venue, venue_map_url AS venueMapUrl,
-             area, starts_at AS startsAt, ends_at AS endsAt, vibe,
+             area, starts_at AS startsAt, ends_at AS endsAt, open_ended AS openEnded, announcement_only AS announcementOnly, vibe,
              price_from_minor AS priceFromMinor, capacity, sales_open_at AS salesOpenAt,
              sales_close_at AS salesCloseAt, age_restriction AS ageRestriction,
              lineup, event_state AS eventState, schedule_status AS scheduleStatus, is_test_event AS isTestEvent,
@@ -105,24 +106,31 @@ export async function PATCH(request: Request) {
       await recordAudit(env.DB, { session, action: "events.copy_updated", targetType: "event", targetId: slug, outcome: "success", detail: "Updated the individual event line", requestId: requestMetadata(request).requestId });
       return Response.json({ saved: true, slug, tagline });
     }
-    const startsAt = validDate(body.startsAt)!;
-    const endsAt = validDate(body.endsAt)!;
-    if (endsAt <= startsAt) throw new Error("The event must end after it starts.");
+    const { startsAt, endsAt: plannedEnd, openEnded } = readEventSchedule(String(body.startsAt ?? ""), String(body.endsAt ?? "").trim());
+    const endsAt = openEnded && body.staffEndAt ? readEventSchedule(startsAt, String(body.staffEndAt)).endsAt : plannedEnd;
     const salesOpenAt = validDate(body.salesOpenAt, true);
     const salesCloseAt = validDate(body.salesCloseAt, true) ?? startsAt;
     if (salesOpenAt && salesCloseAt <= salesOpenAt) throw new Error("Ticket sales must close after they open.");
     if (salesCloseAt > startsAt) throw new Error("Ticket sales cannot close after the event starts.");
     const eventState = String(body.eventState ?? "") as EventState;
     if (!["on_sale", "sold_out", "cancelled", "postponed", "rescheduled"].includes(eventState)) throw new Error("Choose a valid event state.");
-    if (!Array.isArray(body.tiers) || body.tiers.length < 1 || body.tiers.length > 12) throw new Error("Every event needs between one and twelve ticket tiers.");
 
     const { env } = await import("cloudflare:workers");
-    const current = await env.DB.prepare("SELECT id, submission_id AS submissionId, title, starts_at AS startsAt, event_state AS eventState, schedule_status AS scheduleStatus, status, dress_code AS dressCode, colour_scheme AS colourScheme, awareness_note AS awarenessNote, guest_perk AS guestPerk, tagline FROM curated_event_records WHERE slug = ? AND removed_at IS NULL AND archived_at IS NULL LIMIT 1")
-      .bind(slug).first<{ id: string; submissionId: string; title: string; startsAt: string; eventState: string; scheduleStatus: string; status: string; dressCode: string | null; colourScheme: string | null; awarenessNote: string | null; guestPerk: string | null; tagline: string | null }>();
+    const current = await env.DB.prepare("SELECT id, submission_id AS submissionId, title, starts_at AS startsAt, event_state AS eventState, schedule_status AS scheduleStatus, announcement_only AS announcementOnly, status, dress_code AS dressCode, colour_scheme AS colourScheme, awareness_note AS awarenessNote, guest_perk AS guestPerk, tagline FROM curated_event_records WHERE slug = ? AND removed_at IS NULL AND archived_at IS NULL LIMIT 1")
+      .bind(slug).first<{ id: string; submissionId: string; title: string; startsAt: string; eventState: string; scheduleStatus: string; announcementOnly: number; status: string; dressCode: string | null; colourScheme: string | null; awarenessNote: string | null; guestPerk: string | null; tagline: string | null }>();
     if (!current) return Response.json({ error: "Event not found." }, { status: 404 });
     if (eventState === "cancelled" && current.eventState !== "cancelled") throw new Error("Request cancellation in Event operations so another authorised person can approve it.");
     if (current.eventState === "cancelled" && eventState !== "cancelled") throw new Error("A cancelled event cannot be reopened through the event editor.");
-    const scheduleStatus = String(body.scheduleStatus ?? current.scheduleStatus);
+    const opening = body.action === "open_sales";
+    const announcementOnly = Boolean(current.announcementOnly) && !opening;
+    if (opening && (!current.announcementOnly || current.status !== "published" || eventState !== "on_sale" || startsAt <= new Date().toISOString())) {
+      throw new Error("Publish the announcement and confirm a future start before opening ticket sales.");
+    }
+    if (!Array.isArray(body.tiers) || body.tiers.length > 12 || (!announcementOnly && !body.tiers.length)) {
+      throw new Error("Add between one and twelve ticket tiers before opening sales.");
+    }
+    if (announcementOnly && body.tiers.length) throw new Error("Use Open ticket sales to publish ticket tiers.");
+    const scheduleStatus = announcementOnly ? "end_pending" : opening ? "confirmed" : String(body.scheduleStatus ?? current.scheduleStatus);
     if (!["confirmed", "coming_soon", "end_pending"].includes(scheduleStatus)) throw new Error("Choose a valid date status.");
     if (scheduleStatus === "coming_soon" && current.scheduleStatus !== "coming_soon") throw new Error("Use postponement when a previously announced date is no longer confirmed.");
     const tagline = body.tagline === undefined ? current.tagline : normalizeEventTagline(body.tagline, true);
@@ -153,7 +161,7 @@ export async function PATCH(request: Request) {
       const capacityAdmissions = Number(tier.capacityAdmissions);
       const maxUnitsPerOrder = Number(tier.maxUnitsPerOrder);
       const status = tier.status;
-      if (!Number.isInteger(priceMinor) || priceMinor < 0 || priceMinor > 100_000_000) throw new Error("Check each ticket price.");
+      if ((opening && typeof tier.priceMinor !== "number") || !Number.isInteger(priceMinor) || priceMinor < 0 || priceMinor > 100_000_000) throw new Error("Check each ticket price.");
       if (!Number.isInteger(admissionsPerUnit) || admissionsPerUnit < 1 || admissionsPerUnit > 20) throw new Error("Check admissions per ticket unit.");
       if (!Number.isInteger(capacityAdmissions) || capacityAdmissions < admissionsPerUnit || capacityAdmissions > 100_000) throw new Error("Check each tier capacity.");
       if (!Number.isInteger(maxUnitsPerOrder) || maxUnitsPerOrder < 1 || maxUnitsPerOrder > 20) throw new Error("Check each tier order limit.");
@@ -181,23 +189,24 @@ export async function PATCH(request: Request) {
 
     const activeIds = new Set(normalizedTiers.map((tier) => tier.id));
     const visibleTiers = normalizedTiers.filter((tier) => tier.status !== "hidden");
-    if (!visibleTiers.length) throw new Error("Keep at least one ticket tier visible.");
-    const priceFromMinor = Math.min(...visibleTiers.map((tier) => tier.priceMinor));
+    if (!announcementOnly && !visibleTiers.length) throw new Error("Keep at least one ticket tier visible.");
+    if (opening && !visibleTiers.some(tier => tier.status === "available")) throw new Error("Make at least one ticket tier available first.");
+    const priceFromMinor = announcementOnly ? 0 : Math.min(...visibleTiers.map((tier) => tier.priceMinor));
     const capacity = normalizedTiers.reduce((sum, tier) => sum + tier.capacityAdmissions, 0);
     const rescheduledFrom = startsAt !== current.startsAt ? current.startsAt : String(body.rescheduledFrom ?? "") || null;
     const statements: D1PreparedStatement[] = [
       env.DB.prepare(`
         UPDATE curated_event_records SET title = ?, venue = ?, venue_map_url = ?, area = ?,
-          starts_at = ?, ends_at = ?, vibe = ?, price_from_minor = ?, capacity = ?,
+          starts_at = ?, ends_at = ?, open_ended = ?, announcement_only = ?, vibe = ?, price_from_minor = ?, capacity = ?,
           sales_open_at = ?, sales_close_at = ?, age_restriction = ?, lineup = ?,
           event_state = ?, schedule_status = ?, rescheduled_from = ?, curation_note = ?, tagline = ?, dress_code = ?, colour_scheme = ?, awareness_note = ?, guest_perk = ?, updated_at = ?
-        WHERE slug = ?
+        WHERE slug = ? AND announcement_only = ? AND removed_at IS NULL AND archived_at IS NULL
       `).bind(
         text(body.title, "event title", 120), text(body.venue, "venue", 160), validUrl(body.venueMapUrl),
-        text(body.area, "area", 80), startsAt, endsAt, text(body.vibe, "event mood", 30),
-        priceFromMinor, capacity, salesOpenAt, salesCloseAt, text(body.ageRestriction, "age restriction", 20),
+        text(body.area, "area", 80), startsAt, endsAt, Number(openEnded), Number(announcementOnly), text(body.vibe, "event mood", 30),
+        priceFromMinor, capacity, announcementOnly ? null : salesOpenAt, announcementOnly ? null : salesCloseAt, text(body.ageRestriction, "age restriction", 20),
         text(body.lineup, "line-up", 1000), eventState, scheduleStatus, rescheduledFrom,
-        text(body.curationNote, "customer-facing event note", 1800), tagline, dressCode, colourScheme, awarenessNote, guestPerk, now, slug,
+        text(body.curationNote, "customer-facing event note", 1800), tagline, dressCode, colourScheme, awarenessNote, guestPerk, now, slug, current.announcementOnly,
       ),
       env.DB.prepare("UPDATE party_submissions SET tagline = ? WHERE event_slug = ?").bind(tagline, slug),
       ...normalizedTiers.map((tier) => env.DB.prepare(`
@@ -205,7 +214,8 @@ export async function PATCH(request: Request) {
           id, event_slug, code, name, description, price_minor, admissions_per_unit,
           capacity_admissions, max_units_per_order, status, sales_open_at, sales_close_at,
           room_badge, sort_order, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM curated_event_records WHERE slug = ? AND announcement_only = 0 AND updated_at = ?)
         ON CONFLICT(id) DO UPDATE SET code = excluded.code, name = excluded.name,
           description = excluded.description, price_minor = excluded.price_minor,
           admissions_per_unit = excluded.admissions_per_unit,
@@ -216,9 +226,9 @@ export async function PATCH(request: Request) {
       `).bind(
         tier.id, slug, tier.code, tier.name, tier.description, tier.priceMinor,
         tier.admissionsPerUnit, tier.capacityAdmissions, tier.maxUnitsPerOrder, tier.status,
-        tier.salesOpenAt, tier.salesCloseAt, tier.roomBadge, tier.sortOrder, now, now,
+        tier.salesOpenAt, tier.salesCloseAt, tier.roomBadge, tier.sortOrder, now, now, slug, now,
       )),
-      ...existing.results.filter((tier) => !activeIds.has(tier.id)).map((tier) => env.DB.prepare("UPDATE event_ticket_tiers SET status = 'hidden', updated_at = ? WHERE id = ? AND event_slug = ?").bind(now, tier.id, slug)),
+      ...existing.results.filter((tier) => !announcementOnly && !activeIds.has(tier.id)).map((tier) => env.DB.prepare("UPDATE event_ticket_tiers SET status = 'hidden', updated_at = ? WHERE id = ? AND event_slug = ? AND EXISTS (SELECT 1 FROM curated_event_records WHERE slug = ? AND announcement_only = 0 AND updated_at = ?)").bind(now, tier.id, slug, slug, now)),
       // Event availability is checked at admission. Editing metadata must never
       // revive tickets voided by a refund, return, dispute or RSVP cancellation.
       env.DB.prepare(`
@@ -226,8 +236,9 @@ export async function PATCH(request: Request) {
         VALUES (?, ?, 'edit_event_inventory', ?, ?, ?, ?, ?)
       `).bind(crypto.randomUUID(), current.submissionId, current.status, current.status, `Updated ${normalizedTiers.length} ticket tiers and event operations.`, session.actor, now),
     ];
-    await env.DB.batch(statements);
-    if (current.eventState !== eventState || current.startsAt !== startsAt) {
+    const [saved] = await env.DB.batch(statements);
+    if (!saved.meta.changes) return Response.json({ error: "Event changed. Reload it before editing." }, { status: 409 });
+    if (!announcementOnly && !opening && (current.eventState !== eventState || current.startsAt !== startsAt)) {
       const title = eventState === "cancelled" ? `${current.title} is cancelled` : eventState === "postponed" ? `${current.title} is postponed` : eventState === "rescheduled" ? `${current.title} has a new date` : `${current.title} was updated`;
       const message = eventState === "rescheduled" ? "Open My Nights to accept the new date or request a refund review." : eventState === "cancelled" || eventState === "postponed" ? "Open My Nights for status, refund eligibility and support." : "Open My Nights for the latest details.";
       await notifyEventAttendees(env, slug, { kind: "event_status", title, body: message, url: `/my-nights/${encodeURIComponent(slug)}?view=purchase`, sourceId: `event-status-${slug}-${now}`, tag: `event-${slug}` });

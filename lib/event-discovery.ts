@@ -1,12 +1,13 @@
+import { unlistedEnd } from "./event-listing";
 import type { CuratedEvent } from "./customer-screen";
 
 export type EventWindow = "tonight" | "tomorrow" | "weekend" | "next" | "date";
 
-export function matchesEventWindow(event: Pick<CuratedEvent, "startsAt" | "endsAt" | "eventState">, filter: EventWindow, now: number, selectedDate = "") {
+export function matchesEventWindow(event: Pick<CuratedEvent, "startsAt" | "endsAt" | "eventState" | "openEnded">, filter: EventWindow, now: number, selectedDate = "") {
   if (event.eventState === "cancelled" || event.eventState === "postponed") return false;
   if (!event.startsAt) return filter === "next";
   const start = Date.parse(event.startsAt);
-  const end = event.endsAt ? Date.parse(event.endsAt) : Math.floor(start / 86400000) * 86400000 + 86400000;
+  const end = event.endsAt ? Date.parse(event.endsAt) : event.openEnded ? unlistedEnd(start) : Math.floor(start / 86400000) * 86400000 + 86400000;
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= now) return false;
   if (filter === "next") return true;
   const day = 24 * 60 * 60 * 1000;
