@@ -4624,6 +4624,57 @@ SHUKO_BLOBS = {
 }
 
 
+SHUKO_PAID_PARENT = '06fbcf36bfb4ff2910cb921dddbc7b2daa85b5a4'
+SHUKO_PAID_SNAPSHOT = '451942ecc3051de7acd08908f6593eebf89230c5'
+SHUKO_PAID_TREE = '1ee37ff0884359388f0cde04e8d09c6303fed4fd'
+SHUKO_PAID_BRANCH = 'release/tickets-shuko-paid-20261130'
+SHUKO_PAID_CONTROL_DELTA = frozenset({
+    'ops/vps/code-release.py',
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/test_shuko_release.py',
+    'tests/e2e/shuko-announcement.spec.ts',
+})
+SHUKO_PAID_CHANGES = (SHUKO_BLOBS.keys() - {'public/announcements/shuko-clubhouse.html'}) | SHUKO_CONTROLS | {
+    'app/api/payments/initialize/route.ts',
+    'app/checkout/[slug]/page.tsx',
+    'app/event/[slug]/event-screen.tsx',
+    'app/events.ts',
+    'lib/event-pricing.ts',
+    'lib/shuko-launch.ts',
+    'lib/ticket-selection.ts',
+    'tests/payment-selection.test.ts',
+}
+
+
+def reviewed_shuko_paid_application_blobs(expected, source):
+    require(expected == SHUKO_LIVE, 'Shuko paid live baseline differs.')
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('merge-base', expected, SHUKO_PAID_PARENT) == expected
+            and git('merge-base', SHUKO_PAID_PARENT, trusted) == SHUKO_PAID_PARENT
+            and git('merge-base', SHUKO_PAID_PARENT, SHUKO_PAID_SNAPSHOT) == SHUKO_PAID_PARENT
+            and git('merge-base', SHUKO_PAID_SNAPSHOT, source) == SHUKO_PAID_SNAPSHOT
+            and git('merge-base', SHUKO_PAID_SNAPSHOT, trusted) != SHUKO_PAID_SNAPSHOT,
+            'Shuko paid requires independently merged controls and reviewed checkout source.')
+    require(git('rev-parse', expected + '^{tree}') == SHUKO_BASE_TREE
+            and git('rev-parse', SHUKO_PAID_SNAPSHOT + '^{tree}') == SHUKO_PAID_TREE,
+            'Shuko paid snapshot tree differs from review.')
+    base, parent = rsc_patch_tree_entries(expected), rsc_patch_tree_entries(SHUKO_PAID_PARENT)
+    control, paid = rsc_patch_tree_entries(trusted), rsc_patch_tree_entries(SHUKO_PAID_SNAPSHOT)
+    candidate = rsc_patch_tree_entries(source)
+    def change_paths(a, b):
+        return {path for path in a.keys() | b.keys() if a.get(path) != b.get(path)}
+    require(change_paths(parent, control) == SHUKO_PAID_CONTROL_DELTA
+            and not (change_paths(parent, paid) & SHUKO_PAID_CONTROL_DELTA)
+            and all(control[path][0] == '100644' for path in SHUKO_PAID_CONTROL_DELTA),
+            'Shuko paid controls must be independently reviewed and disjoint.')
+    require(paid['.github/workflows/candidate-parallel-checks.yml'][1] == SHUKO_WORKFLOW_BLOB
+            and candidate == {**paid, **{path: control[path] for path in SHUKO_PAID_CONTROL_DELTA}}
+            and change_paths(base, candidate) == SHUKO_PAID_CHANGES,
+            'Shuko paid source differs from its complete reviewed release tree.')
+    return {path: candidate[path][1] for path in SHUKO_PAID_CHANGES}
+
+
 def reviewed_shuko_application_blobs(expected, source):
     require(expected == SHUKO_LIVE, 'Shuko live baseline differs.')
     verify_trusted_operator(source)
@@ -4652,21 +4703,24 @@ def reviewed_shuko_application_blobs(expected, source):
 
 def verify_shuko_host_scope(expected, changes, proof, *, enable_crypto, enable_first_host, recover_prepared):
     candidate = proof.get('candidateVerification') or {}
-    if expected == SHUKO_LIVE or candidate.get('head_branch') == SHUKO_BRANCH:
-        require(expected == SHUKO_LIVE and candidate.get('head_branch') == SHUKO_BRANCH
+    branch = candidate.get('head_branch')
+    if expected == SHUKO_LIVE or branch in (SHUKO_BRANCH, SHUKO_PAID_BRANCH):
+        require(expected == SHUKO_LIVE and branch in (SHUKO_BRANCH, SHUKO_PAID_BRANCH)
                 and candidate.get('event') == 'workflow_dispatch'
                 and candidate.get('schema') == 'tickets-parallel-candidate/v2'
                 and candidate.get('workflow_blob') == SHUKO_WORKFLOW_BLOB,
                 'Shuko host transaction requires exact focused candidate proof.')
         require(not enable_crypto and not enable_first_host and not recover_prepared
                 and len(changes) == len(set(changes))
-                and set(changes) == SHUKO_BLOBS.keys() | SHUKO_CONTROLS and not migration_plan(changes),
-                'Shuko host transaction must stay announcement-only.')
+                and set(changes) == (SHUKO_PAID_CHANGES if branch == SHUKO_PAID_BRANCH else SHUKO_BLOBS.keys() | SHUKO_CONTROLS)
+                and not migration_plan(changes), 'Shuko host transaction differs from its reviewed release scope.')
 
 
 def reviewed_application_blobs(expected, source):
     """Select each exact application tree only from its approved live baseline."""
     if expected == SHUKO_LIVE:
+        if git('ls-tree', source, '--', 'lib/shuko-launch.ts'):
+            return reviewed_shuko_paid_application_blobs(expected, source)
         return reviewed_shuko_application_blobs(expected, source)
     if expected in (DROP_ART_LIVE, DROP_HOME_LIVE):
         return reviewed_drop_art_application_blobs(expected, source)
@@ -5105,7 +5159,7 @@ def admitted_parallel_ref(event, branch):
     # Preserve historical admission; only this reviewed release gains a manual ref.
     return (branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
-                branch in (SHUKO_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
+                branch in (SHUKO_BRANCH, SHUKO_PAID_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
 
 
 def verify_combined_parallel_scope(candidate, expected, source):
@@ -5494,10 +5548,11 @@ def verify_ci(args):
     verify_box_iphone_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_box_unified_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_drop_art_parallel_scope(candidate, args.expected, args.source, candidate_mode)
-    if args.expected == SHUKO_LIVE or candidate.get('head_branch') == SHUKO_BRANCH:
-        require(candidate_mode == 'parallel-v1' and candidate.get('head_branch') == SHUKO_BRANCH
+    if args.expected == SHUKO_LIVE or candidate.get('head_branch') in (SHUKO_BRANCH, SHUKO_PAID_BRANCH):
+        lane = SHUKO_PAID_BRANCH if git('ls-tree', args.source, '--', 'lib/shuko-launch.ts') else SHUKO_BRANCH
+        require(candidate_mode == 'parallel-v1' and candidate.get('head_branch') == lane
                 and candidate.get('event') == 'workflow_dispatch', 'Shuko requires exact manual candidate verification.')
-        reviewed_shuko_application_blobs(args.expected, args.source)
+        reviewed_application_blobs(args.expected, args.source)
     verify_installment_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_room_refresh_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_customer_parallel_scope(candidate, args.expected, args.source, candidate_mode)

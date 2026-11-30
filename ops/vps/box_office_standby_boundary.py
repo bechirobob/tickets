@@ -129,6 +129,30 @@ def allow_cloudflare(root, *, repository, ref, event, before, head, base, base_t
     return False
 
 
+SHUKO_PAID_PARENT = '06fbcf36bfb4ff2910cb921dddbc7b2daa85b5a4'
+SHUKO_PAID_PARENT_TREE = '4ec3e425462b5b1e5938b6d4e3bdd528dbabbc0b'
+SHUKO_PAID_SNAPSHOT = '451942ecc3051de7acd08908f6593eebf89230c5'
+SHUKO_PAID_TREE = '1ee37ff0884359388f0cde04e8d09c6303fed4fd'
+SHUKO_PAID_CONTROL_DELTA = frozenset({
+    'ops/vps/code-release.py',
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/test_shuko_release.py',
+    'tests/e2e/shuko-announcement.spec.ts',
+})
+
+
+def allow_shuko_paid_cloudflare(root, *, before, head, **context):
+    # The first push adding the paid selector must never take the normal standby path.
+    selector = 'lib/shuko-launch.ts'
+    if selector in tree(root, before) or selector not in tree(root, head):
+        return True
+    require(ancestor(root, SHUKO_PAID_PARENT, before) and ancestor(root, SHUKO_PAID_PARENT, SHUKO_PAID_SNAPSHOT),
+            'Paid Shuko must follow the exact reviewed announcement parent; standby untouched.')
+    return allow_cloudflare(root, before=before, head=head, base=SHUKO_PAID_PARENT,
+                            base_tree=SHUKO_PAID_PARENT_TREE, snapshot=SHUKO_PAID_SNAPSHOT,
+                            snapshot_tree=SHUKO_PAID_TREE, controls=SHUKO_PAID_CONTROL_DELTA, **context)
+
+
 def main():
     try:
         context = dict(repository=os.environ['GITHUB_REPOSITORY'],
@@ -161,6 +185,8 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=SHUKO_CONTROLS,
                 base=SHUKO_LIVE, base_tree=SHUKO_BASE_TREE,
                 snapshot=SHUKO_SNAPSHOT, snapshot_tree=SHUKO_SNAPSHOT_TREE)
+        if allowed:
+            allowed = allow_shuko_paid_cloudflare(Path.cwd(), **context)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact Box Office VPS-only release; Cloudflare untouched.')

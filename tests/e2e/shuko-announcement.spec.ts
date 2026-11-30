@@ -1,8 +1,11 @@
+import { existsSync } from "node:fs";
 import { expect, test } from "./analytics-fixture";
 
+const paidSource = existsSync("lib/shuko-launch.ts");
 const announcement = "/announcements/shuko-clubhouse.html";
 
 test("The Drop and Events lead to the same announcement without selling tickets", async ({ page }) => {
+  test.skip(paidSource, "The paid build intentionally has no announcement-only route.");
   await page.clock.setFixedTime(new Date("2026-12-01T12:00:00Z"));
   for (const path of ["/", "/events"]) {
     expect((await page.goto(path))?.ok()).toBe(true);
@@ -25,4 +28,15 @@ test("The Drop and Events lead to the same announcement without selling tickets"
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   await page.getByRole("link", { name: "Back to The Drop" }).click();
   await expect(page).toHaveURL(/\/#drop$/);
+});
+
+test("Paid Shuko has no announcement-only fallback before its inventory is published", async ({ page, request }) => {
+  test.skip(!paidSource, "Applies to the paid Shuko build.");
+  for (const path of ["/", "/events"]) {
+    expect((await page.goto(path))?.ok()).toBe(true);
+    await expect(page.getByRole("article", { name: "Shuko Clubhouse" })).toHaveCount(0);
+  }
+  expect((await request.get(announcement, { maxRedirects: 0 })).status()).toBe(404);
+  expect((await request.get("/event/shuko-clubhouse", { maxRedirects: 0 })).status()).toBe(404);
+  expect((await request.get("/checkout/shuko-clubhouse", { maxRedirects: 0 })).status()).toBe(404);
 });
