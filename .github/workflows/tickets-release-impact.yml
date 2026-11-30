@@ -1,0 +1,23 @@
+name: Tickets release scope (shadow)
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Shadow results are informational, never release credentials or approval.
+      - name: Verify focused planning rules
+        run: python3 -m unittest discover -s tests -p test_release_impact.py
+      - name: Report proposed checks without touching release gates
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          SOURCE: ${{ github.sha }}
+        run: python3 scripts/release-impact.py "$BASE" "$SOURCE" | tee -a "$GITHUB_STEP_SUMMARY"
