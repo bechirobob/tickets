@@ -4056,6 +4056,14 @@ DROP_HOME_TEST_CONTROLS = {
 }
 
 
+SEEV_ROTATION_OPERATOR_BLOB = '706210902ce56d22a3f88176def080ad944947ea'
+SEEV_ROTATION_TEST_CONTROLS = {
+    'ops/vps/code-release.py': ('100644', SEEV_ROTATION_OPERATOR_BLOB),
+    'ops/vps/box_office_standby_boundary.py': ('100644', '0984fcd9eb6824e7c0e4b5ada82c129b6da3c8c6'),
+    'ops/vps/test_box_office_standby_boundary.py': ('100644', '4c3e620b8508fafbd2af22f70c29386529a98dc8'),
+}
+
+
 def box_office_source_family(root):
     root = Path(root)
     digest = lambda raw: release.hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
@@ -4064,13 +4072,18 @@ def box_office_source_family(root):
     operator_blob = digest(operator.read_bytes()) if operator.is_file() and not operator.is_symlink() else None
     introduced = any(os.path.lexists(root/name) for name in (
         'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py'))
-    if not (selected or operator_blob in (BOX_OFFICE_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB) or introduced):
+    if not (selected or operator_blob in (BOX_OFFICE_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, SEEV_ROTATION_OPERATOR_BLOB) or introduced):
         return None
     iphone = operator_blob == BOX_IPHONE_OPERATOR_BLOB
     unified = operator_blob == BOX_UNIFIED_OPERATOR_BLOB
     drop_art = operator_blob == DROP_ART_OPERATOR_BLOB
     drop_home = operator_blob == DROP_HOME_OPERATOR_BLOB
-    if drop_home:
+    seev_rotation = operator_blob == SEEV_ROTATION_OPERATOR_BLOB
+    if seev_rotation:
+        pins, control_paths = SEEV_ROTATION_TEST_CONTROLS, release.SEEV_ROTATION_CONTROLS
+        base_revision, base_tree = release.SEEV_ROTATION_LIVE, release.SEEV_ROTATION_BASE_TREE
+        app_revision, app_tree, app_pins = release.SEEV_ROTATION_SNAPSHOT, release.SEEV_ROTATION_SNAPSHOT_TREE, release.SEEV_ROTATION_BLOBS
+    elif drop_home:
         pins, control_paths = DROP_HOME_TEST_CONTROLS, release.DROP_HOME_CONTROLS
         base_revision, base_tree = release.DROP_HOME_LIVE, release.DROP_HOME_BASE_TREE
         app_revision, app_tree, app_pins = release.DROP_HOME_SNAPSHOT, release.DROP_HOME_SNAPSHOT_TREE, release.DROP_HOME_BLOBS
@@ -4133,8 +4146,10 @@ def box_office_source_family(root):
         archive_pins = {**BOX_OFFICE_TEST_CONTROLS, **controls} if iphone or unified or drop_art else controls
         if drop_art:
             archive_pins = {**BOX_OFFICE_TEST_CONTROLS, **BOX_UNIFIED_TEST_CONTROLS, **controls}
-        if drop_home:
+        if drop_home or seev_rotation:
             archive_pins = {**BOX_OFFICE_TEST_CONTROLS, **BOX_UNIFIED_TEST_CONTROLS, **DROP_ART_TEST_CONTROLS, **controls}
+        if seev_rotation:
+            archive_pins = {**archive_pins, **DROP_HOME_TEST_CONTROLS, **controls}
         manifest = {**INSTALLMENT_STAGED_PINS,
                     **{name: pin for name, pin in archive_pins.items() if name not in outside_archive}}
         validate_staged_inventory(root, manifest)
@@ -14546,7 +14561,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (SEEV_ROTATION_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'

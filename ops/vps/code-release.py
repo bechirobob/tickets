@@ -4592,6 +4592,7 @@ SEEV_ROTATION_BASE_TREE = '2853eb39d97cbe7ae4fb80a2cd906b0adeadb104'
 SEEV_ROTATION_SNAPSHOT = 'd05ea2d0f53d74dad6c95f315ea5ed317c3650c7'
 SEEV_ROTATION_SNAPSHOT_TREE = '19b32490756471a5be8bc9bf262dc24e78c76357'
 SEEV_ROTATION_CONTROLS = frozenset({
+    'ops/vps/test_code_release.py',
     'ops/vps/code-release.py',
     'ops/vps/box_office_standby_boundary.py',
     'ops/vps/test_box_office_standby_boundary.py',
