@@ -17,6 +17,7 @@ RECOVERY_ADDITIONS = {'ops/vps/recovery_maintenance.py', 'ops/vps/recovery_maint
 # checked-out archive. Historical recovery overlay allowance stays separate.
 ADDITIONS = RECOVERY_ADDITIONS | {
     'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py',
+    'ops/vps/test_shuko_release.py',
 }
 
 def digest(raw):
@@ -35,6 +36,11 @@ PRE_BOX_OFFICE_DEPLOY_BLOB = '268260bd7642ee1430568aaeeff0a788389535e8'
 
 def restore_box_office_deploy(raw):
     """Only the exact checked-in overlay may restore the earlier reviewed byte shape."""
+    if digest(raw) == '4de9bb14777c0d418def63d9aafacda63fb987be':
+        shuko_paths = b"      - 'tests/e2e/shuko-announcement.spec.ts'\n      - 'ops/vps/test_shuko_release.py'\n"
+        assert raw.count(shuko_paths) == 1
+        raw = raw.replace(shuko_paths, b'', 1)
+        assert digest(raw) == 'a78748aeaa160c7bb3824b5b32ee828403dae287'
     if digest(raw) == 'a78748aeaa160c7bb3824b5b32ee828403dae287':
         focused_paths = b"      - 'ops/vps/parallel_candidate.py'\n      - 'ops/vps/test_parallel_candidate.py'\n"
         assert raw.count(focused_paths) == 1

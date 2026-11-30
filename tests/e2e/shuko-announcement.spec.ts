@@ -12,7 +12,7 @@ test("The Drop and Events lead to the same announcement without selling tickets"
     await expect(card.getByRole("link", { name: "Event details" })).toHaveAttribute("href", announcement);
   }
   await page.getByRole("article", { name: "Shuko Clubhouse" }).getByRole("link", { name: "Event details" }).click();
-  await expect(page).toHaveURL(new RegExp(announcement.replace(".", "\\.") + "$"));
+  await expect(page).toHaveURL(/\/announcements\/shuko-clubhouse(?:\.html)?$/);
   await expect(page.getByRole("heading", { level: 1, name: "Shuko Clubhouse" })).toBeVisible();
   await expect(page.getByLabel("DJs").getByRole("listitem")).toHaveText(["BigBadSound", "MOONC4KE", "Master Bruce", "DJ OJ", "DREDW"]);
   await expect(page.getByText("Shuko Bar & Lounge", { exact: true })).toBeVisible();

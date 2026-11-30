@@ -4599,6 +4599,8 @@ SHUKO_CONTROLS = frozenset({
     'ops/vps/box_office_standby_boundary.py',
     'ops/vps/code-release.py',
     'ops/vps/parallel_candidate.py',
+    'ops/vps/recovery_maintenance_test_support.py',
+    'ops/vps/test_code_release.py',
     'ops/vps/test_parallel_candidate.py',
     'ops/vps/test_shuko_release.py',
     'tests/e2e/shuko-announcement.spec.ts',

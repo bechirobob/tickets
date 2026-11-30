@@ -2999,6 +2999,14 @@ def download_retry_historical_workflow(name, raw):
     raw = production_audit_historical_workflow(name, raw)
     digest = lambda value: release.hashlib.sha1(b'blob ' + str(len(value)).encode() + b'\0' + value).hexdigest()
     expected = DOWNLOAD_RETRY_OUTPUTS.get(name)
+    if name == '.github/workflows/candidate-parallel-checks.yml' and digest(raw) == release.SHUKO_WORKFLOW_BLOB:
+        shuko = b" && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-shuko-announcement-20261130')"
+        if raw.count(shuko) != 30:
+            raise AssertionError('Exact Shuko workflow guard count differs')
+        raw = raw.replace(shuko, b'')
+        raw, count = re.subn(rb'      - name: Verify only the Shuko announcement \([^)]+\)\n(?:        [^\n]*\n){2}', b'', raw)
+        if count != 3 or digest(raw) != release.DROP_ART_WORKFLOW_BLOB:
+            raise AssertionError('Shuko changed the historical Drop workflow')
     if (name == '.github/workflows/candidate-parallel-checks.yml'
             and digest(raw) == release.DROP_ART_WORKFLOW_BLOB):
         condition = b" && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-drop-artwork-20261128')"
@@ -4056,6 +4064,21 @@ DROP_HOME_TEST_CONTROLS = {
 }
 
 
+SHUKO_OPERATOR_BLOB = 'c6630d32dcf2b311741e5c4402877367f990d8f2'
+SHUKO_TEST_CONTROLS = {
+    '.github/workflows/candidate-parallel-checks.yml': ('100644', '940e94dc091851d70818c162ac7d47d8de8dbfe9'),
+    '.github/workflows/deploy.yml': ('100644', '4de9bb14777c0d418def63d9aafacda63fb987be'),
+    'ops/vps/box_office_standby_boundary.py': ('100644', '8404819d0a7f7b151869e503bd91d3ea7049fea0'),
+    'ops/vps/code-release.py': ('100644', 'c6630d32dcf2b311741e5c4402877367f990d8f2'),
+    'ops/vps/parallel_candidate.py': ('100644', '84737eb21f639392746b1e4d022ab8f656b0471d'),
+    'ops/vps/recovery_maintenance_test_support.py': ('100644', '17ba9e7c4a59e99dab415e4c96249db861a9b01e'),
+    'ops/vps/test_parallel_candidate.py': ('100644', 'a591cc9769e3d80ed7ffb4a90d2bc4d3fe9e9bcf'),
+    'ops/vps/test_shuko_release.py': ('100644', '8ff68e1f250da457b183669e23a2d50c6aae5187'),
+    'tests/e2e/shuko-announcement.spec.ts': ('100644', '8b17d545a9c656bc0489412a5d3472597e9f1db8'),
+    'tests/test_candidate_parallel_workflow.py': ('100644', '7415b721a716472dfbdcf3307aa132802c9f4276'),
+}
+
+
 def box_office_source_family(root):
     root = Path(root)
     digest = lambda raw: release.hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
@@ -4064,13 +4087,18 @@ def box_office_source_family(root):
     operator_blob = digest(operator.read_bytes()) if operator.is_file() and not operator.is_symlink() else None
     introduced = any(os.path.lexists(root/name) for name in (
         'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py'))
-    if not (selected or operator_blob in (BOX_OFFICE_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB) or introduced):
+    if not (selected or operator_blob in (BOX_OFFICE_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB) or introduced):
         return None
     iphone = operator_blob == BOX_IPHONE_OPERATOR_BLOB
     unified = operator_blob == BOX_UNIFIED_OPERATOR_BLOB
     drop_art = operator_blob == DROP_ART_OPERATOR_BLOB
     drop_home = operator_blob == DROP_HOME_OPERATOR_BLOB
-    if drop_home:
+    shuko = operator_blob == SHUKO_OPERATOR_BLOB
+    if shuko:
+        pins, control_paths = SHUKO_TEST_CONTROLS, release.SHUKO_CONTROLS
+        base_revision, base_tree = release.SHUKO_LIVE, release.SHUKO_BASE_TREE
+        app_revision, app_tree, app_pins = release.SHUKO_SNAPSHOT, release.SHUKO_SNAPSHOT_TREE, release.SHUKO_BLOBS
+    elif drop_home:
         pins, control_paths = DROP_HOME_TEST_CONTROLS, release.DROP_HOME_CONTROLS
         base_revision, base_tree = release.DROP_HOME_LIVE, release.DROP_HOME_BASE_TREE
         app_revision, app_tree, app_pins = release.DROP_HOME_SNAPSHOT, release.DROP_HOME_SNAPSHOT_TREE, release.DROP_HOME_BLOBS
@@ -4129,12 +4157,15 @@ def box_office_source_family(root):
         # preexisting release controls, both replaced by the exact overlays above.
         # The JS contract tests do not run in the archived operator layout.
         outside_archive = {'tests/browser-environment.test.mjs', 'tests/d1-recovery-privacy.test.mjs',
-                           'tests/test_candidate_parallel_workflow.py'}
+                           'tests/test_candidate_parallel_workflow.py', 'tests/e2e/shuko-announcement.spec.ts'}
         archive_pins = {**BOX_OFFICE_TEST_CONTROLS, **controls} if iphone or unified or drop_art else controls
         if drop_art:
             archive_pins = {**BOX_OFFICE_TEST_CONTROLS, **BOX_UNIFIED_TEST_CONTROLS, **controls}
         if drop_home:
             archive_pins = {**BOX_OFFICE_TEST_CONTROLS, **BOX_UNIFIED_TEST_CONTROLS, **DROP_ART_TEST_CONTROLS, **controls}
+        if shuko:
+            archive_pins = {**BOX_OFFICE_TEST_CONTROLS, **BOX_UNIFIED_TEST_CONTROLS, **DROP_ART_TEST_CONTROLS,
+                            **DROP_HOME_TEST_CONTROLS, **controls}
         manifest = {**INSTALLMENT_STAGED_PINS,
                     **{name: pin for name, pin in archive_pins.items() if name not in outside_archive}}
         validate_staged_inventory(root, manifest)
@@ -14546,7 +14577,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'
