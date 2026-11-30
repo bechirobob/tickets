@@ -96,7 +96,7 @@ def restore_workflow(name, raw):
     if digest(raw) != OVERLAY[name][1]:
         return raw
     # Recognize only the complete reviewed workflow and reconstruct its exact parent.
-    policy_workflows = {'.github/workflows/deploy.yml': ('8433a92a286195bacade03cc535391f39698794d', '4de9bb14777c0d418def63d9aafacda63fb987be'), '.github/workflows/vps-runtime.yml': ('d7bdad54debde1b7c4908567c6e1c89ce9980785', '1828a8f0a00aa407a3f5bd9fa1f8c650e70b3a08')}
+    policy_workflows = {'.github/workflows/deploy.yml': ('83614c85cea1eeac9a0c9f20790f27bbd55ee5c1', '4de9bb14777c0d418def63d9aafacda63fb987be'), '.github/workflows/vps-runtime.yml': ('b3101fbe31d217593ab6f06c3cdbdf161e0c7803', '1828a8f0a00aa407a3f5bd9fa1f8c650e70b3a08')}
     if name in policy_workflows and digest(raw) == policy_workflows[name][0]:
         begin = raw.index(b'          # Begin the one-release Seev policy merge check.\n')
         end_marker = b'          # End the one-release Seev policy merge check.\n'

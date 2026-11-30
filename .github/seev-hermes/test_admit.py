@@ -108,7 +108,7 @@ class Admission(unittest.TestCase):
             self.assertIn("code-release.py apply --source " + a.SOURCE, terminal.getvalue())
 
     def test_policy_merge_suppresses_only_the_exact_reviewed_push(self):
-        base = "8b4d2e234e74e6a4fb1c0a3f1dd32c110e258d99"
+        base = "d92b270e410aff5acdd79698f6991b763d093069"
         parent = "c75850ccb32e81fffae43477dead266e92fa1e61"
         tree = subprocess.check_output(["git", "write-tree"], text=True).strip()
         root = Path.cwd()
