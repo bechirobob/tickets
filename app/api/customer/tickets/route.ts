@@ -56,7 +56,7 @@ export async function POST(request: Request) {
            o.customer_name AS customerName, o.customer_email AS customerEmail,
            event.title AS eventTitle,
            CASE WHEN event.schedule_status != 'coming_soon' THEN event.starts_at END AS eventStartsAt,
-           CASE WHEN event.schedule_status = 'confirmed' THEN event.ends_at END AS eventEndsAt,
+           CASE WHEN event.schedule_status = 'confirmed' AND event.open_ended = 0 THEN event.ends_at END AS eventEndsAt,
            event.venue AS eventVenue, event.area AS eventArea,
            event.event_state AS eventState,
            tier.name AS tierName, tier.description AS tierDescription, tier.room_badge AS roomBadge,
@@ -125,9 +125,9 @@ export async function POST(request: Request) {
       tierName: ticket.tierName,
       tierDescription: ticket.tierDescription,
       roomBadge: ticket.roomBadge === "VIP" ? "VIP" : null,
-      event: ticket.eventTitle && ticket.eventStartsAt && ticket.eventEndsAt ? {
+      event: ticket.eventTitle && ticket.eventStartsAt ? {
         title: ticket.eventTitle,
-        date: `${eventDate.format(new Date(ticket.eventStartsAt))} · ${eventTime.format(new Date(ticket.eventStartsAt))} — ${eventTime.format(new Date(ticket.eventEndsAt))}`,
+        date: `${eventDate.format(new Date(ticket.eventStartsAt))} · ${eventTime.format(new Date(ticket.eventStartsAt))}${ticket.eventEndsAt ? ` — ${eventTime.format(new Date(ticket.eventEndsAt))}` : ""}`,
         venue: `${ticket.eventVenue}, ${ticket.eventArea}`,
         state: ticket.eventState ?? "",
       } : null,

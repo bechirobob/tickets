@@ -127,11 +127,14 @@ export async function PATCH(request: Request) {
         area: current.area,
         startsAt: current.startsAt,
         endsAt: current.endsAt,
+        announcementOnly: current.announcementOnly,
+        openEnded: current.openEnded,
+        scheduleStatus: current.announcementOnly ? "end_pending" : "confirmed",
         vibe: current.vibe,
         priceFromMinor: current.priceFromMinor,
         capacity: current.capacity,
-        salesOpenAt: now,
-        salesCloseAt: current.startsAt,
+        salesOpenAt: current.announcementOnly ? null : now,
+        salesCloseAt: current.announcementOnly ? null : current.startsAt,
         ageRestriction: current.ageRestriction,
         lineup: current.lineup,
         eventState: "on_sale",
@@ -152,13 +155,13 @@ export async function PATCH(request: Request) {
           curationNote, tagline, updatedAt: now,
         },
       });
-      const defaultTier = db.insert(eventTicketTiers).values({
+      const defaultTier = current.announcementOnly ? [] : [db.insert(eventTicketTiers).values({
         id: `${current.id}:general`, eventSlug, code: "general", name: "General admission",
         description: "One admission to the event", priceMinor: current.priceFromMinor,
         admissionsPerUnit: 1, capacityAdmissions: current.capacity, maxUnitsPerOrder: 10,
         status: "available", salesOpenAt: now, salesCloseAt: current.startsAt,
         sortOrder: 0, createdAt: now, updatedAt: now,
-      }).onConflictDoNothing({ target: [eventTicketTiers.eventSlug, eventTicketTiers.code] });
+      }).onConflictDoNothing({ target: [eventTicketTiers.eventSlug, eventTicketTiers.code] })];
       const hostSlug = slugify(current.organizerName) || `host-${current.id.slice(0, 8)}`;
       const [existingHost] = await db.select({ id: hosts.id }).from(hosts).where(eq(hosts.slug, hostSlug)).limit(1);
       const hostId = existingHost?.id ?? `host:${hostSlug}`;
@@ -183,9 +186,9 @@ export async function PATCH(request: Request) {
         const connectOrganizer = db.insert(staffEventAssignments).values({
           accountId: linkedOrganizer.id, eventSlug, assignedBy: actor.accountId, assignedAt: now,
         }).onConflictDoNothing({ target: [staffEventAssignments.accountId, staffEventAssignments.eventSlug] });
-        await db.batch([updateSubmission, addAuditEvent, publishEvent, defaultTier, ...(body.action === "approve" ? [] : [publishHost, connectHost]), connectOrganizer]);
+        await db.batch([updateSubmission, addAuditEvent, publishEvent, ...defaultTier, ...(body.action === "approve" ? [] : [publishHost, connectHost]), connectOrganizer]);
       } else {
-        await db.batch([updateSubmission, addAuditEvent, publishEvent, defaultTier, ...(body.action === "approve" ? [] : [publishHost, connectHost])]);
+        await db.batch([updateSubmission, addAuditEvent, publishEvent, ...defaultTier, ...(body.action === "approve" ? [] : [publishHost, connectHost])]);
       }
     } else {
       await db.batch([updateSubmission, addAuditEvent]);

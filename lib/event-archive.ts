@@ -3,14 +3,14 @@ import { recordAudit, type AdminSession } from './admin-session';
 // Deliberately separate from removal: archive never changes orders, tickets,
 // registrations, submissions, Room content, publication state or assignments.
 export const eventArchiveEligibility = `removed_at IS NULL
-  AND (is_test_event = 1 OR (schedule_status = 'confirmed' AND julianday(ends_at) < julianday('now')))
+  AND (is_test_event = 1 OR ((schedule_status = 'confirmed' OR announcement_only = 1) AND julianday(ends_at) < julianday('now')))
   AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.event_slug = curated_event_records.slug
     AND (o.status IN ('payment_pending','refund_pending','requires_refund','disputed')
       OR (o.status = 'paid' AND o.total_amount_minor > o.refunded_amount_minor
-        AND (schedule_status <> 'confirmed' OR julianday(ends_at) >= julianday('now')))))
+        AND ((schedule_status <> 'confirmed' AND announcement_only = 0) OR julianday(ends_at) >= julianday('now')))))
   AND NOT EXISTS (SELECT 1 FROM event_registrations r WHERE r.event_slug = curated_event_records.slug
     AND r.status IN ('confirmed','requested','waitlisted','interested','unverified')
-    AND (schedule_status <> 'confirmed' OR julianday(ends_at) >= julianday('now')))`;
+    AND ((schedule_status <> 'confirmed' AND announcement_only = 0) OR julianday(ends_at) >= julianday('now')))`;
 
 export const protectedGuestList = { id: 'preview:event:sun-chasers-labadi', slug: 'sun-chasers-labadi' } as const;
 export const cleanupEventRevision = `json_array(id, slug, updated_at, archived_at, status, schedule_status, ends_at, is_test_event,
@@ -20,7 +20,7 @@ export async function eventCleanupPreview(db: D1Database) {
   return (await db.prepare(`SELECT id, slug, title, ${cleanupEventRevision} AS version,
     CASE WHEN id=? OR slug=? THEN 'Protected: On The Guest List is kept visible.'
       WHEN EXISTS (SELECT 1 FROM orders o WHERE o.event_slug=curated_event_records.slug AND o.status IN ('payment_pending','refund_pending','requires_refund','disputed')) THEN 'Blocked: pending payment, refund or dispute work.'
-      WHEN is_test_event<>1 AND NOT (schedule_status='confirmed' AND julianday(ends_at)<julianday('now')) THEN 'Blocked: this real event has not ended.'
+      WHEN is_test_event<>1 AND NOT ((schedule_status='confirmed' OR announcement_only=1) AND julianday(ends_at)<julianday('now')) THEN 'Blocked: this real event has not ended.'
       WHEN NOT COALESCE((${eventArchiveEligibility}),0) THEN 'Blocked: this test has live bookings or registrations.'
       ELSE NULL END AS blockedReason,
     (SELECT COUNT(*) FROM orders o WHERE o.event_slug=curated_event_records.slug) AS orders,

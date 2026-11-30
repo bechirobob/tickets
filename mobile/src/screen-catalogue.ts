@@ -67,6 +67,8 @@ function event(value: unknown): CustomerEvent {
     eventState: choice(e.eventState, ['on_sale', 'sold_out', 'cancelled', 'postponed', 'rescheduled']),
     registrationMode: choice(e.registrationMode ?? 'paid', ['paid', 'rsvp', 'interest']),
     isVerified: boolean(e.isVerified), isTestEvent: false,
+    ...(e.announcementOnly === undefined ? {} : {announcementOnly: boolean(e.announcementOnly)}),
+    ...(e.openEnded === undefined ? {} : {openEnded: boolean(e.openEnded)}),
     priceFromMinor: integer(e.priceFromMinor),
     colourScheme: nullable(e.colourScheme), dressCode: nullable(e.dressCode), guestPerk: nullable(e.guestPerk), awarenessNote: nullable(e.awarenessNote),
     lineup: text(e.lineup), ageRestriction: text(e.ageRestriction), note: text(e.note), quip: text(e.quip), sequence: text(e.sequence),
@@ -102,5 +104,5 @@ export function parseScreenCatalogue(value: unknown): PublicCatalogue & { screen
   });
   // The legacy field remains for older signed clients. Only the screens above
   // are used by this build; don't cache arbitrary fields from that old projection.
-  return { version: 1, events: data.events.map(e => ({ slug: e.slug, title: e.title, image: e.image, venue: e.venue, area: e.area, vibe: e.vibe, fullDate: e.fullDate, time: e.time, startsAt: e.startsAt, scheduleStatus: e.scheduleStatus, isVerified: e.isVerified, eventState: e.eventState, priceFromMinor: e.priceFromMinor, ticketsAvailable: e.ticketsAvailable, registrationMode: e.registrationMode, registrationOpen: e.registrationOpen, colourScheme: e.colourScheme, dressCode: e.dressCode, guestPerk: e.guestPerk, awarenessNote: e.awarenessNote, lineup: e.lineup, ageRestriction: e.ageRestriction, note: e.note, quip: e.quip })), screens, updatedAt: data.updatedAt };
+  return { version: 1, events: data.events.map(e => ({ slug: e.slug, title: e.title, image: e.image, venue: e.venue, area: e.area, vibe: e.vibe, fullDate: e.fullDate, time: e.time, startsAt: e.startsAt, scheduleStatus: e.scheduleStatus, isVerified: e.isVerified, eventState: e.eventState, priceFromMinor: e.priceFromMinor, ticketsAvailable: e.ticketsAvailable, registrationMode: e.registrationMode, registrationOpen: e.registrationOpen, announcementOnly: e.announcementOnly, colourScheme: e.colourScheme, dressCode: e.dressCode, guestPerk: e.guestPerk, awarenessNote: e.awarenessNote, lineup: e.lineup, ageRestriction: e.ageRestriction, note: e.note, quip: e.quip })), screens, updatedAt: data.updatedAt };
 }

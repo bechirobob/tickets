@@ -79,6 +79,7 @@ type SubmissionRecap = {
 function summarize(form: FormData): SubmissionRecap {
   const value = (name: string) => String(form.get(name) ?? "").trim();
   const start = new Date(`${value("startsAt")}Z`);
+  const announce = value("listingMode") === "announce";
   return {
     title: value("title"),
     organizer: value("organizerName"),
@@ -86,8 +87,8 @@ function summarize(form: FormData): SubmissionRecap {
       dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Accra",
     }).format(start) : value("startsAt"),
     venue: [value("venueName"), value("area")].filter(Boolean).join(", "),
-    price: Number(value("priceFrom")) === 0 ? "Free" : `From GH₵${value("priceFrom")}`,
-    capacity: `${value("capacity")} guests`,
+    price: announce ? "Announce only" : Number(value("priceFrom")) === 0 ? "Free" : `From GH₵${value("priceFrom")}`,
+    capacity: announce ? "Set later" : `${value("capacity")} guests`,
   };
 }
 
@@ -104,6 +105,7 @@ export default function PartySubmissionForm({ contactName, contactEmail, publicB
   const [state, setState] = useState<"idle" | "preparing" | "sending" | "done" | "error">("idle");
   const [message, setMessage] = useState("");
   const [step, setStep] = useState(0);
+  const [listingMode, setListingMode] = useState("tickets");
   const [posterName, setPosterName] = useState("");
   const [posterUrl, setPosterUrl] = useState("");
   const [recap, setRecap] = useState<SubmissionRecap | null>(null);
@@ -182,7 +184,7 @@ export default function PartySubmissionForm({ contactName, contactEmail, publicB
   }
 
   function startAgain() {
-    setState("idle"); setStep(0); setMessage(""); setPosterName(""); setPosterUrl(""); setRecap(null);
+    setState("idle"); setStep(0); setListingMode("tickets"); setMessage(""); setPosterName(""); setPosterUrl(""); setRecap(null);
     if (publicBoxOffice) requestAnimationFrame(() => headingRef.current?.focus());
   }
 
@@ -248,11 +250,13 @@ export default function PartySubmissionForm({ contactName, contactEmail, publicB
           <label>Exact venue map link<input name="venueMapUrl" type="url" required maxLength={500} placeholder="https://maps.google.com/..." /></label>
           <label>Area<input name="area" required maxLength={80} placeholder="Osu, Labone, Cantonments…" /></label>
           <label>Starts<input name="startsAt" type="datetime-local" required /></label>
-          <label>Ends<input name="endsAt" type="datetime-local" required /></label>
+          <label>Ends <span aria-hidden="true">optional</span><input name="endsAt" aria-label="Ends" type="datetime-local" /></label>
           <label>Mood<select name="vibe" required defaultValue=""><option value="" disabled>Choose honestly</option><option>Late night</option><option>Day party</option><option>Alté</option><option>Amapiano</option></select></label>
           <label>Age restriction<select name="ageRestriction" required defaultValue="18+"><option>18+</option><option>21+</option><option>25+</option></select></label>
+          <label className="wide">Listing type<select name="listingMode" value={listingMode} onChange={event => setListingMode(event.target.value)}><option value="tickets">List with tickets</option><option value="announce">Announce only</option></select></label>
+          {listingMode === "announce" ? <p className="wide">Guests can see the event. Add prices and capacity when you’re ready to sell.</p> : <>
           <label>Expected capacity<input name="capacity" type="number" min="20" max="20000" required placeholder="500" /></label>
-          <label>Tickets from (GH₵)<input name="priceFrom" type="number" min="0" max="100000" step="0.01" required placeholder="120" /></label>
+          <label>Tickets from (GH₵)<input name="priceFrom" type="number" min="0" max="100000" step="0.01" required placeholder="120" /></label></>}
           <label className="wide">DJs / hosts / line-up<textarea name="lineup" required maxLength={1000} placeholder="Confirmed names first. Optimism is not a booking." /></label>
         </div>
       </section>

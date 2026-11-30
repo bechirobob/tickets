@@ -15,6 +15,7 @@ export function discoveryOffer<T extends CustomerEvent>(event: T): { label: stri
   const href = `/event/${event.slug}`;
   if (event.eventState === 'cancelled') return { label: 'Cancelled', action: 'Event details', href };
   if (event.eventState === 'postponed') return { label: 'Postponed', action: 'Event details', href };
+  if (event.announcementOnly) return { label: 'Tickets coming soon', action: 'Event details', href };
   if (event.registrationMode === 'rsvp') return { label: 'RSVP', action: 'RSVP', href: `/rsvp/${event.slug}` };
   if (event.registrationMode === 'interest') return { label: 'Keep me posted', action: 'Keep me posted', href: `/rsvp/${event.slug}` };
   if (event.scheduleStatus === 'coming_soon') return { label: 'Tickets coming soon', action: 'Event details', href };

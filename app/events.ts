@@ -12,6 +12,8 @@ type EventRecord = {
   area: string;
   startsAt: string;
   endsAt: string;
+  announcementOnly: number;
+  openEnded: number;
   vibe: CuratedEvent["vibe"];
   priceFromMinor: number;
   bookingFeeBasisPoints: number;
@@ -63,7 +65,8 @@ function formatEvent(record: EventRecord, tiers: TicketTier[], index: number): C
   const starts = new Date(record.startsAt);
   const ends = new Date(record.endsAt);
   const comingSoon = record.scheduleStatus === "coming_soon";
-  const endPending = record.scheduleStatus !== "confirmed";
+  const endPending = comingSoon || Boolean(record.openEnded) || (!record.announcementOnly && record.scheduleStatus === "end_pending");
+  const holdsSales = record.scheduleStatus !== "confirmed" || record.announcementOnly;
   return {
     slug: record.slug,
     registrationMode: record.registrationMode,
@@ -75,6 +78,8 @@ function formatEvent(record: EventRecord, tiers: TicketTier[], index: number): C
     startsAt: comingSoon ? null : record.startsAt,
     endsAt: endPending ? null : record.endsAt,
     scheduleStatus: record.scheduleStatus,
+    announcementOnly: Boolean(record.announcementOnly),
+    openEnded: Boolean(record.openEnded),
     isVerified: Boolean(record.isVerified),
     venue: record.venue,
     venueMapUrl: record.venueMapUrl,
@@ -93,9 +98,9 @@ function formatEvent(record: EventRecord, tiers: TicketTier[], index: number): C
     awarenessNote: record.awarenessNote,
     guestPerk: record.guestPerk,
     rescheduledFrom: comingSoon ? null : record.rescheduledFrom,
-    salesOpenAt: endPending ? null : record.salesOpenAt,
-    salesCloseAt: endPending ? null : record.salesCloseAt,
-    ticketTiers: tiers,
+    salesOpenAt: holdsSales ? null : record.salesOpenAt,
+    salesCloseAt: holdsSales ? null : record.salesCloseAt,
+    ticketTiers: record.announcementOnly ? [] : tiers,
     image: record.imageUrl,
     note: record.curationNote,
     quip: record.tagline ?? "",
@@ -127,7 +132,7 @@ async function loadPublicEventRecords(slug?: string): Promise<EventRecord[]> {
   const slugFilter = slug ? "AND slug = ?" : "";
   const statement = db.prepare(`
     SELECT COALESCE((SELECT mode FROM event_registration_settings WHERE event_slug = curated_event_records.slug), CASE WHEN schedule_status = 'coming_soon' THEN 'interest' ELSE 'paid' END) AS registrationMode, slug, title, venue, venue_map_url AS venueMapUrl, area,
-           starts_at AS startsAt, ends_at AS endsAt, vibe,
+           starts_at AS startsAt, ends_at AS endsAt, open_ended AS openEnded, announcement_only AS announcementOnly, vibe,
            price_from_minor AS priceFromMinor, capacity,
            sales_open_at AS salesOpenAt, sales_close_at AS salesCloseAt,
            age_restriction AS ageRestriction, lineup,
@@ -245,20 +250,20 @@ export async function findPublicRoomEvent(slug: string): Promise<{ title: string
   if (!/^[a-z0-9-]{1,80}$/u.test(slug)) return null;
   const db = await runtimeDb();
   const record = await db.prepare(`
-    SELECT title, starts_at AS startsAt, ends_at AS endsAt,
+    SELECT title, starts_at AS startsAt, ends_at AS endsAt, open_ended AS openEnded,
            schedule_status AS scheduleStatus, schedule_label AS scheduleLabel,
            image_url AS imageUrl
     FROM curated_event_records
     WHERE slug = ? AND archived_at IS NULL AND removed_at IS NULL AND (status = 'published' OR (status = 'scheduled' AND scheduled_publish_at <= ?))
     LIMIT 1
-  `).bind(slug, new Date().toISOString()).first<Pick<EventRecord, "title" | "startsAt" | "endsAt" | "scheduleStatus" | "scheduleLabel" | "imageUrl">>();
+  `).bind(slug, new Date().toISOString()).first<Pick<EventRecord, "title" | "startsAt" | "endsAt" | "openEnded" | "scheduleStatus" | "scheduleLabel" | "imageUrl">>();
   if (!record) return null;
   const comingSoon = record.scheduleStatus === "coming_soon";
   const starts = new Date(record.startsAt), ends = new Date(record.endsAt);
   return {
     title: record.title,
     fullDate: comingSoon ? record.scheduleLabel || "Coming soon" : fullDateFormat.format(starts),
-    time: comingSoon ? "Time to be announced" : `${timeFormat.format(starts)}${record.scheduleStatus !== "confirmed" ? " onwards" : ` — ${timeFormat.format(ends)}`}`,
+    time: comingSoon ? "Time to be announced" : `${timeFormat.format(starts)}${record.scheduleStatus !== "confirmed" || record.openEnded ? " onwards" : ` — ${timeFormat.format(ends)}`}`,
     image: record.imageUrl,
   };
 }

@@ -19,7 +19,7 @@ export async function saveOrganizerTier(db: D1Database, session: AdminSession, b
   const now = new Date(Math.max(Date.now(), Date.parse(revision) + 1 || 0)).toISOString();
   const scope = organizerScope(session);
   // Recheck account scope, event lifecycle, held stock and other editors atomically.
-  const editable = `EXISTS (SELECT 1 FROM curated_event_records e WHERE e.slug=event_ticket_tiers.event_slug AND e.removed_at IS NULL AND e.status IN ('draft','published','unpublished') AND e.event_state NOT IN ('cancelled','postponed') AND e.ends_at>? AND ${scope.sql})`;
+  const editable = `EXISTS (SELECT 1 FROM curated_event_records e WHERE e.slug=event_ticket_tiers.event_slug AND e.removed_at IS NULL AND e.announcement_only = 0 AND e.status IN ('draft','published','unpublished') AND e.event_state NOT IN ('cancelled','postponed') AND e.ends_at>? AND ${scope.sql})`;
   let write: D1PreparedStatement;
   if (id) {
     write = db.prepare(`UPDATE event_ticket_tiers SET name=?,description=?,price_minor=?,admissions_per_unit=?,capacity_admissions=?,max_units_per_order=?,status=?,room_badge=?,updated_at=?
@@ -34,7 +34,7 @@ export async function saveOrganizerTier(db: D1Database, session: AdminSession, b
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(code)) throw new OrganizerError('Use lower-case words separated by hyphens for the code.');
     write = db.prepare(`INSERT INTO event_ticket_tiers(id,event_slug,code,name,description,price_minor,admissions_per_unit,capacity_admissions,max_units_per_order,status,room_badge,sort_order,created_at,updated_at)
       SELECT ?,e.slug,?,?,?,?,?,?,?,?,?,COALESCE((SELECT MAX(sort_order)+1 FROM event_ticket_tiers WHERE event_slug=e.slug),0),?,?
-      FROM curated_event_records e WHERE e.slug=? AND e.removed_at IS NULL AND e.status IN ('draft','published','unpublished') AND e.event_state NOT IN ('cancelled','postponed') AND e.ends_at>? AND ${scope.sql}
+      FROM curated_event_records e WHERE e.slug=? AND e.removed_at IS NULL AND e.announcement_only = 0 AND e.status IN ('draft','published','unpublished') AND e.event_state NOT IN ('cancelled','postponed') AND e.ends_at>? AND ${scope.sql}
       AND (SELECT COUNT(*) FROM event_ticket_tiers WHERE event_slug=e.slug)<12
       AND NOT EXISTS (SELECT 1 FROM event_ticket_tiers WHERE event_slug=e.slug AND code=?)
       AND (?<>'hidden' OR EXISTS (SELECT 1 FROM event_ticket_tiers WHERE event_slug=e.slug AND status<>'hidden'))`)

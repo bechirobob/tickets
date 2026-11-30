@@ -3,7 +3,7 @@ import Image from 'next/image';
 import {ArrowLeft,ArrowUpRight,CalendarDays,MapPin} from 'lucide-react';
 import {eventImageUrl} from '../../event-images';
 import {eventPresentationStyle} from '../../../lib/event-presentation';
-import {notFound} from 'next/navigation';
+import {notFound,redirect} from 'next/navigation';
 import {findCuratedEvent} from '../../events';
 import RegistrationForm from '../../registration-form';
 import BrandLogo from '../../brand-logo';
@@ -23,6 +23,7 @@ export default async function EventRegistrationPage({params}:{params:Promise<{sl
   const {slug}=await params;
   const {env}=await import('cloudflare:workers');
   const [event,settings]=await Promise.all([findCuratedEvent(slug),registrationSettings(env.DB,slug)]);
+  if (event?.announcementOnly) redirect(`/event/${encodeURIComponent(slug)}`);
   if(!event||!settings||settings.publication!=='published')notFound();
   const sharing=registrationShareState(settings);
   const label=settings.mode==='rsvp'?'RSVP':settings.mode==='interest'?'Event updates':'Paid registration';

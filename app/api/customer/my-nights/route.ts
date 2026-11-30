@@ -54,7 +54,7 @@ export async function GET(request: Request) {
            COALESCE((SELECT mode FROM event_registration_settings WHERE event_slug=event.slug),'paid') AS registrationMode,
            CASE WHEN COALESCE(owned.activeAdmission,0)=0 OR event.event_state NOT IN ('on_sale','sold_out','rescheduled') THEN 0 WHEN COALESCE((SELECT mode FROM event_registration_settings WHERE event_slug = event.slug), 'paid') <> 'rsvp' THEN 1 ELSE COALESCE((SELECT room_access FROM event_registration_settings WHERE event_slug = event.slug), 0) END AS roomAccess,
            CASE WHEN event.schedule_status != 'coming_soon' THEN event.starts_at END AS startsAt,
-           CASE WHEN event.schedule_status = 'confirmed' THEN event.ends_at END AS endsAt,
+           CASE WHEN event.schedule_status = 'confirmed' AND event.open_ended = 0 THEN event.ends_at END AS endsAt,
            event.venue, event.area, event.image_url AS imageUrl,
            event.event_state AS eventState, event.is_test_event AS isTestEvent,
            COALESCE(owned.ticketCount, 0) AS ticketCount,

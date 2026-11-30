@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: EventPageProps): Promise<Meta
   const { slug } = await params;
   const event = await findCuratedEvent(slug);
   if (!event) return { title: "Night not found", robots: { index: false, follow: false } };
-  const description = `${event.quip} ${event.fullDate} at ${event.venue}, ${event.area}.${event.dressCode ? ` Dress code: ${event.dressCode}.` : ""}${event.guestPerk ? ` ${event.guestPerk}` : ""}${event.registrationMode === "rsvp" ? " RSVP." : event.registrationMode === "interest" ? " Register for announcements." : event.scheduleStatus === "coming_soon" ? " Tickets coming soon." : ` Tickets from ${formatGhanaCedis(event.priceFromMinor)}.`}`;
+  const description = `${event.quip} ${event.fullDate} at ${event.venue}, ${event.area}.${event.dressCode ? ` Dress code: ${event.dressCode}.` : ""}${event.guestPerk ? ` ${event.guestPerk}` : ""}${event.announcementOnly ? " Tickets coming soon." : event.registrationMode === "rsvp" ? " RSVP." : event.registrationMode === "interest" ? " Register for announcements." : event.scheduleStatus === "coming_soon" ? " Tickets coming soon." : ` Tickets from ${formatGhanaCedis(event.priceFromMinor)}.`}`;
   const canonical = `/event/${event.slug}`;
   const image = eventImageUrl(event.image, 1440, 82);
   return {
@@ -42,11 +42,11 @@ export async function generateMetadata({ params }: EventPageProps): Promise<Meta
 export default async function EventPage({ params, searchParams }: EventPageProps) {
   const { slug } = await params;
   const query = await searchParams;
-  if(query.register === "1") redirect(`/rsvp/${encodeURIComponent(slug)}`);
   const promoterCode = query.ref?.trim().toUpperCase().replace(/[^A-Z0-9_-]/gu, "").slice(0, 32) ?? "";
   const { env } = await import("cloudflare:workers");
   const [event, hosts] = await Promise.all([findCuratedEvent(slug), findEventHosts(env.DB, slug)]);
   if (!event) notFound();
+  if (query.register === "1" && !event.announcementOnly) redirect(`/rsvp/${encodeURIComponent(slug)}`);
   const host = hosts[0] ?? null;
   const registration = await registrationSettings(env.DB, slug);
   const registrationMode = registration?.mode ?? "paid";
@@ -62,7 +62,7 @@ export default async function EventPage({ params, searchParams }: EventPageProps
     image: [eventImageUrl(event.image, 1440, 82)],
     location: { "@type": "Place", name: event.venue, address: { "@type": "PostalAddress", addressLocality: event.area, addressRegion: "Greater Accra", addressCountry: "GH" } },
     organizer: host ? { "@type": "Organization", name: host.name, url: `${origin}/hosts/${host.slug}` } : undefined,
-    offers: registrationMode === 'interest' ? undefined : registrationMode === 'rsvp' ? [{ '@type': 'Offer', name: 'RSVP', price: '0', priceCurrency: 'GHS', url: `${origin}/event/${event.slug}` }] : event.ticketTiers.filter((tier) => tier.status !== "hidden").map((tier) => ({
+    offers: event.announcementOnly || registrationMode === 'interest' ? undefined : registrationMode === 'rsvp' ? [{ '@type': 'Offer', name: 'RSVP', price: '0', priceCurrency: 'GHS', url: `${origin}/event/${event.slug}` }] : event.ticketTiers.filter((tier) => tier.status !== "hidden").map((tier) => ({
       "@type": "Offer",
       name: tier.name,
       price: (tier.priceMinor / 100).toFixed(2),
