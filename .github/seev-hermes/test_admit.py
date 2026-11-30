@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 spec = importlib.util.spec_from_file_location("admit", Path(__file__).with_name("admit.py"))
 a = importlib.util.module_from_spec(spec)
@@ -172,6 +172,42 @@ class Admission(unittest.TestCase):
             self.assertIn("sha256sum --check --status", remote.call_args_list[-1].args[0][-1])
             self.assertIn("test -t 0", terminal.getvalue())
             self.assertIn("code-release.py apply --source " + a.SOURCE, terminal.getvalue())
+
+    def test_staging_rechecks_the_original_owner_receipt_after_dependency_audit(self):
+        main, run = "c" * 40, 789
+        audit_receipt = {"status": "clean"}
+        self.client.api.side_effect = None
+        self.client.api.return_value = {"object": {"sha": main}}
+        transport = Mock()
+        transport.GitHub.return_value = self.client
+        transport.verify_repository.return_value = {"id": a.REPO_ID}
+        operator = Mock()
+        operator.verify_dependency_audit.return_value = audit_receipt
+
+        def run_command(args, **kwargs):
+            if "--phase" in args and args[-1] == "preinstall":
+                Path(kwargs["env"]["GITHUB_OUTPUT"]).write_text("audit_receipt_sha256=" + "0" * 64 + "\n")
+
+        def git(*args):
+            return main.encode() if args[0] == "rev-parse" else b""
+
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            owner_receipt = parent / "owner.json"
+            with patch.dict(os.environ, GH_TOKEN="synthetic"), patch.object(a.os, "umask"), \
+                    patch.object(a.os, "chdir"), patch.object(a.sys, "dont_write_bytecode"), \
+                    patch.object(a.subprocess, "check_output", return_value=b"v24.22.1"), \
+                    patch.object(a.subprocess, "run", side_effect=run_command), patch.object(a, "git", side_effect=git), \
+                    patch.object(a, "source_checks"), patch.object(a, "module", side_effect=[transport, operator, Mock(), Mock()]), \
+                    patch.object(a, "independent_review", return_value=self.head) as review, \
+                    patch.object(a, "runtime_identity"), patch.object(a, "browser_proof", return_value={}), \
+                    patch.object(a, "unpack_artifact"), patch.object(a.shutil, "copyfile"), \
+                    patch.object(a, "stage_on_hermes") as stage, contextlib.redirect_stdout(io.StringIO()):
+                a.prepare(451, run, parent, stage_remote=True, receipt=owner_receipt)
+                self.assertEqual(review.call_args_list, [call(self.client, 451, main, run, owner_receipt)] * 2)
+                stage.assert_called_once()
+                proof = json.loads((stage.call_args.args[0] / "provenance.json").read_text())
+                self.assertEqual(proof["dependencyAudit"], audit_receipt)
 
     def test_policy_merge_suppresses_only_the_exact_reviewed_push(self):
         base = "720434d0df033f7013f0e26c04c07079814e5f47"

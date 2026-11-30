@@ -309,14 +309,14 @@ def prepare(pr, browser_run, parent, stage_remote=False, receipt=None):
     os.environ["BECORE_PREINSTALL_RECEIPT_SHA256"] = match[1]
     subprocess.run(["npm", "ci", "--no-audit"], check=True)
     subprocess.run([sys.executable, "-I", hook, "--phase", "postinstall"], check=True)
-    receipt = operator.verify_dependency_audit(audit, SOURCE)
-    require(receipt["status"] == "clean", "This one-release rule requires a clean final dependency audit")
+    audit_receipt = operator.verify_dependency_audit(audit, SOURCE)
+    require(audit_receipt["status"] == "clean", "This one-release rule requires a clean final dependency audit")
     operator.verify_changed_modes(BASE, SOURCE)
     changes = sorted(APP | CONTROLS)
     proof = dict(version=1, source=SOURCE, expectedActive=BASE, sourceTree=TREE, candidateTree=TREE,
                  candidateSha=SOURCE, runtimeRun=str(RUN), runtimeAttempt=1, candidateRun=str(browser_run),
                  candidateAttempt=1, repository=REPO, ancestryVerified=True, changedFiles=changes, migrations=[],
-                 archiveSha256=TAR_SHA, candidateVerification=browser, dependencyAudit=receipt,
+                 archiveSha256=TAR_SHA, candidateVerification=browser, dependencyAudit=audit_receipt,
                  releaseTransport=dict(kind="seev-hermes-single-artifact", carrier=CARRIER, artifactId=ARTIFACT,
                                        zipSha256=ZIP_SHA, policyHead=review, policyPR=pr, policyMain=main))
     operator.verify_seev_rotation_host(BASE, changes, proof, enable_crypto=False, enable_first_host=False,

@@ -4082,8 +4082,8 @@ SHUKO_TEST_CONTROLS = {
 
 
 SEEV_POLICY_FIXTURE = {
-    '.github/seev-hermes/admit.py': ('100644', '8c42164b87d13b00ba37a6b71fae6d3ecbdef9f1'),
-    '.github/seev-hermes/test_admit.py': ('100644', 'a7cfb976b68e29dc5111e9522ad481603b88609d'),
+    '.github/seev-hermes/admit.py': ('100644', '2f76f34400bb1f7387b64389942a4169bdd2d31f'),
+    '.github/seev-hermes/test_admit.py': ('100644', '7e8cc1bcd5ca4345b7ce06f24808eca9a30679da'),
     '.github/workflows/deploy.yml': ('100644', '04fe11dcb845c707a6ce47ca527342f99a454c8d'),
     '.github/workflows/seev-hermes-admission.yml': ('100644', '82c855c776aae0556e27ea0a3a09deeb53c7850b'),
     '.github/workflows/vps-runtime.yml': ('100644', 'b21f369af08ae55dce63ee4b61c50f91f0f43ddc'),
