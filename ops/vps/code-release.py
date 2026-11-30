@@ -4589,8 +4589,8 @@ def verify_drop_art_host_scope(expected, changes, proof, *, enable_crypto, enabl
 
 SEEV_ROTATION_LIVE = 'bbb8db82bd239f0000e8693499aa0f6cd2114247'
 SEEV_ROTATION_BASE_TREE = '2853eb39d97cbe7ae4fb80a2cd906b0adeadb104'
-SEEV_ROTATION_SNAPSHOT = 'd05ea2d0f53d74dad6c95f315ea5ed317c3650c7'
-SEEV_ROTATION_SNAPSHOT_TREE = '19b32490756471a5be8bc9bf262dc24e78c76357'
+SEEV_ROTATION_SNAPSHOT = '38da0d0f3c90e2e4d8224611c31dd509463f3a3d'
+SEEV_ROTATION_SNAPSHOT_TREE = 'a2c4eceee31f0b0fef7335748d24c31a335c5639'
 SEEV_ROTATION_CONTROLS = frozenset({
     'ops/vps/test_code_release.py',
     'ops/vps/code-release.py',
@@ -4601,7 +4601,7 @@ SEEV_ROTATION_BRANCH = 'release/tickets-seevplus-key-rotation-20261128'
 SEEV_ROTATION_WORKFLOW_BLOB = '1c4433e235444bced932dfa05e84524ae00db198'
 SEEV_ROTATION_BLOBS = {
     'lib/seevplus.ts': '585246236e15e4ca242e11faf728a486fd3f9d00',
-    'tests/seevplus.test.ts': '69202a2de8347b02a9493df9b80734cb6b0779dc',
+    'tests/seevplus.test.ts': 'c893c86ee26e9e2b5b7ff66c84fb851c63fc09c8',
     'docs/runbooks/seevplus.md': 'c9ead826c0fd1beb2fd42140a9664a2c6e0f1582',
 }
 
