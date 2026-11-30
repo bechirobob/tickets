@@ -246,6 +246,12 @@ const gitBlob = raw => createHash('sha1').update(`blob ${Buffer.byteLength(raw)}
 
 function restoreReviewedStandbyOverlay(raw) {
   if (gitBlob(raw) === priorRecoveryBlob) return raw;
+  if (gitBlob(raw) === '4de9bb14777c0d418def63d9aafacda63fb987be') {
+    const shukoPaths = "      - 'tests/e2e/shuko-announcement.spec.ts'\n      - 'ops/vps/test_shuko_release.py'\n";
+    assert.equal(raw.split(shukoPaths).length, 2);
+    raw = raw.replace(shukoPaths, '');
+    assert.equal(gitBlob(raw), 'a78748aeaa160c7bb3824b5b32ee828403dae287');
+  }
   if (gitBlob(raw) === 'a78748aeaa160c7bb3824b5b32ee828403dae287') {
       const focusedPaths = "      - 'ops/vps/parallel_candidate.py'\n      - 'ops/vps/test_parallel_candidate.py'\n";
       assert.equal(raw.split(focusedPaths).length, 2);

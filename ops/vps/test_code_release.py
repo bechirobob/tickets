@@ -4064,16 +4064,18 @@ DROP_HOME_TEST_CONTROLS = {
 }
 
 
-SHUKO_OPERATOR_BLOB = 'c6630d32dcf2b311741e5c4402877367f990d8f2'
+SHUKO_OPERATOR_BLOB = '8180ffdcc494c8f8a5dd5f93b73807c1338d442f'
 SHUKO_TEST_CONTROLS = {
     '.github/workflows/candidate-parallel-checks.yml': ('100644', '940e94dc091851d70818c162ac7d47d8de8dbfe9'),
     '.github/workflows/deploy.yml': ('100644', '4de9bb14777c0d418def63d9aafacda63fb987be'),
-    'ops/vps/box_office_standby_boundary.py': ('100644', '8404819d0a7f7b151869e503bd91d3ea7049fea0'),
-    'ops/vps/code-release.py': ('100644', 'c6630d32dcf2b311741e5c4402877367f990d8f2'),
+    'ops/vps/box_office_standby_boundary.py': ('100644', 'f0a9d44d128eaf68ae43cf18fd71ef0ee1e55e35'),
+    'ops/vps/code-release.py': ('100644', '8180ffdcc494c8f8a5dd5f93b73807c1338d442f'),
     'ops/vps/parallel_candidate.py': ('100644', 'fc846d2f874baff7f92f1e3c5a3faa92c6f75353'),
     'ops/vps/recovery_maintenance_test_support.py': ('100644', '17ba9e7c4a59e99dab415e4c96249db861a9b01e'),
     'ops/vps/test_parallel_candidate.py': ('100644', 'a591cc9769e3d80ed7ffb4a90d2bc4d3fe9e9bcf'),
     'ops/vps/test_shuko_release.py': ('100644', '8ff68e1f250da457b183669e23a2d50c6aae5187'),
+    'tests/browser-environment.test.mjs': ('100644', 'cb8de00c4dc19a521fa336a68d532c80b46bbd63'),
+    'tests/d1-recovery-privacy.test.mjs': ('100644', 'bd04fec9b8de3d9da20667e470e67ddf56884d08'),
     'tests/e2e/shuko-announcement.spec.ts': ('100644', '8b17d545a9c656bc0489412a5d3472597e9f1db8'),
     'tests/test_candidate_parallel_workflow.py': ('100644', '7415b721a716472dfbdcf3307aa132802c9f4276'),
 }
