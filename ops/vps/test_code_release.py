@@ -4064,12 +4064,12 @@ DROP_HOME_TEST_CONTROLS = {
 }
 
 
-SHUKO_OPERATOR_BLOB = '58273a58e8e9152f044e7e0968ccc9494ba89c27'
+SHUKO_OPERATOR_BLOB = 'b2ab8126bf69c1dcb5ff05fab1f8f8aa624f480f'
 SHUKO_TEST_CONTROLS = {
     '.github/workflows/candidate-parallel-checks.yml': ('100644', '940e94dc091851d70818c162ac7d47d8de8dbfe9'),
     '.github/workflows/deploy.yml': ('100644', '4de9bb14777c0d418def63d9aafacda63fb987be'),
-    'ops/vps/box_office_standby_boundary.py': ('100644', 'e73d07126225a479ad2dc6e9af51096d58cce027'),
-    'ops/vps/code-release.py': ('100644', 'c6630d32dcf2b311741e5c4402877367f990d8f2'),
+    'ops/vps/box_office_standby_boundary.py': ('100644', '3b4d359dc232a05ee51b28876d81c2f087cb8568'),
+    'ops/vps/code-release.py': ('100644', 'b2ab8126bf69c1dcb5ff05fab1f8f8aa624f480f'),
     'ops/vps/parallel_candidate.py': ('100644', 'fc846d2f874baff7f92f1e3c5a3faa92c6f75353'),
     'ops/vps/recovery_maintenance_test_support.py': ('100644', '17ba9e7c4a59e99dab415e4c96249db861a9b01e'),
     'ops/vps/test_parallel_candidate.py': ('100644', 'a591cc9769e3d80ed7ffb4a90d2bc4d3fe9e9bcf'),
