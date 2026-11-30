@@ -25,7 +25,7 @@ const paymentNetworks = [
   { id: "at", label: "AT Money", icon: "/payment-providers/at-money.svg" },
 ] as const;
 
-export default function CheckoutForm({ installmentStepMinor, slug, event, feeBasisPoints, seevEnabled = false, seevCryptoEnabled = false, paystackEnabled = true }: { installmentStepMinor?: number; paystackEnabled?: boolean; seevEnabled?: boolean; seevCryptoEnabled?: boolean; slug: string; event: CuratedEvent; feeBasisPoints: number }) {
+export default function CheckoutForm({ installmentStepMinor, slug, event, feeBasisPoints, seevEnabled = false, seevCryptoEnabled = false, paystackEnabled = true, paystackMobileMoneyEnabled = false }: { installmentStepMinor?: number; paystackEnabled?: boolean; paystackMobileMoneyEnabled?: boolean; seevEnabled?: boolean; seevCryptoEnabled?: boolean; slug: string; event: CuratedEvent; feeBasisPoints: number }) {
   const params = useSearchParams();
   const [paymentChoice,setPaymentChoice]=useState<"installment"|"balance">("balance");
   const ready = useSyncExternalStore(subscribeToReadiness, clientIsReady, serverIsReady);
@@ -57,7 +57,8 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
   const paymentMethodChoice = useRef<HTMLInputElement>(null);
   const policyChoice = useRef<HTMLInputElement>(null);
   const paymentAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
-  const paymentProvider = paymentMethod === "card" ? "paystack" : paymentMethod === "crypto" ? "seevplus" : momoProvider;
+  const mobileMoneyAvailable = seevEnabled || paystackMobileMoneyEnabled;
+  const paymentProvider = paymentMethod === "card" ? "paystack" : paymentMethod === "crypto" ? "seevplus" : paystackMobileMoneyEnabled ? momoProvider : "seevplus";
   const selectedTier = event.ticketTiers.find((tier) => tier.id === selectedTierId) ?? event.ticketTiers[0];
   const ticketTotalMinor = quantity * selectedTier.priceMinor;
   const activeCoupon=coupon?.tierId===selectedTierId&&coupon.quantity===quantity?coupon:null;
@@ -244,19 +245,19 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
           </div>
           <fieldset className="payment-methods" disabled={!ready || isPaying}>
             <legend className="sr-only">Choose payment method</legend>
-            <section className={`payment-option${paymentMethod === "mobile_money" ? " selected" : ""}`}>
+            {mobileMoneyAvailable ? <section className={`payment-option${paymentMethod === "mobile_money" ? " selected" : ""}`}>
               <label className="payment-method-choice">
                 <input ref={paymentMethodChoice} aria-invalid={invalidField === "payment" || undefined} aria-describedby={invalidField === "payment" ? "checkout-payment-message" : undefined} type="radio" name="paymentMethod" value="mobile_money" checked={paymentMethod === "mobile_money"} onChange={() => { setPaymentMethod("mobile_money"); setMessage(""); setInvalidField(null); }} />
                 <Smartphone size={20} aria-hidden="true" /><span>Mobile Money<small>MTN MoMo, Telecel Cash or AT Money</small></span>
                 <span className="checkout-method-marks" aria-hidden="true">{paymentNetworks.map(item => <Image key={item.id} src={item.icon} alt="" width={28} height={20} />)}</span>
               </label>
               {paymentMethod === "mobile_money" ? <div className="payment-method-detail">
-                {seevEnabled && paystackEnabled ? <fieldset className="checkout-provider-choice" disabled={isPaying}>
+                {seevEnabled && paystackMobileMoneyEnabled ? <fieldset className="checkout-provider-choice" disabled={isPaying}>
                   <legend>Pay through</legend>
                   <label><input type="radio" name="momoProvider" value="paystack" checked={momoProvider === "paystack"} onChange={() => { setMomoProvider("paystack"); setMessage(""); setInvalidField(null); }} />Paystack</label>
                   <label><input type="radio" name="momoProvider" value="seevplus" checked={momoProvider === "seevplus"} onChange={() => { setMomoProvider("seevplus"); setMessage(""); setInvalidField(null); }} />SeevCash</label>
                 </fieldset> : null}
-                {momoProvider === "seevplus" ? <>
+                {paymentProvider === "seevplus" ? <>
                   <ul className="supported-momo-networks" aria-label="Available mobile money networks">
                     {paymentNetworks.map(item => <li key={item.id}><Image src={item.icon} alt="" width={30} height={30} /><span>{item.label}</span></li>)}
                   </ul>
@@ -270,10 +271,10 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
                   </button>
                 ))}
               </div>}</div> : null}
-            </section>
+            </section> : null}
             {paystackEnabled ? <section className={`payment-option${paymentMethod === "card" ? " selected" : ""}`}>
               <label className="payment-method-choice">
-                <input type="radio" name="paymentMethod" value="card" checked={paymentMethod === "card"} onChange={() => { setPaymentMethod("card"); setMessage(""); setInvalidField(null); }} />
+                <input ref={mobileMoneyAvailable ? undefined : paymentMethodChoice} type="radio" name="paymentMethod" value="card" checked={paymentMethod === "card"} onChange={() => { setPaymentMethod("card"); setMessage(""); setInvalidField(null); }} />
                 <CreditCard size={20} aria-hidden="true" /><span>Cards<small>Visa or Mastercard through Paystack</small></span>
                 <span className="checkout-method-marks" role="img" aria-label="Accepted cards: Visa and Mastercard"><Image src="/payment-providers/visa.svg" alt="" width={32} height={20} /><Image src="/payment-providers/mastercard.svg" alt="" width={28} height={20} /></span>
               </label>
@@ -312,7 +313,7 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
           </div>
           <ActionButton type="button" className="pay-button" aria-busy={!ready || isPaying} aria-describedby={message ? "checkout-payment-message" : undefined} icon={<LockKeyhole size={17} />} onClick={continueToPay} disabled={!ready || quoting || isPaying || (!paystackEnabled && !seevEnabled)}>{!paystackEnabled && !seevEnabled ? "Checkout opens soon" : !ready ? "Preparing checkout…" : isPaying ? "Making it official…" : paymentMethod === "card" ? `Continue to card payment · ${formatGhanaCedis(totalMinor)}` : paymentMethod === "mobile_money" ? `Pay with MoMo · ${formatGhanaCedis(dueMinor)}` : paymentMethod === "crypto" ? `Continue to USDC payment · ${formatGhanaCedis(totalMinor)}` : "Choose a payment method"}</ActionButton>
           <p id="checkout-payment-message" className="payment-message" role="status" aria-atomic="true">{message}</p>
-          {paystackEnabled || seevEnabled ? <p className="secure-note"><ShieldCheck size={15} /> {paymentProvider === "seevplus" ? "SeevCash" : "Paystack"} handles the money. We handle the night.</p> : null}
+          {paystackEnabled || seevEnabled ? <p className="secure-note"><ShieldCheck size={15} /> {paymentMethod ? `${paymentProvider === "seevplus" ? "SeevCash" : "Paystack"} handles the money.` : "Your payment is handled securely."} We handle the night.</p> : null}
         </aside>
       </div>
     </main>
