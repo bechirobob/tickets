@@ -206,7 +206,9 @@ def workflow_inventory(raw, workflow_blob):
     return inventory
 
 
-def required_step_outcome(job, step, *, focused):
+def required_step_outcome(job, step, *, focused=None, drop=False):
+    if drop:
+        focused = DROP_STEP
     if job not in BROWSERS:
         return 'success'
     if step in (f'{DROP_STEP} ({job})', f'{SHUKO_STEP} ({job})'):
