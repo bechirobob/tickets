@@ -4056,10 +4056,10 @@ DROP_HOME_TEST_CONTROLS = {
 }
 
 
-SEEV_ROTATION_OPERATOR_BLOB = '33dca3d5ece33155e77dd13083a08e653fc06a22'
+SEEV_ROTATION_OPERATOR_BLOB = '250bd15430d40fe38c55aa53606497fc4ef6cca4'
 SEEV_ROTATION_TEST_CONTROLS = {
     'ops/vps/code-release.py': ('100644', SEEV_ROTATION_OPERATOR_BLOB),
-    'ops/vps/box_office_standby_boundary.py': ('100644', '5af1eedf0316e064a6b4ee9c1b2cfca04d5b79c6'),
+    'ops/vps/box_office_standby_boundary.py': ('100644', '0ac97e38f8d28cb9949b327d585562b6c404ef1f'),
     'ops/vps/test_box_office_standby_boundary.py': ('100644', '4c3e620b8508fafbd2af22f70c29386529a98dc8'),
 }
 
