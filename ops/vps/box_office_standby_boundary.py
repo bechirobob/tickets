@@ -131,8 +131,8 @@ def allow_cloudflare(root, *, repository, ref, event, before, head, base, base_t
 
 SHUKO_PAID_PARENT = '8b4d2e234e74e6a4fb1c0a3f1dd32c110e258d99'
 SHUKO_PAID_PARENT_TREE = 'a47099289fd0175d3f93b890479ec26a2faad462'
-SHUKO_PAID_SNAPSHOT = '79a1ddd46aba9afe4f3bbd4572cc20a6c178b564'
-SHUKO_PAID_TREE = '9ba7ca4cea3e379ac4dfea85d0581c0862063fb1'
+SHUKO_PAID_SNAPSHOT = '1facf6dd405fc128b025be2059175e51f08a1cf5'
+SHUKO_PAID_TREE = '46c7696d605431858abe518bfdd8e2cc21171048'
 SHUKO_PAID_CONTROL_DELTA = frozenset({
     'ops/vps/code-release.py',
     'ops/vps/box_office_standby_boundary.py',

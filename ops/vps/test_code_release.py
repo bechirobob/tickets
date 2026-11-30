@@ -4082,15 +4082,15 @@ SHUKO_TEST_CONTROLS = {
 
 
 SEEV_POLICY_FIXTURE = {
-    '.github/seev-hermes/admit.py': ('100644', '007c23dea4e79eb253c3e256c9c72132613c3c3a'),
-    '.github/seev-hermes/test_admit.py': ('100644', 'cf5b9a4f20478149e7299f8cf974303a7b65a27a'),
-    '.github/workflows/deploy.yml': ('100644', '2d2bca6540bf678c16dff0e9f0d1764c4b1c1e69'),
-    '.github/workflows/seev-hermes-admission.yml': ('100644', '97ad1db9a47315dc28204112869b86ad82d17c18'),
-    '.github/workflows/vps-runtime.yml': ('100644', '46eaa65d03983d573b648a196e3fe5ad5fd282d0'),
-    'ops/vps/recovery_maintenance_test_support.py': ('100644', '4032f23d5b3688e3c6c789f00b8213755aa9c64b'),
+    '.github/seev-hermes/admit.py': ('100644', '8c42164b87d13b00ba37a6b71fae6d3ecbdef9f1'),
+    '.github/seev-hermes/test_admit.py': ('100644', 'a7cfb976b68e29dc5111e9522ad481603b88609d'),
+    '.github/workflows/deploy.yml': ('100644', '04fe11dcb845c707a6ce47ca527342f99a454c8d'),
+    '.github/workflows/seev-hermes-admission.yml': ('100644', '82c855c776aae0556e27ea0a3a09deeb53c7850b'),
+    '.github/workflows/vps-runtime.yml': ('100644', 'b21f369af08ae55dce63ee4b61c50f91f0f43ddc'),
+    'ops/vps/recovery_maintenance_test_support.py': ('100644', '9a435a3821c7216a2127a2e5af21c23c18c1ac77'),
 }
 
-SHUKO_PAID_TEST_CONTROLS = {**SHUKO_TEST_CONTROLS, **{'ops/vps/code-release.py': ('100644', 'a2002826c0425794ad92dabfe8dd643fc687174e'), 'ops/vps/box_office_standby_boundary.py': ('100644', 'd048d711756bcd60981740803e412df21afc51f4'), 'ops/vps/test_shuko_release.py': ('100644', 'acaa6727000df9961991c6e8d96fdffe736873be'), 'tests/e2e/shuko-announcement.spec.ts': ('100644', '7797c3944fb5c806984a17bf15db503d305fb687')}}
+SHUKO_PAID_TEST_CONTROLS = {**SHUKO_TEST_CONTROLS, **{'ops/vps/code-release.py': ('100644', '33fb5aedbede4ec109fe7e01a16f95c1ae020c3f'), 'ops/vps/box_office_standby_boundary.py': ('100644', '8a0987009059a9fbd92f3cabe7535684e4835da3'), 'ops/vps/test_shuko_release.py': ('100644', 'acaa6727000df9961991c6e8d96fdffe736873be'), 'tests/e2e/shuko-announcement.spec.ts': ('100644', '7797c3944fb5c806984a17bf15db503d305fb687')}}
 SHUKO_PAID_OPERATOR_BLOB = SHUKO_PAID_TEST_CONTROLS['ops/vps/code-release.py'][1]
 
 def box_office_source_family(root):
@@ -4179,8 +4179,8 @@ def box_office_source_family(root):
         expected = ({**base, **controls}, {**composed, **controls})
         if policy:
             # Full current main tree (including the prior read-only diagnostic), plus this exact overlay only.
-            prior = pinned_tree('8cbca83a8d92e9843964f4ee6958b2b604e159dc',
-                                'dafcf35390777e568417db536707e9130b56110d')
+            prior = pinned_tree('720434d0df033f7013f0e26c04c07079814e5f47',
+                                '6afad1b2860314d1b2042707030c806ff3ecdeab')
             expected = ({**prior, **SEEV_POLICY_FIXTURE,
                          'ops/vps/test_code_release.py': controls['ops/vps/test_code_release.py']},)
         if manifest not in expected or checkout_git(

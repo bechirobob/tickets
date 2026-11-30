@@ -132,8 +132,8 @@ class Admission(unittest.TestCase):
         run = dict(id=a.RUN, run_attempt=1, path=a.PRODUCER, head_sha=a.CARRIER, head_branch=a.CARRIER_BRANCH,
                    event="push", status="completed", conclusion="success", repository=repo, head_repository=repo)
         jobs = [dict(name=name, id=uid, run_id=a.RUN, head_sha=a.CARRIER, status="completed", conclusion="success")
-                for name, uid in (("controls", 142143959595), ("runtime", 142143959025))]
-        artifact = dict(id=a.ARTIFACT, name="seev-hermes-1d304620", digest="sha256:" + a.ZIP_SHA,
+                for name, uid in (("controls", 142206532713), ("runtime", 142206533232))]
+        artifact = dict(id=a.ARTIFACT, name="seev-hermes-a4f1e0fe", digest="sha256:" + a.ZIP_SHA,
                         size_in_bytes=a.ZIP_SIZE, expired=False, expires_at="2099-01-01T00:00:00Z",
                         workflow_run=dict(id=a.RUN, head_sha=a.CARRIER, repository_id=a.REPO_ID, head_repository_id=a.REPO_ID))
         self.calls.update({f"actions/runs/{a.RUN}/attempts/1": run,
@@ -174,7 +174,7 @@ class Admission(unittest.TestCase):
             self.assertIn("code-release.py apply --source " + a.SOURCE, terminal.getvalue())
 
     def test_policy_merge_suppresses_only_the_exact_reviewed_push(self):
-        base = "8cbca83a8d92e9843964f4ee6958b2b604e159dc"
+        base = "720434d0df033f7013f0e26c04c07079814e5f47"
         parent = "c75850ccb32e81fffae43477dead266e92fa1e61"
         tree = subprocess.check_output(["git", "write-tree"], text=True).strip()
         root = Path.cwd()

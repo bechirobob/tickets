@@ -1,4 +1,4 @@
-"""Prepare the independently reviewed Seev cutover on Parrot. Never connects to Hermes."""
+"""Review the Seev release on Parrot and optionally stage its verified files on Hermes."""
 import argparse
 import datetime as dt
 import hashlib
@@ -9,9 +9,9 @@ from pathlib import Path
 import re
 import resource
 import secrets
-import stat
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -20,23 +20,23 @@ import zipfile
 REPO = "bechirobob/tickets"
 REPO_ID = 1330037012
 BASE = "bbb8db82bd239f0000e8693499aa0f6cd2114247"
-SOURCE = "1d30462070894e1363a15dca326808279933d781"
-TREE = "57decf76bde4ed4203eb0645547edd5eafb1b87b"
-CONTROL = "63d39a25a3c9134e307a75b4e9eb543d9513b0d9"
-SNAPSHOT = "38da0d0f3c90e2e4d8224611c31dd509463f3a3d"
+SOURCE = "a4f1e0fe9295dbeab76c519d57fdeb33ebfad1b2"
+TREE = "863818a697fab27b29085fca69bd15bda8658846"
+CONTROL = "61d8976627d5abb2a04cae68b59ed08ed99d5800"
+SNAPSHOT = "3554944db1915ceea1feba3a2a232916419cb230"
 BRANCH = "release/tickets-seevplus-key-rotation-20261128"
-CARRIER = "5d405c45b548467eeba8955f316dbc7f2c59fbf6"
+CARRIER = "bbdd72dffb6566f9c8272a068874dfb806f788fa"
 CARRIER_BRANCH = "checks/seev-hermes-isolated-20261130"
 PRODUCER = ".github/workflows/seev-hermes-isolated-checks.yml"
 POLICY = ".github/seev-hermes/admit.py"
 PR_BRANCH = "review/seev-hermes-one-release-20261130"
-RUN = 46502501483
-ARTIFACT = 15420056068
-ZIP_SIZE = 62094824
-ZIP_SHA = "17ccdc22a481683b1452c340d55d30ffd4b0769e7f354b6c1adb0a9b4f008913"
-TAR_SHA = "0f3d522c4671390100f912a30c63b16232efc2e3ac14c4a06cb7ca402fc58dd9"
+RUN = 46520191244
+ARTIFACT = 15428825245
+ZIP_SIZE = 62094389
+ZIP_SHA = "b3027ba9680b22fedb7a607d1c0e122421755a58c4ca0eac102ccc9dbee1905a"
+TAR_SHA = "d2dd62c66bd49fc7cb57111177b0385a9118c5ff7afaacf2e9bfb46cbc09f8cb"
 ARCHIVE = "tickets-vps-runtime.tar.gz"
-APP = {"lib/seevplus.ts", "tests/seevplus.test.ts", "docs/runbooks/seevplus.md"}
+APP = {"app/discovery.css", "app/event-explorer.tsx", "app/globals.css", "lib/seevplus.ts", "tests/seevplus.test.ts", "docs/runbooks/seevplus.md"}
 CONTROLS = {"ops/vps/" + p for p in ("code-release.py", "test_code_release.py",
                                       "box_office_standby_boundary.py", "test_box_office_standby_boundary.py")}
 
@@ -69,7 +69,7 @@ def source_checks(main):
         reviewed = CONTROL if name in CONTROLS else SNAPSHOT
         require(git("ls-tree", SOURCE, "--", name) == git("ls-tree", reviewed, "--", name)
                 and git("ls-tree", SOURCE, "--", name).startswith(b"100644 blob "), "Overlay differs: " + name)
-    require(git("rev-parse", CARRIER + ":" + PRODUCER).strip() == b"e78c7d85c997670b7a24bb0eb4b419a5a0d9f130",
+    require(git("rev-parse", CARRIER + ":" + PRODUCER).strip() == b"1ff7ce148e87b3f2cde476f10efc7c2ec2e6abb6",
             "Runtime producer workflow changed")
 
 
@@ -184,12 +184,12 @@ def runtime_identity(client):
     inventory = client.api(f"actions/runs/{RUN}/attempts/1/jobs?per_page=100")
     jobs = inventory["jobs"]
     require(inventory["total_count"] == len(jobs) == 2 and
-            {(j["name"], j["id"]) for j in jobs} == {("runtime", 142143959025), ("controls", 142143959595)}
+            {(j["name"], j["id"]) for j in jobs} == {("runtime", 142206533232), ("controls", 142206532713)}
             and all(j["run_id"] == RUN and j["head_sha"] == CARRIER and j["status"] == "completed"
                     and j["conclusion"] == "success" for j in jobs), "Runtime jobs differ")
     a = client.api(f"actions/artifacts/{ARTIFACT}")
     require((a["id"], a["name"], a["digest"], a["size_in_bytes"], a["expired"]) ==
-            (ARTIFACT, "seev-hermes-1d304620", "sha256:" + ZIP_SHA, ZIP_SIZE, False)
+            (ARTIFACT, "seev-hermes-a4f1e0fe", "sha256:" + ZIP_SHA, ZIP_SIZE, False)
             and dt.datetime.fromisoformat(a["expires_at"]) > dt.datetime.now(dt.timezone.utc)
             and (a["workflow_run"]["id"], a["workflow_run"]["head_sha"], a["workflow_run"]["repository_id"],
                  a["workflow_run"]["head_repository_id"]) == (RUN, CARRIER, REPO_ID, REPO_ID),

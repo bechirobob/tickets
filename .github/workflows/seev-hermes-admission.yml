@@ -25,7 +25,7 @@ jobs:
       - name: Check out the isolated candidate for a clean audit rehearsal
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 1d30462070894e1363a15dca326808279933d781
+          ref: a4f1e0fe9295dbeab76c519d57fdeb33ebfad1b2
           fetch-depth: 0
           persist-credentials: false
           path: candidate
@@ -36,18 +36,18 @@ jobs:
         id: audit
         working-directory: candidate
         env:
-          BECORE_RELEASE_SHA: 1d30462070894e1363a15dca326808279933d781
+          BECORE_RELEASE_SHA: a4f1e0fe9295dbeab76c519d57fdeb33ebfad1b2
           BECORE_TRUSTED_BASE: bbb8db82bd239f0000e8693499aa0f6cd2114247
           BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/seev-rehearsal-audit
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = 57decf76bde4ed4203eb0645547edd5eafb1b87b
+          test "$(git rev-parse HEAD^{tree})" = 863818a697fab27b29085fca69bd15bda8658846
           git show "$BECORE_TRUSTED_BASE:scripts/audit-release-dependencies.py" > "$RUNNER_TEMP/seev-audit.py"
           python3 -I "$RUNNER_TEMP/seev-audit.py" --phase preinstall
       - name: Verify the installed dependencies and private host audit receipt
         working-directory: candidate
         env:
-          BECORE_RELEASE_SHA: 1d30462070894e1363a15dca326808279933d781
+          BECORE_RELEASE_SHA: a4f1e0fe9295dbeab76c519d57fdeb33ebfad1b2
           BECORE_TRUSTED_BASE: bbb8db82bd239f0000e8693499aa0f6cd2114247
           BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/seev-rehearsal-audit
           BECORE_PREINSTALL_RECEIPT_SHA256: ${{ steps.audit.outputs.audit_receipt_sha256 }}
@@ -79,7 +79,7 @@ jobs:
           set -euo pipefail
           repo=bechirobob/tickets
           branch=release/tickets-seevplus-key-rotation-20261128
-          source=1d30462070894e1363a15dca326808279933d781
+          source=a4f1e0fe9295dbeab76c519d57fdeb33ebfad1b2
           base=bbb8db82bd239f0000e8693499aa0f6cd2114247
           # Dispatch only on the initial addition of this workflow to main.
           previous=$(gh api "repos/$repo/git/trees/$BEFORE?recursive=1")
