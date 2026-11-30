@@ -35,6 +35,20 @@ The server blocks that combination. Use an isolated test Worker/database or a
 local test environment (`ENVIRONMENT=test`). A preview event only accepts
 sandbox, even if the Worker is configured for live SeevPlus payments.
 
+## Signing-secret rotation
+
+When Seev supplies `X-Seev-Signature-Current`, Tickets verifies that header
+against its configured secret; it does not retry a failed signature against
+`X-Seev-Signature`. If the current header is absent, Tickets uses the legacy
+header with the same configured secret. It never holds or checks a second key.
+
+Coordinate activation of the updated verifier with replacing
+`SEEV_WEBHOOK_SECRET` in the active host. Do not activate either change on its
+own when the provider is signing the two headers with different keys. Use a
+provider test delivery or approved replay of an existing event to verify the
+cutover without a charge. Check that the old key is rejected without logging
+any secret or signature. Do not restore the exposed key as a rollback.
+
 ## Verification before activation
 
 1. Apply `0033_seevplus_checkout.sql` to the isolated test database, build, and
