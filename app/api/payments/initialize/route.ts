@@ -16,6 +16,7 @@ import { purchasePolicyKeys, recordPolicyConsents } from "../../../../lib/polici
 import { recordProductMetric } from "../../../../lib/product-analytics";
 import { replayPaymentAttempt } from "../../../../lib/payment-attempts";
 import { isRetiredCheckoutEvent } from "../../../../lib/retired-checkout";
+import { SHUKO_EVENT, shukoDepositMinor, shukoPaymentOptions, shukoTableTier } from "../../../../lib/shuko-launch";
 
 const RESERVATION_MINUTES = 15;
 const paystackProviders = { mtn: "mtn", telecel: "vod", at: "atl" } as const;
@@ -44,11 +45,19 @@ export async function POST(request: Request) {
   if (isRetiredCheckoutEvent(body.eventSlug)) return Response.json({ error: "This checkout preview has been retired. Live payment is not allowed." }, { status: 400, headers: { "cache-control": "no-store" } });
   if (body.acceptedPolicies !== true) return Response.json({ error: "Accept the ticket, refund and privacy terms before payment." }, { status: 400 });
   const eventSlug = body.eventSlug?.trim() ?? "";
-  const shukoPaystackLaunch = eventSlug === "shuko-clubhouse";
-  if (shukoPaystackLaunch && ((body.paymentProvider ?? "paystack") !== "paystack" || body.paymentMethod === "crypto")) {
-    return Response.json({ error: "Choose Paystack MoMo or card for Shuko Clubhouse." }, { status: 400, headers: { "cache-control": "no-store" } });
-  }
   const { env } = await import("cloudflare:workers");
+  const isShuko = eventSlug === SHUKO_EVENT;
+  const paymentMethod = body.paymentMethod ?? "mobile_money";
+  const shuko = isShuko ? shukoPaymentOptions(env, seevAvailable(env, false)) : null;
+  const shukoProvider = paymentMethod === "mobile_money" ? shuko?.momoProvider : shuko ? "paystack" : undefined;
+  const shukoRouteChanged = shuko && (paymentMethod === "crypto" || (body.paymentProvider != null && body.paymentProvider !== shukoProvider));
+  const shukoRouteError = () => Response.json({
+    error: shuko?.momoProvider === "seevplus"
+      ? "Choose SeevCash MoMo or Paystack card for Shuko Clubhouse. Refresh checkout to see the current options."
+      : "Choose Paystack MoMo or card for Shuko Clubhouse.",
+  }, { status: 400, headers: { "cache-control": "no-store" } });
+  const attemptKey = request.headers.get("idempotency-key");
+  if (!attemptKey && shukoRouteChanged) return shukoRouteError();
   const metadata = requestMetadata(request);
   const email = body.email?.trim().toLowerCase() ?? "";
   const phone = body.phone?.replace(/[^\d+]/gu, "") ?? "";
@@ -61,7 +70,6 @@ export async function POST(request: Request) {
     await recordSecurityEvent(env.DB, { kind: "rate_limited", subject: email || metadata.ip, path: "/api/payments/initialize", requestId: metadata.requestId });
     return Response.json({ error: "Too many payment attempts. Wait a minute and try again." }, { status: 429 });
   }
-  const attemptKey = request.headers.get("idempotency-key");
   if (attemptKey && !/^[a-f0-9-]{36,80}$/iu.test(attemptKey)) return Response.json({ error: "Invalid payment attempt." }, { status: 400 });
   const attemptHash = attemptKey ? await hashToken(attemptKey) : null;
   const requestHash = await hashToken(JSON.stringify([eventSlug, body.ticketTierId ?? "general", body.quantity, body.email?.trim().toLowerCase(), body.phone?.replace(/[^\d+]/gu, ""), body.paymentMethod ?? "mobile_money", body.network, body.fullName?.trim(), body.offer, body.promoterCode, body.acceptedPolicies, body.expectedTotalMinor, body.paymentProvider ?? "paystack", body.announcementsOptIn === true, body.couponCode?.trim().toUpperCase() ?? "", ...(body.platformAnnouncementsOptIn === true ? ["becore-platform-announcements:v1:true"] : []), ...(body.paymentChoice ? [`payment-choice:v1:${body.paymentChoice}`] : [])]));
@@ -69,6 +77,7 @@ export async function POST(request: Request) {
     const replay = await replayPaymentAttempt(env.DB, attemptHash, requestHash);
     if (replay) return replay;
   }
+  if (shukoRouteChanged) return shukoRouteError();
   const event = await findCuratedEvent(eventSlug);
   const candidateTier = event?.ticketTiers.find((tier) => tier.id === (body.ticketTierId ?? "general"));
   const offerToken = body.offer?.trim() ?? "";
@@ -82,15 +91,18 @@ export async function POST(request: Request) {
   if (!event || !selection) return Response.json({ error: "That ticket tier is unavailable. Refresh the page and choose an available ticket." }, { status: 400 });
   const registration = await registrationSettings(env.DB, eventSlug);
   if (!registration || registration.mode !== "paid" || !registrationsOpen(registration)) return Response.json({ error: "This event uses registration. Return to the event page to continue." }, { status: 409 });
-  const installment = shukoPaystackLaunch ? null : await installmentSettings(env.DB,eventSlug);
+  const installment = shuko ? null : await installmentSettings(env.DB,eventSlug);
   if (body.paymentChoice !== undefined && !["installment","balance"].includes(body.paymentChoice)) return Response.json({error:"Choose a payment option."},{status:400});
-  if (body.paymentChoice === "installment" && !installment) return Response.json({error:"Part payment is not available for this event."},{status:400});
+  const shukoDepositDeadline = body.paymentChoice === "installment" && paymentMethod === "mobile_money"
+    && shukoTableTier(selection.tier.id) ? shuko?.depositDeadline : null;
+  if (body.paymentChoice === "installment" && !installment && !shukoDepositDeadline) {
+    return Response.json({ error: shuko ? "A deposit is unavailable for this booking. Choose pay in full." : "Part payment is not available for this event." }, { status: 400 });
+  }
   if (installment && (body.paymentProvider !== "seevplus" || (body.paymentMethod ?? "mobile_money") !== "mobile_money")) return Response.json({error:"Use SeevCash MoMo for this event."},{status:400});
-  const paymentProvider = body.paymentProvider ?? "paystack";
+  const paymentProvider = shukoProvider ?? body.paymentProvider ?? "paystack";
   if (!["paystack", "seevplus"].includes(paymentProvider)) return Response.json({ error: "Choose an available payment provider." }, { status: 400 });
   if (paymentProvider === "seevplus" && !seevAvailable(env, event.isTestEvent)) return Response.json({ error: "SeevPlus is not available for this event yet." }, { status: 503 });
   if (paymentProvider === "seevplus" && !body.fullName?.trim()) return Response.json({ error: "Enter your full name before payment." }, { status: 400 });
-  const paymentMethod = body.paymentMethod ?? "mobile_money";
   if (!["mobile_money", "card", "crypto"].includes(paymentMethod)) return Response.json({ error: "Choose an available payment method." }, { status: 400 });
   if (paymentProvider === "seevplus" && paymentMethod === "card") return Response.json({ error: "Choose Paystack for card payment." }, { status: 400 });
   if (paymentMethod === "crypto" && paymentProvider !== "seevplus") return Response.json({ error: "Choose SeevPlus for USDC payment." }, { status: 400 });
@@ -119,6 +131,10 @@ export async function POST(request: Request) {
   catch(error){ return Response.json({error:error instanceof Error?error.message:'This code is unavailable.'},{status:400}); }
   const {faceAmountMinor,bookingFeeMinor,totalAmountMinor,couponId,discountMinor}=quote;
   if (body.expectedTotalMinor !== undefined && body.expectedTotalMinor !== totalAmountMinor) return Response.json({ error: "The total changed. Review the updated booking fee before continuing.", feeBasisPoints, retryable: true }, { status: 409 });
+  const stepMinor = shukoDepositDeadline ? shukoDepositMinor(totalAmountMinor) : installment?.stepMinor;
+  if (shukoDepositDeadline && (!stepMinor || stepMinor >= totalAmountMinor || Date.now() >= Date.parse(shukoDepositDeadline))) {
+    return Response.json({ error: "Table deposits are unavailable. Choose pay in full." }, { status: 409 });
+  }
   const id = crypto.randomUUID();
   if (attemptHash) {
     const claimed = await env.DB.prepare("INSERT OR IGNORE INTO payment_attempts (key_hash, request_hash, order_id, created_at) VALUES (?, ?, ?, ?)").bind(attemptHash, requestHash, id, createdAt).run();
@@ -132,8 +148,8 @@ export async function POST(request: Request) {
   const origin = new URL(request.url).origin;
   const claimToken = createSecureToken();
   const claimTokenHash = await hashToken(claimToken);
-  const installmentChargeId=installment ? crypto.randomUUID() : null;
-  const installmentAmount=installment ? nextInstallmentMinor(totalAmountMinor,0,installment.stepMinor,body.paymentChoice ?? 'balance') : null;
+  const installmentChargeId = stepMinor ? crypto.randomUUID() : null;
+  const installmentAmount = stepMinor ? nextInstallmentMinor(totalAmountMinor,0,stepMinor,body.paymentChoice ?? 'balance') : null;
   const installmentReturnPath=`/payment/return?reference=${encodeURIComponent(reference)}&claim=${encodeURIComponent(claimToken)}`;
 
   const identity = await readAttendeeIdentity(env.DB, request.headers.get('cookie'));
@@ -192,10 +208,12 @@ export async function POST(request: Request) {
       paymentMethod === "card" ? "card" : paymentProvider === "seevplus" ? paymentMethod : `mobile_money:${body.network}`, paymentProvider, paymentProvider === "seevplus" ? seevEnvironment(env) : paystackEnvironment(env.PAYSTACK_SECRET_KEY), expiresAt, createdAt, promoter?.code ?? null, offer?.id ?? null, createdAt, couponId, discountMinor, promoter?.commissionBps ?? 0, id,
     ),
     env.DB.prepare("UPDATE orders SET announcements_opt_in=?,checkout_attendee_id=? WHERE id=?").bind(body.announcementsOptIn === true ? 1 : 0,checkoutAttendeeId,id),
-    ...(installment ? [
+    ...(stepMinor ? [
       env.DB.prepare(`INSERT INTO installment_plans(order_id,buyer_email,provider,environment,settlement_snapshot_json,currency,total_minor,step_minor,created_at)
         SELECT id,customer_email,'seevplus',payment_environment,?,'GHS',total_amount_minor,?,? FROM orders WHERE id=?`)
-        .bind(JSON.stringify({provider:'seevplus',environment:seevEnvironment(env),faceAmountMinor,bookingFeeMinor,totalAmountMinor}),installment.stepMinor,createdAt,id),
+        .bind(JSON.stringify({provider:'seevplus',environment:seevEnvironment(env),faceAmountMinor,bookingFeeMinor,totalAmountMinor,
+          ...(shukoDepositDeadline ? { shukoBalanceDueAt: shukoDepositDeadline } : {}),
+        }),stepMinor,createdAt,id),
       env.DB.prepare(`INSERT INTO installment_charges(id,order_id,idempotency_hash,request_hash,amount_minor,state,created_at)
         SELECT ?,order_id,?,?,?,'pending',? FROM installment_plans WHERE order_id=?`)
         .bind(installmentChargeId,await hashToken(`initial:${id}`),requestHash,installmentAmount,createdAt,id),
@@ -243,7 +261,7 @@ export async function POST(request: Request) {
     reservationExpiresAt: expiresAt,
   };
 
-  if (installment && installmentChargeId) {
+  if (installmentChargeId) {
     try {
       const authorizationUrl=await createInstallmentCheckout(env.DB,installmentChargeId,env);
       return finish({authorizationUrl,reference,reservationExpiresAt:expiresAt,amountDueMinor:installmentAmount,totalAmountMinor});

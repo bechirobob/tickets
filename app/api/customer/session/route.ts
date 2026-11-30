@@ -13,6 +13,7 @@ import {
 } from "../../../../lib/attendee-auth";
 import { deliverConfirmedOrder } from "../../../../lib/payment-operations";
 import { mutationHasValidOrigin } from "../../../../lib/admin-session";
+import { SHUKO_BALANCE_PATH, SHUKO_EVENT } from "../../../../lib/shuko-launch";
 
 type ClaimRecord = {
   orderId: string;
@@ -25,7 +26,13 @@ type ClaimRecord = {
   paymentProvider: string;
   expiresAt: string;
   claimedAt: string | null;
+  tableReserved: number;
 };
+
+const shukoReservation = `o.event_slug='${SHUKO_EVENT}' AND o.status='part_paid'
+  AND EXISTS(SELECT 1 FROM installment_plans p WHERE p.order_id=o.id
+    AND CASE WHEN json_valid(p.settlement_snapshot_json)
+      THEN json_type(p.settlement_snapshot_json,'$.shukoBalanceDueAt')='text' ELSE 0 END)`;
 
 async function runtimeDb(): Promise<D1Database> {
   const { env } = await import("cloudflare:workers");
@@ -38,17 +45,21 @@ async function claimedPayment(db: D1Database, request: Request, reference?: stri
   const token = readCookie(request.headers.get("cookie"));
   if (!token) return null;
   return db.prepare(`
-    SELECT o.event_slug AS eventSlug FROM attendee_sessions s
+    SELECT o.event_slug AS eventSlug, (${shukoReservation}) AS tableReserved FROM attendee_sessions s
     JOIN attendee_profiles p ON p.id=s.attendee_id AND p.status='active'
     JOIN order_access_grants g ON g.claimed_session_id=s.id
     JOIN orders o ON o.id=g.order_id AND o.status IN ('paid','part_paid')
     WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>?
       AND (? IS NULL OR o.reference=?)
-      AND EXISTS (SELECT 1 FROM tickets t JOIN ticket_assignments a ON a.ticket_id=t.id
+      AND ((${shukoReservation}) OR EXISTS (SELECT 1 FROM tickets t JOIN ticket_assignments a ON a.ticket_id=t.id
         WHERE t.order_id=o.id AND t.status IN ('issued','checked_in')
-          AND a.attendee_id=s.attendee_id AND a.status='active')
+          AND a.attendee_id=s.attendee_id AND a.status='active'))
     ORDER BY g.claimed_at DESC LIMIT 1
-  `).bind(await hashToken(token), new Date().toISOString(), reference ?? null, reference ?? null).first<{ eventSlug: string }>();
+  `).bind(await hashToken(token), new Date().toISOString(), reference ?? null, reference ?? null).first<{ eventSlug: string; tableReserved: number }>();
+}
+
+function paymentSession(record: { eventSlug: string; tableReserved: number }) {
+  return { signedIn: true, eventSlug: record.eventSlug, ...(record.tableReserved ? { balanceUrl: SHUKO_BALANCE_PATH } : {}) };
 }
 
 export async function POST(request: Request) {
@@ -73,7 +84,7 @@ export async function POST(request: Request) {
   const findClaimRecord = () => db.prepare(`
     SELECT o.id AS orderId, o.checkout_attendee_id AS checkoutAttendeeId, o.event_slug AS eventSlug, o.customer_email AS customerEmail,
            o.customer_phone AS customerPhone, o.customer_name AS customerName, o.status AS orderStatus, o.payment_provider AS paymentProvider,
-           g.expires_at AS expiresAt, g.claimed_at AS claimedAt
+           g.expires_at AS expiresAt, g.claimed_at AS claimedAt, (${shukoReservation}) AS tableReserved
     FROM order_access_grants g
     JOIN orders o ON o.id = g.order_id
     WHERE o.reference = ? AND g.token_hash = ?
@@ -83,7 +94,7 @@ export async function POST(request: Request) {
 
   if (record?.claimedAt) {
     const existing = await claimedPayment(db, request, reference);
-    if (existing) return Response.json({ signedIn: true, eventSlug: existing.eventSlug }, { headers: { "cache-control": "no-store" } });
+    if (existing) return Response.json(paymentSession(existing), { headers: { "cache-control": "no-store" } });
   }
 
   if (!record || record.expiresAt <= now || record.claimedAt) {
@@ -125,7 +136,7 @@ export async function POST(request: Request) {
     WHERE order_id = ? AND status IN ('issued', 'checked_in', 'voided')
     ORDER BY issued_at, id
   `).bind(record.orderId).all<{ id: string }>();
-  if (!issued.results.length) {
+  if (!issued.results.length && !record.tableReserved) {
     return Response.json({ pending: true }, { status: 202, headers: { "cache-control": "no-store" } });
   }
 
@@ -185,7 +196,7 @@ export async function POST(request: Request) {
   }
 
   return Response.json(
-    { signedIn: true, eventSlug: record.eventSlug },
+    paymentSession(record),
     { headers: { "cache-control": "no-store", "set-cookie": attendeeCookieHeader(sessionToken) } },
   );
 }
@@ -195,7 +206,7 @@ export async function GET(request: Request) {
   if (new URL(request.url).searchParams.get("paymentReturn") === "1") {
     const payment = await claimedPayment(db, request);
     return payment
-      ? Response.json({ signedIn: true, eventSlug: payment.eventSlug }, { headers: { "cache-control": "no-store" } })
+      ? Response.json(paymentSession(payment), { headers: { "cache-control": "no-store" } })
       : Response.json({ error: "We couldn’t reopen this payment. Open My Nights to recover your ticket using your booking email. Don’t pay again." }, { status: 401, headers: { "cache-control": "no-store" } });
   }
   const identity = await readAttendeeIdentity(db, request.headers.get("cookie"));
