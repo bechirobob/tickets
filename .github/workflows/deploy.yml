@@ -114,7 +114,7 @@ jobs:
           # Begin the one-release Seev policy merge check.
           policy=.github/seev-hermes/admit.py
           if git diff --diff-filter=A --name-only "$BECORE_PUSH_BEFORE" "$GITHUB_SHA" -- "$policy" | grep -Fxq "$policy"; then
-            test "$BECORE_PUSH_BEFORE" = d92b270e410aff5acdd79698f6991b763d093069
+            test "$BECORE_PUSH_BEFORE" = 8cbca83a8d92e9843964f4ee6958b2b604e159dc
             git fetch --quiet --no-tags origin refs/pull/451/head
             test "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$(git rev-parse "$GITHUB_SHA^{tree}")"
             git merge-base --is-ancestor c75850ccb32e81fffae43477dead266e92fa1e61 FETCH_HEAD

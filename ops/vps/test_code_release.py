@@ -4083,14 +4083,14 @@ SHUKO_TEST_CONTROLS = {
 
 SEEV_POLICY_FIXTURE = {
     '.github/seev-hermes/admit.py': ('100644', '7a2222c76b8bc4de790d96ae70c8bbf094623b25'),
-    '.github/seev-hermes/test_admit.py': ('100644', '736de1de7af08280370cbc52045d44fe330b94a7'),
-    '.github/workflows/deploy.yml': ('100644', '83614c85cea1eeac9a0c9f20790f27bbd55ee5c1'),
+    '.github/seev-hermes/test_admit.py': ('100644', 'a8d3fef7406b1d899d5148490b23b6015a7b8eb1'),
+    '.github/workflows/deploy.yml': ('100644', '2d2bca6540bf678c16dff0e9f0d1764c4b1c1e69'),
     '.github/workflows/seev-hermes-admission.yml': ('100644', '97ad1db9a47315dc28204112869b86ad82d17c18'),
-    '.github/workflows/vps-runtime.yml': ('100644', 'b3101fbe31d217593ab6f06c3cdbdf161e0c7803'),
-    'ops/vps/recovery_maintenance_test_support.py': ('100644', 'e53604ea8ded9ed8c53a59b49f1ec98d3e97232a'),
+    '.github/workflows/vps-runtime.yml': ('100644', '46eaa65d03983d573b648a196e3fe5ad5fd282d0'),
+    'ops/vps/recovery_maintenance_test_support.py': ('100644', '4032f23d5b3688e3c6c789f00b8213755aa9c64b'),
 }
 
-SHUKO_PAID_TEST_CONTROLS = {**SHUKO_TEST_CONTROLS, **{'ops/vps/code-release.py': ('100644', '4b93376db20d7bdff07d103f8e8305e7c739ae45'), 'ops/vps/box_office_standby_boundary.py': ('100644', '590837dff1ca245a43fe35080de6ec24a8d2ddc9'), 'ops/vps/test_shuko_release.py': ('100644', 'acaa6727000df9961991c6e8d96fdffe736873be'), 'tests/e2e/shuko-announcement.spec.ts': ('100644', '128a91e66f0c3913ecde3714093637d4e2fbb520')}}
+SHUKO_PAID_TEST_CONTROLS = {**SHUKO_TEST_CONTROLS, **{'ops/vps/code-release.py': ('100644', 'a2002826c0425794ad92dabfe8dd643fc687174e'), 'ops/vps/box_office_standby_boundary.py': ('100644', 'd048d711756bcd60981740803e412df21afc51f4'), 'ops/vps/test_shuko_release.py': ('100644', 'acaa6727000df9961991c6e8d96fdffe736873be'), 'tests/e2e/shuko-announcement.spec.ts': ('100644', '7797c3944fb5c806984a17bf15db503d305fb687')}}
 SHUKO_PAID_OPERATOR_BLOB = SHUKO_PAID_TEST_CONTROLS['ops/vps/code-release.py'][1]
 
 def box_office_source_family(root):
@@ -4179,8 +4179,8 @@ def box_office_source_family(root):
         expected = ({**base, **controls}, {**composed, **controls})
         if policy:
             # Full current main tree (including the prior read-only diagnostic), plus this exact overlay only.
-            prior = pinned_tree('d92b270e410aff5acdd79698f6991b763d093069',
-                                '362ed9e293a99fd06f5f142add2e390cdc0007cb')
+            prior = pinned_tree('8cbca83a8d92e9843964f4ee6958b2b604e159dc',
+                                'dafcf35390777e568417db536707e9130b56110d')
             expected = ({**prior, **SEEV_POLICY_FIXTURE,
                          'ops/vps/test_code_release.py': controls['ops/vps/test_code_release.py']},)
         if manifest not in expected or checkout_git(
