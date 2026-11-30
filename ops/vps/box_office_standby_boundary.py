@@ -36,8 +36,8 @@ DROP_HOME_CONTROLS = frozenset({
 })
 SHUKO_LIVE = 'bbb8db82bd239f0000e8693499aa0f6cd2114247'
 SHUKO_BASE_TREE = '2853eb39d97cbe7ae4fb80a2cd906b0adeadb104'
-SHUKO_SNAPSHOT = '6d52514f80ff53aba4e77ccbeca4c102112a82c7'
-SHUKO_SNAPSHOT_TREE = '5ae4a298a0b25dec1c7c84346823e388cce9dc11'
+SHUKO_SNAPSHOT = 'a8fd5c9a0cef885edb53680fe332acf410cd45f3'
+SHUKO_SNAPSHOT_TREE = 'b369580984c2227d2c08b90efc351b8dc5d4d337'
 SHUKO_CONTROLS = frozenset({
     '.github/workflows/candidate-parallel-checks.yml',
     '.github/workflows/deploy.yml',
@@ -48,6 +48,8 @@ SHUKO_CONTROLS = frozenset({
     'ops/vps/test_code_release.py',
     'ops/vps/test_parallel_candidate.py',
     'ops/vps/test_shuko_release.py',
+    'tests/browser-environment.test.mjs',
+    'tests/d1-recovery-privacy.test.mjs',
     'tests/e2e/shuko-announcement.spec.ts',
     'tests/test_candidate_parallel_workflow.py',
 })

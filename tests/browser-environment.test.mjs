@@ -120,6 +120,12 @@ test('ordinary deployment excludes only the finite reviewed tooling paths withou
   const standbyPaths = ['ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py', 'ops/vps/recovery_maintenance_test_support.py', 'ops/vps/test_audit_readiness.py'];
   const standby = gitBlob(currentWorkflow) !== previousOverlay;
   if (standby) {
+    if (gitBlob(currentWorkflow) === '4de9bb14777c0d418def63d9aafacda63fb987be') {
+      const shukoPaths = "      - 'tests/e2e/shuko-announcement.spec.ts'\n      - 'ops/vps/test_shuko_release.py'\n";
+      assert.equal(currentWorkflow.split(shukoPaths).length, 2);
+      currentWorkflow = currentWorkflow.replace(shukoPaths, '');
+      assert.equal(gitBlob(currentWorkflow), 'a78748aeaa160c7bb3824b5b32ee828403dae287');
+    }
     if (gitBlob(currentWorkflow) === 'a78748aeaa160c7bb3824b5b32ee828403dae287') {
       const focusedPaths = "      - 'ops/vps/parallel_candidate.py'\n      - 'ops/vps/test_parallel_candidate.py'\n";
       assert.equal(currentWorkflow.split(focusedPaths).length, 2);

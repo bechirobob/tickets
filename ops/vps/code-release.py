@@ -4589,8 +4589,8 @@ def verify_drop_art_host_scope(expected, changes, proof, *, enable_crypto, enabl
 
 SHUKO_LIVE = 'bbb8db82bd239f0000e8693499aa0f6cd2114247'
 SHUKO_BASE_TREE = '2853eb39d97cbe7ae4fb80a2cd906b0adeadb104'
-SHUKO_SNAPSHOT = '6d52514f80ff53aba4e77ccbeca4c102112a82c7'
-SHUKO_SNAPSHOT_TREE = '5ae4a298a0b25dec1c7c84346823e388cce9dc11'
+SHUKO_SNAPSHOT = 'a8fd5c9a0cef885edb53680fe332acf410cd45f3'
+SHUKO_SNAPSHOT_TREE = 'b369580984c2227d2c08b90efc351b8dc5d4d337'
 SHUKO_BRANCH = 'release/tickets-shuko-announcement-20261130'
 SHUKO_WORKFLOW_BLOB = '940e94dc091851d70818c162ac7d47d8de8dbfe9'
 SHUKO_CONTROLS = frozenset({
@@ -4603,10 +4603,13 @@ SHUKO_CONTROLS = frozenset({
     'ops/vps/test_code_release.py',
     'ops/vps/test_parallel_candidate.py',
     'ops/vps/test_shuko_release.py',
+    'tests/browser-environment.test.mjs',
+    'tests/d1-recovery-privacy.test.mjs',
     'tests/e2e/shuko-announcement.spec.ts',
     'tests/test_candidate_parallel_workflow.py',
 })
 SHUKO_BLOBS = {
+    "tests/browser-audit-harness.test.mjs": "3dd5bf94125f2d4cf5a297f2211fd450c524287a",
     "app/event-explorer.tsx": "0023a08cb628278932489039083859c8d343f210",
     "app/shuko-announcement.css": "e6515e1cbe6c8997355fe3a8a708319af3640fde",
     "public/announcements/clubhouse-flyer-mark.webp": "89eca5e14c035d90b0ebedaa00172de8ac099c27",
