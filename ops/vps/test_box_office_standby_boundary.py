@@ -248,6 +248,43 @@ class StandbyBoundaryTests(unittest.TestCase):
         self.assertIn("if: needs.box_office_standby_boundary.outputs.allow_cloudflare == 'true'", existing)
         self.assertIn('CLOUDFLARE_API_TOKEN', existing)
 
+    # Narrow release uses the same fail-closed standby guard and an independently
+    # reviewed control tree, without changing the deploy workflow.
+    def test_seev_rotation_exact_inventory_defers_standby(self):
+        before, snapshot, head = self.canvas_fixture(boundary.SEEV_ROTATION_CONTROLS)
+        context = self.context | dict(before=before, head=head, base=self.head,
+            base_tree=self.rev_tree(self.head), snapshot=snapshot, snapshot_tree=self.rev_tree(snapshot),
+            controls=boundary.SEEV_ROTATION_CONTROLS)
+        self.assertFalse(boundary.allow_cloudflare(self.root, **context))
+        self.put('lib/unreviewed.ts', 'not part of the release')
+        with self.assertRaises(boundary.BoundaryError):
+            boundary.allow_cloudflare(self.root, **(context | dict(head=self.commit('drift'))))
+
+    def test_seev_rotation_rejects_wrong_host_evidence(self):
+        import ast
+        source = Path(__file__).with_name('code-release.py').read_text()
+        module = ast.parse(source)
+        definitions = [n for n in module.body if isinstance(n, ast.Assign)
+                       and any(isinstance(t, ast.Name) and t.id.startswith('SEEV_ROTATION_') for t in n.targets)
+                       or isinstance(n, ast.FunctionDef) and n.name == 'verify_seev_rotation_host']
+        ns = dict(require=boundary.require, migration_plan=lambda changes: [])
+        exec(compile(ast.Module(body=definitions, type_ignores=[]), '<seev-guard>', 'exec'), ns)
+        options = dict(enable_crypto=False, enable_first_host=False, recover_prepared='')
+        changes = list(ns['SEEV_ROTATION_CONTROLS'] | ns['SEEV_ROTATION_BLOBS'].keys())
+        proof = dict(candidateVerification=dict(head_branch=ns['SEEV_ROTATION_BRANCH'],
+            event='workflow_dispatch', schema='tickets-parallel-candidate/v2',
+            workflow_blob=ns['SEEV_ROTATION_WORKFLOW_BLOB']))
+        host = ns['verify_seev_rotation_host']
+        host(ns['SEEV_ROTATION_LIVE'], changes, proof, **options)
+        for expected, inventory, evidence, opts in (
+            ('f'*40, changes, proof, options),
+            (ns['SEEV_ROTATION_LIVE'], changes+['settings.json'], proof, options),
+            (ns['SEEV_ROTATION_LIVE'], changes, {}, options),
+            (ns['SEEV_ROTATION_LIVE'], changes, proof, options | dict(enable_crypto=True)),
+        ):
+            with self.assertRaises(boundary.BoundaryError):
+                host(expected, inventory, evidence, **opts)
+
 
 if __name__ == '__main__':
     unittest.main()
