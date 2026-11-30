@@ -116,7 +116,7 @@ export default function EventExplorer({ events, full = false, featuredSlug }: { 
           <ActionLink href={`/event/${event.slug}`} variant="text" icon={null} aria-label={`See ${event.title}`}>View event</ActionLink>
         </div>
       </article>)}
-    </div> : <div className="drop-no-match"><CalendarDays size={22} /><h3>Even Accra has a quiet corner.</h3><p>No nights match just yet. Try another date, area or music style.</p><button type="button" onClick={clearFilters}>Show all upcoming nights</button></div>}
+    </div> : <div className="drop-no-match"><h2 className="sr-only">Event results</h2><CalendarDays size={22} aria-hidden="true" /><h3>Even Accra has a quiet corner.</h3><p>No nights match just yet. Try another date, area or music style.</p><button type="button" onClick={clearFilters}>Show all upcoming nights</button></div>}
 
     {full && pageCount > 1 ? <nav className="drop-pagination" aria-label="Event pages"><button type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}><ArrowLeft size={15} /> Previous</button><span>{currentPage + 1} of {pageCount}</span><button type="button" disabled={currentPage >= pageCount - 1} onClick={() => setPage(currentPage + 1)}>Next <ArrowRight size={15} /></button></nav> : null}
   </div>;
