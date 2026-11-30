@@ -48,6 +48,7 @@ SHUKO_CONTROLS = frozenset({
     'ops/vps/test_code_release.py',
     'ops/vps/test_parallel_candidate.py',
     'ops/vps/test_shuko_release.py',
+    'tests/browser-environment.test.mjs',
     'tests/e2e/shuko-announcement.spec.ts',
     'tests/test_candidate_parallel_workflow.py',
 })
