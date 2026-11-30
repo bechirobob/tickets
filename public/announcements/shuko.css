@@ -1,0 +1,42 @@
+:root{color-scheme:light;--ink:#27152d;--muted:#63576a;--paper:#f8f3e9;--line:#d9cdd9;--lime:#e7fa64;--plum:#2b1535}*{box-sizing:border-box}html{background:var(--paper);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}body{margin:0}a{color:inherit;text-underline-offset:.23em}a:focus-visible{outline:2px solid currentColor;outline-offset:4px}img{display:block;width:100%;height:auto}.shell{width:min(1100px,calc(100% - 48px));margin-inline:auto}.mast,.footer{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:19px;border-bottom:1px solid var(--line)}.brand{font-size:1.27rem;font-weight:850;text-decoration:none;letter-spacing:-.06em}.brand span{font-weight:650}.mast nav{display:flex;gap:20px;align-items:center;font-size:.91rem}.mast nav span,.footer span{color:var(--muted)}.sectionhead{padding:48px 0 25px}.eyebrow{font-size:.85rem;font-weight:770;letter-spacing:.12em;text-transform:uppercase;margin:0 0 8px}h1,h2,p,figure{margin:0}h1{font-size:clamp(2.55rem,6vw,4.65rem);line-height:.99;letter-spacing:-.065em}h2{font-size:clamp(1.75rem,4vw,2.55rem);line-height:1;letter-spacing:-.045em}.ticket{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);max-width:780px;background:var(--plum);color:var(--paper);border-radius:14px;overflow:hidden}.poster{display:block;background:#322c2c}.poster img{height:370px;object-fit:cover;object-position:50% 4%}.stub{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:32px 36px;border-left:1px dashed #806c87}.stub>p:not(.eyebrow){margin-top:13px}.status{font-weight:650}.button{display:inline-flex;align-items:center;min-height:46px;margin-top:20px;padding:0 18px;background:var(--lime);color:var(--ink);text-decoration:none;border-radius:7px;font-weight:750}.button:hover{background:#f0ff90}.event{padding-top:25px}.back{display:inline-block;margin-bottom:25px;font-weight:650}.eventgrid{display:grid;grid-template-columns:1.12fr minmax(0,.72fr);gap:60px;align-items:start}.copy{padding-top:18px}.copy h1{max-width:8.5ch}.intro{margin:18px 0 28px;font-size:1.12rem;max-width:33ch}.fact{display:grid;grid-template-columns:86px 1fr;gap:13px;padding:15px 0;border-top:1px solid var(--line)}.fact>span{font-weight:650;color:var(--muted)}.fact p{margin:0}.fact a{display:inline-block;margin-top:7px;font-weight:700}.eventposter{border-radius:12px;overflow:hidden;max-width:395px}.booking{border-top:1px solid var(--line);margin-top:12px;padding-top:22px}.booking h2{font-size:1.45rem}.booking p{margin-top:8px;color:var(--muted)}.footer{font-size:.875rem;margin-top:48px;border-bottom:0;border-top:1px solid var(--line)}@media(max-width:680px){.shell{width:calc(100% - 32px)}.mast nav{gap:12px}.mast nav span{display:none}.sectionhead{padding-top:31px}.ticket{display:block}.poster img{height:clamp(198px,55vw,310px);object-position:50% 5%}.stub{padding:22px;border-left:0;border-top:1px dashed #806c87}.eventgrid{display:flex;flex-direction:column;gap:28px}.copy{padding-top:0}.copy h1{max-width:none}.eventposter{max-width:100%;align-self:center}.footer{align-items:flex-start;gap:10px;flex-wrap:wrap}.event{padding-top:17px}.back{margin-bottom:20px}}
+
+/* The event carries its own poster palette; The Drop keeps the Tickets shell. */
+@font-face{font-family:Shuko Display;src:url("shuko-display.woff") format("woff");font-style:normal;font-weight:700;font-display:swap}
+.shuko-event{--ink:#fff6dc;--muted:#dcd3bd;--line:#70634d;--poster-yellow:#ffe167;background:#303030 url("shuko-paper.webp") repeat;background-blend-mode:soft-light;color:var(--ink);min-height:100dvh}
+.shuko-event .mast,.shuko-event .footer{border-color:var(--line)}
+.shuko-event .brand,.shuko-event .back,.shuko-event .fact a{color:var(--ink)}
+.shuko-event .eventgrid{grid-template-columns:minmax(0,.82fr) minmax(0,1fr);gap:clamp(30px,6vw,78px)}
+.shuko-event .eventposter{grid-column:1;grid-row:1 / 3;max-width:460px;border-radius:0}
+.shuko-event .copy{grid-column:2;grid-row:1;padding-top:0;min-width:0}
+.shuko-event .eyebrow{color:var(--muted);letter-spacing:.105em;font-size:.84rem;margin-bottom:12px}
+.shuko-event h1{max-width:none;color:var(--poster-yellow);font-family:Shuko Display,"Arial Narrow",Impact,sans-serif;font-size:clamp(3.85rem,8vw,7.25rem);line-height:.82;font-weight:700;letter-spacing:-.012em;text-transform:uppercase}
+.shuko-event h1 span{display:block;margin-top:.035em}
+.doors{display:flex;align-items:center;gap:24px;margin:24px 0 19px}
+.doors time{display:flex;align-items:center;gap:10px}
+.doors time>b{font:700 4.55rem/.83 Shuko Display,"Arial Narrow",Impact,sans-serif;color:var(--poster-yellow)}
+.doors :is(time span,.door-hour){display:grid;gap:1px}
+.doors .door-hour{border-left:1px solid var(--line);padding-left:24px}
+.doors strong{font-size:1.075rem;line-height:1.2}.doors small{font-size:.86rem;color:var(--muted)}
+.shuko-event .booking h2{color:var(--poster-yellow);font-size:1.42rem}
+.shuko-event .fact{grid-template-columns:88px 1fr}
+@media(max-width:680px){.shuko-event .eventgrid{gap:23px}.shuko-event .copy{width:100%}.shuko-event h1{font-size:clamp(3.6rem,13vw,5.75rem)}.shuko-event .eventposter{max-width:390px}.doors{margin-top:20px;gap:16px}.doors .door-hour{padding-left:16px}.doors time>b{font-size:3.7rem}.shuko-event .eyebrow{font-size:.78rem}}
+
+.shuko-lineup{padding:16px 0 15px;border-top:1px solid var(--line)}
+.shuko-lineup .eyebrow{margin-bottom:5px}
+.shuko-lineup h2{font-family:Shuko Display,"Arial Narrow",Impact,sans-serif;font-size:clamp(1.65rem,3.75vw,2.55rem);font-weight:700;letter-spacing:-.015em;color:var(--poster-yellow)}
+.shuko-lineup ul{list-style:none;margin:11px 0 0;padding:0;display:flex;align-items:baseline;flex-wrap:wrap;column-gap:14px;row-gap:5px}
+.shuko-lineup li{font-weight:700;font-size:1rem;white-space:nowrap}
+.shuko-lineup li::before{content:"";display:inline-block;width:.28em;height:.28em;margin-right:.45em;background:var(--poster-yellow);vertical-align:.2em}
+.shuko-host{border-top:1px solid var(--line);padding-top:11px;color:var(--muted);font-size:.95rem}
+.shuko-host strong{color:var(--ink)}.shuko-event .booking{padding-top:15px}
+
+.shuko-partners{display:flex;gap:15px;align-items:center;margin-bottom:19px}
+.shuko-partners img{width:auto;height:40px;object-fit:contain}
+.shuko-partners img:last-child{height:37px}
+.shuko-partners span{height:26px;width:1px;background:var(--line)}
+.shuko-picto,.shuko-venue{display:flex;gap:8px;align-items:center}
+.shuko-picto svg,.shuko-venue svg{display:block;width:18px;height:18px;flex:none;color:var(--poster-yellow)}
+.shuko-lineup .shuko-picto svg{width:23px;height:23px}
+.shuko-venue{align-self:start}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:680px){.shuko-partners{margin-bottom:17px}.shuko-partners img{height:34px}.shuko-partners img:last-child{height:32px}}
