@@ -4,7 +4,7 @@ import { POST as initializePayment } from "../app/api/payments/initialize/route"
 import { refreshExpiredPreviewEvents } from "../lib/preview-events";
 import { GET as bookingFeeQuote } from "../app/api/config/booking-fee/route";
 import { findCuratedEvent, findPublicRoomEvent, getPublicEvents } from "../app/events";
-import { discoveryFaceMinor } from "../lib/event-pricing";
+import { discoveryFaceMinor, discoveryOffer } from "../lib/event-pricing";
 
 const eventSlug = "inventory-payment-test";
 
@@ -84,7 +84,9 @@ describe("payment ticket validation", () => {
         SELECT 'shuko:table',?,'table-for-3','Table for 3','3 tickets included',400000,3,24,1,status,sales_open_at,sales_close_at,0,created_at,updated_at
         FROM event_ticket_tiers WHERE id='payment-tier-general'`).bind(slug),
     ]);
-    expect(await findCuratedEvent(slug)).toMatchObject({endsAt:null,ticketTiers:[{status:"available",admissionsPerUnit:3}]});
+    const event = await findCuratedEvent(slug);
+    expect(event).toMatchObject({endsAt:null,ticketTiers:[{status:"available",admissionsPerUnit:3}]});
+    expect(discoveryOffer(event!)).toEqual({label:"From GH₵4,000",action:"Event details",href:"/event/shuko-clubhouse"});
     for (const [method,email] of [["mobile_money","momo@example.test"],["card","card@example.test"]] as const) {
       const base = paymentRequest(slug,"table-for-3",1,"mtn",method);
       const request = new Request(base.url,{method:"POST",headers:base.headers,body:JSON.stringify({...await base.json<Record<string, unknown>>(),email})});
