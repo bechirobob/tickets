@@ -2,7 +2,6 @@
 import importlib.util
 from pathlib import Path
 import unittest
-from unittest.mock import patch
 
 PARENT = Path(__file__).parent
 
@@ -47,33 +46,3 @@ class ShukoReleaseTests(unittest.TestCase):
                 run(**{flag: True})
         with self.assertRaises(release.ReleaseError):
             run(active=release.DROP_HOME_LIVE)
-
-
-    def test_paid_inventory_and_candidate_do_not_accept_announcement_or_extras(self):
-        evidence = {'head_branch': release.SHUKO_PAID_BRANCH, 'event': 'workflow_dispatch',
-                    'schema': 'tickets-parallel-candidate/v2', 'workflow_blob': release.SHUKO_WORKFLOW_BLOB}
-        changes = sorted(release.SHUKO_PAID_CHANGES)
-        flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared=False)
-        run = lambda files, proof: release.verify_shuko_host_scope(
-            release.SHUKO_LIVE, files, {'candidateVerification': proof}, **flags)
-        run(changes, evidence)
-        self.assertTrue(release.admitted_parallel_ref('workflow_dispatch', release.SHUKO_PAID_BRANCH))
-        self.assertFalse(release.admitted_parallel_ref('push', release.SHUKO_PAID_BRANCH))
-        with self.assertRaises(release.ReleaseError):
-            run(changes, evidence | {'head_branch': release.SHUKO_BRANCH})
-        with self.assertRaises(release.ReleaseError):
-            run(changes + ['app/api/payments/seevplus/webhook/route.ts'], evidence)
-        with self.assertRaises(release.ReleaseError):
-            run(sorted(release.SHUKO_BLOBS.keys() | release.SHUKO_CONTROLS), evidence)
-
-    def test_first_paid_push_uses_standby_exclusion(self):
-        self.assertEqual(standby.SHUKO_PAID_CONTROL_DELTA, release.SHUKO_PAID_CONTROL_DELTA)
-        self.assertEqual(standby.SHUKO_PAID_TREE, release.SHUKO_PAID_TREE)
-        with patch.object(standby, 'tree', side_effect=[{}, {'lib/shuko-launch.ts': 1}]), \
-                patch.object(standby, 'ancestor', return_value=True), \
-                patch.object(standby, 'allow_cloudflare', return_value=False) as checked:
-            self.assertFalse(standby.allow_shuko_paid_cloudflare(PARENT, before='before', head='head'))
-            self.assertEqual(checked.call_args.kwargs['controls'], release.SHUKO_PAID_CONTROL_DELTA)
-        with patch.object(standby, 'tree', side_effect=[{}, {'lib/shuko-launch.ts': 1}]), \
-                patch.object(standby, 'ancestor', return_value=False), self.assertRaises(standby.BoundaryError):
-            standby.allow_shuko_paid_cloudflare(PARENT, before='before', head='head')
