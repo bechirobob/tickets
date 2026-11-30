@@ -4056,7 +4056,7 @@ DROP_HOME_TEST_CONTROLS = {
 }
 
 
-SEEV_ROTATION_OPERATOR_BLOB = 'e15314eb1813b6cffa5e26b9b27a486e1d3a40de'
+SEEV_ROTATION_OPERATOR_BLOB = '33dca3d5ece33155e77dd13083a08e653fc06a22'
 SEEV_ROTATION_TEST_CONTROLS = {
     'ops/vps/code-release.py': ('100644', SEEV_ROTATION_OPERATOR_BLOB),
     'ops/vps/box_office_standby_boundary.py': ('100644', '5af1eedf0316e064a6b4ee9c1b2cfca04d5b79c6'),
@@ -5092,6 +5092,115 @@ class RetentionProtectionTests(DeploymentFixture):
             self.deployment.transact()
         self.assert_restored()
         self.assertTrue((self.deployment.releases / ORIGINAL).is_dir())
+
+
+class SeevCutoverTests(DeploymentFixture):
+    fresh = 'X' * 43  # Synthetic, never loaded from the environment.
+
+    def setUp(self):
+        super().setUp()
+        self.updated = release.seev_cutover_config(self.config_before, self.fresh)
+        # Use existing host fixtures; the release-proof parser has its own suite.
+        # Run production preflight first, then attach the synthetic Seev identity.
+        self.deployment.preflight()
+        self.deployment.proof['candidateVerification'] = {'head_branch': release.SEEV_ROTATION_BRANCH}
+        for target in (patch.object(self.deployment, 'preflight'),
+                       patch.object(release, 'SEEV_ROTATION_LIVE', OLD),
+                       patch.object(sys.stdin, 'isatty', return_value=True)):
+            target.start()
+            self.addCleanup(target.stop)
+        self.database = self.deployment.root/'var/lib/becore-tickets/tickets.sqlite'
+        with release.sqlite3.connect(self.database) as db:
+            db.executescript("""CREATE TABLE orders(payment_provider, payment_environment, status);
+                CREATE TABLE installment_charges(order_id, state);
+                CREATE TABLE installment_plans(order_id, provider, environment);""")
+        self.database.chmod(0o600)
+
+    def test_only_secret_value_changes_and_current_code_reverts_with_new_key(self):
+        self.assertEqual(self.updated, self.config_before.replace(b'also-private', self.fresh.encode()))
+        self.system.fail = 'public'
+        with patch.object(release, 'read_seev_cutover_config', return_value=self.updated), self.assertRaises(release.ReleaseError):
+            self.deployment.transact()
+        self.assertEqual(self.system.revision, OLD)
+        self.assertEqual(self.deployment.config.read_bytes(), self.updated)
+        self.assertEqual(self.system.effective_checks[-1], self.updated)
+        self.assertFalse((self.deployment.snapshot/'config.before').exists())
+
+    def test_success_verifies_webhook_under_fresh_key(self):
+        with patch.object(release, 'read_seev_cutover_config', return_value=self.updated), \
+                patch.object(self.system, 'verify_seev_webhook') as probe:
+            self.deployment.transact()
+        probe.assert_called_once_with(self.fresh)
+        self.assertEqual(self.system.revision, NEW)
+        self.assertEqual(self.deployment.config.read_bytes(), self.updated)
+        self.assertFalse((self.deployment.snapshot/'config.before').exists())
+
+    def test_pending_production_orders_and_charges_stop_before_entry(self):
+        with release.sqlite3.connect(self.database) as db:
+            db.executescript("""INSERT INTO orders VALUES ('seevplus','production','payment_pending'),
+                ('paystack','production','payment_pending'), ('seevplus','sandbox','payment_pending');
+                INSERT INTO installment_plans VALUES ('a','seevplus','production'), ('b','seevplus','sandbox');
+                INSERT INTO installment_charges VALUES ('a','review'), ('a','confirmed'), ('b','pending');""")
+        with patch.object(release, 'read_seev_cutover_config') as entry, \
+                self.assertRaisesRegex(release.ReleaseError, '1 orders, 1 installment charges'):
+            self.deployment.transact()
+        entry.assert_not_called()
+        self.assertEqual(self.system.restarts, 0)
+        self.assertFalse(self.deployment.snapshot.exists())
+
+    def test_pending_order_arriving_during_staging_stops_before_entry(self):
+        with patch.object(release, 'seev_pending_counts', side_effect=[(0, 0), (1, 0)]), \
+                patch.object(release, 'read_seev_cutover_config') as entry, self.assertRaises(release.ReleaseError):
+            self.deployment.transact()
+        entry.assert_not_called()
+        self.assertEqual(self.system.restarts, 0)
+
+    def test_cancellation_and_mismatched_input_do_not_restart_service(self):
+        with patch.object(release, 'read_seev_cutover_config', side_effect=EOFError), self.assertRaises(release.ReleaseError):
+            self.deployment.transact()
+        self.assertEqual(self.system.restarts, 0)
+        self.assertEqual(self.deployment.config.read_bytes(), self.config_before)
+        for invalid in ('', 'a' * 44, self.fresh):
+            with self.assertRaises(release.ReleaseError):
+                release.seev_cutover_config(self.updated, invalid)
+
+    def test_terminal_suppresses_mock_key_before_prompt_and_restores_echo(self):
+        import pty
+        import select
+        import termios
+        pid, fd = pty.fork()
+        if pid == 0:
+            try:
+                result = release.read_seev_cutover_config(self.config_before)
+                os._exit(0 if result == self.updated else 1)
+            except BaseException:
+                os._exit(1)
+        try:
+            prompt = b''
+            while not prompt.endswith(b'(hidden): '):
+                self.assertTrue(select.select([fd], [], [], 5)[0])
+                prompt += os.read(fd, 1024)
+            self.assertFalse(termios.tcgetattr(fd)[3] & (termios.ECHO | termios.ECHONL))
+            os.write(fd, self.fresh.encode() + bytes([10]))
+            self.assertTrue(select.select([fd], [], [], 5)[0])
+            self.assertNotIn(self.fresh.encode(), os.read(fd, 1024))
+            self.assertEqual(os.waitpid(pid, 0)[1], 0)
+            pid = None
+            self.assertTrue(termios.tcgetattr(fd)[3] & termios.ECHO)
+        finally:
+            if pid:
+                try:
+                    os.kill(pid, 9)
+                except ProcessLookupError:
+                    pass
+                os.waitpid(pid, 0)
+            os.close(fd)
+
+    def test_noninteractive_apply_fails_before_staging(self):
+        with patch.object(sys.stdin, 'isatty', return_value=False), self.assertRaises(release.ReleaseError):
+            self.deployment.transact()
+        self.assertFalse(self.deployment.snapshot.exists())
+        self.assertEqual(self.system.restarts, 0)
 
 
 class DeploymentTests(DeploymentFixture):
