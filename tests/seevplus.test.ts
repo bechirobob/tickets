@@ -451,13 +451,16 @@ describe("Seev signed notifications", () => {
     const data = await checkout();
     const old = await signedWebhook({ id: "rotation" });
     runtime.SEEV_WEBHOOK_SECRET = "test-only-replacement-signing-secret";
-    expect((await webhook(old.clone())).status).toBe(401);
+    expect((await webhook(old)).status).toBe(401);
 
     const rotated = await signedWebhook({ id: "rotation" }, Number(old.headers.get("x-seev-timestamp")));
     rotated.headers.set("x-seev-signature-current", rotated.headers.get("x-seev-signature")!);
     rotated.headers.set("x-seev-signature", old.headers.get("x-seev-signature")!);
-    expect((await webhook(rotated.clone())).status).toBe(200);
+    const replay = new Request(rotated.url, {
+      method: rotated.method, headers: rotated.headers, body: await rotated.clone().text(),
+    });
     expect((await webhook(rotated)).status).toBe(200);
+    expect((await webhook(replay)).status).toBe(200);
     expect(await ticketCount(data.reference)).toBe(2);
   });
 
