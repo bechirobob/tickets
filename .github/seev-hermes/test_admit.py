@@ -210,7 +210,7 @@ class Admission(unittest.TestCase):
                 self.assertEqual(proof["dependencyAudit"], audit_receipt)
 
     def test_policy_merge_suppresses_only_the_exact_reviewed_push(self):
-        base = "720434d0df033f7013f0e26c04c07079814e5f47"
+        base = "a8e8ddfa76cb5ba85c96012d047315d057465fae"
         parent = "c75850ccb32e81fffae43477dead266e92fa1e61"
         tree = subprocess.check_output(["git", "write-tree"], text=True).strip()
         root = Path.cwd()

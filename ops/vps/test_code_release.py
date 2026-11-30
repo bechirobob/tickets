@@ -4083,11 +4083,11 @@ SHUKO_TEST_CONTROLS = {
 
 SEEV_POLICY_FIXTURE = {
     '.github/seev-hermes/admit.py': ('100644', '2f76f34400bb1f7387b64389942a4169bdd2d31f'),
-    '.github/seev-hermes/test_admit.py': ('100644', '7e8cc1bcd5ca4345b7ce06f24808eca9a30679da'),
-    '.github/workflows/deploy.yml': ('100644', '04fe11dcb845c707a6ce47ca527342f99a454c8d'),
+    '.github/seev-hermes/test_admit.py': ('100644', 'e218d45e99519ea3e9c17359ea20be3efea15577'),
+    '.github/workflows/deploy.yml': ('100644', 'cd4f7ecf5848b1da6991911b23faf5cc1e00d447'),
     '.github/workflows/seev-hermes-admission.yml': ('100644', '82c855c776aae0556e27ea0a3a09deeb53c7850b'),
-    '.github/workflows/vps-runtime.yml': ('100644', 'b21f369af08ae55dce63ee4b61c50f91f0f43ddc'),
-    'ops/vps/recovery_maintenance_test_support.py': ('100644', '9a435a3821c7216a2127a2e5af21c23c18c1ac77'),
+    '.github/workflows/vps-runtime.yml': ('100644', '5451d4327770551a8c02d71dd4ecd4fcef5c7da0'),
+    'ops/vps/recovery_maintenance_test_support.py': ('100644', '8bfefce5279a56f5696dfcad474be6df2a52da96'),
 }
 
 SHUKO_PAID_TEST_CONTROLS = {**SHUKO_TEST_CONTROLS, **{'ops/vps/code-release.py': ('100644', '33fb5aedbede4ec109fe7e01a16f95c1ae020c3f'), 'ops/vps/box_office_standby_boundary.py': ('100644', '8a0987009059a9fbd92f3cabe7535684e4835da3'), 'ops/vps/test_shuko_release.py': ('100644', 'acaa6727000df9961991c6e8d96fdffe736873be'), 'tests/e2e/shuko-announcement.spec.ts': ('100644', '7797c3944fb5c806984a17bf15db503d305fb687')}}
@@ -4179,8 +4179,8 @@ def box_office_source_family(root):
         expected = ({**base, **controls}, {**composed, **controls})
         if policy:
             # Full current main tree (including the prior read-only diagnostic), plus this exact overlay only.
-            prior = pinned_tree('720434d0df033f7013f0e26c04c07079814e5f47',
-                                '6afad1b2860314d1b2042707030c806ff3ecdeab')
+            prior = pinned_tree('a8e8ddfa76cb5ba85c96012d047315d057465fae',
+                                '08b8192e8893cd807c030ca0c92ebeb233fadb86')
             expected = ({**prior, **SEEV_POLICY_FIXTURE,
                          'ops/vps/test_code_release.py': controls['ops/vps/test_code_release.py']},)
         if manifest not in expected or checkout_git(

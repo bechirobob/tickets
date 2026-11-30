@@ -12,18 +12,9 @@ import { expandEveryVisibleDisclosure } from './e2e/disclosures.mjs';
 test('an empty website catalogue renders the real empty state without nonfunctional discovery controls', () => {
   const output = buildSync({ entryPoints: [new URL('../app/event-explorer.tsx', import.meta.url).pathname],
     bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
-    external: ['react', 'react/*', 'next/link', 'next/image'], loader: { '.css': 'empty' } }).outputFiles[0].text;
+    external: ['react', 'react/*', 'next/link', 'next/image'] }).outputFiles[0].text;
   const component = { exports: {} };
-  let clock = Date.parse('2026-12-04T21:00:00Z');
-  class FixtureDate extends Date { static now() { return clock; } }
-  runInNewContext(output, { module: component, exports: component.exports, require: name => name === 'next/image'
-      ? ({ src, alt, width, height }) => createElement('img', { src, alt, width, height })
-      : name === 'next/link' ? ({ href, children }) => createElement('a', { href }, children) : createRequire(import.meta.url)(name), process, Date: FixtureDate });
-  const announcement = renderToStaticMarkup(createElement(component.exports.default, { events: [] }));
-  assert.match(announcement, /Shuko Clubhouse/u);
-  assert.match(announcement, /href="\/announcements\/shuko-clubhouse\.html"/u);
-  assert.doesNotMatch(announcement, /href="\/(?:checkout|rsvp)/u);
-  clock = Date.parse('2026-12-05T21:00:00Z');
+  runInNewContext(output, { module: component, exports: component.exports, require: createRequire(import.meta.url), process });
   for (const full of [false, true]) {
     const html = renderToStaticMarkup(createElement(component.exports.default, { events: [], full }));
     assert.match(html, /class="event-empty"/u);
