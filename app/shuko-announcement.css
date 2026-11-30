@@ -1,0 +1,8 @@
+/* Announcement only: separate from purchasable event inventory. */
+.shuko-drop-announcement{display:grid;grid-template-columns:minmax(120px,.94fr) minmax(0,1fr);align-items:stretch;max-width:705px;margin:18px auto 26px;background:#29282a;color:#fff5d8;overflow:hidden;border-radius:12px}
+.shuko-drop-announcement img{width:100%;height:100%;min-height:196px;object-fit:cover}
+.shuko-drop-announcement>div{padding:20px clamp(13px,3vw,28px);border-left:1px dashed #786b52}
+.shuko-drop-announcement h2{margin:4px 0;color:#ffe167;font-size:clamp(1.45rem,4vw,2rem);line-height:1.04}
+.shuko-drop-announcement p{margin:3px 0;font-size:.92rem}
+.shuko-drop-announcement a{display:inline-flex;min-height:44px;align-items:center;color:#ffe167;font-weight:750;text-decoration:underline;text-underline-offset:.2em}
+@media(max-width:470px){.shuko-drop-announcement{grid-template-columns:minmax(0,1fr)}.shuko-drop-announcement img{height:168px;min-height:0;object-position:50% 45%}.shuko-drop-announcement>div{border-left:0;border-top:1px dashed #786b52}}
