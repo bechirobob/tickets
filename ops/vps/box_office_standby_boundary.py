@@ -136,6 +136,7 @@ SHUKO_PAID_TREE = '9b22b9c24c9366c47e6c85e950e554bc4149a5d2'
 SHUKO_PAID_CONTROL_DELTA = frozenset({
     'ops/vps/code-release.py',
     'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/test_code_release.py',
     'ops/vps/test_shuko_release.py',
     'tests/e2e/shuko-announcement.spec.ts',
 })

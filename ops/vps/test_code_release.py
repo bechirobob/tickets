@@ -4081,6 +4081,9 @@ SHUKO_TEST_CONTROLS = {
 }
 
 
+SHUKO_PAID_TEST_CONTROLS = {**SHUKO_TEST_CONTROLS, **{'ops/vps/code-release.py': ('100644', '4b93376db20d7bdff07d103f8e8305e7c739ae45'), 'ops/vps/box_office_standby_boundary.py': ('100644', '590837dff1ca245a43fe35080de6ec24a8d2ddc9'), 'ops/vps/test_shuko_release.py': ('100644', 'acaa6727000df9961991c6e8d96fdffe736873be'), 'tests/e2e/shuko-announcement.spec.ts': ('100644', '128a91e66f0c3913ecde3714093637d4e2fbb520')}}
+SHUKO_PAID_OPERATOR_BLOB = SHUKO_PAID_TEST_CONTROLS['ops/vps/code-release.py'][1]
+
 def box_office_source_family(root):
     root = Path(root)
     digest = lambda raw: release.hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
@@ -4089,15 +4092,17 @@ def box_office_source_family(root):
     operator_blob = digest(operator.read_bytes()) if operator.is_file() and not operator.is_symlink() else None
     introduced = any(os.path.lexists(root/name) for name in (
         'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py'))
-    if not (selected or operator_blob in (BOX_OFFICE_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB) or introduced):
+    if not (selected or operator_blob in (BOX_OFFICE_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB) or introduced):
         return None
     iphone = operator_blob == BOX_IPHONE_OPERATOR_BLOB
     unified = operator_blob == BOX_UNIFIED_OPERATOR_BLOB
     drop_art = operator_blob == DROP_ART_OPERATOR_BLOB
     drop_home = operator_blob == DROP_HOME_OPERATOR_BLOB
-    shuko = operator_blob == SHUKO_OPERATOR_BLOB
+    paid_shuko = operator_blob == SHUKO_PAID_OPERATOR_BLOB
+    shuko = paid_shuko or operator_blob == SHUKO_OPERATOR_BLOB
     if shuko:
-        pins, control_paths = SHUKO_TEST_CONTROLS, release.SHUKO_CONTROLS
+        pins = SHUKO_PAID_TEST_CONTROLS if paid_shuko else SHUKO_TEST_CONTROLS
+        control_paths = release.SHUKO_CONTROLS
         base_revision, base_tree = release.SHUKO_LIVE, release.SHUKO_BASE_TREE
         app_revision, app_tree, app_pins = release.SHUKO_SNAPSHOT, release.SHUKO_SNAPSHOT_TREE, release.SHUKO_BLOBS
     elif drop_home:
@@ -4138,10 +4143,18 @@ def box_office_source_family(root):
                 manifest[os.fsdecode(name)] = (mode, blob)
             return manifest
 
-        base = pinned_tree(base_revision, base_tree)
-        composed = pinned_tree(app_revision, app_tree)
-        if composed != {**base, **{name: ('100644', blob) for name, blob in app_pins.items()}}:
-            raise AssertionError('Box Office app and dependency source manifest differs')
+        if paid_shuko:
+            base = pinned_tree(release.SHUKO_PAID_PARENT, release.SHUKO_PAID_PARENT_TREE)
+            composed = pinned_tree(release.SHUKO_PAID_SNAPSHOT, release.SHUKO_PAID_TREE)
+            delta = release.SHUKO_PAID_CONTROL_DELTA
+            if any(base.get(name) != composed.get(name) for name in delta):
+                raise AssertionError('Shuko paid application overlaps its independently reviewed controls')
+            controls = {name: controls[name] for name in delta}
+        else:
+            base = pinned_tree(base_revision, base_tree)
+            composed = pinned_tree(app_revision, app_tree)
+            if composed != {**base, **{name: ('100644', blob) for name, blob in app_pins.items()}}:
+                raise AssertionError('Box Office app and dependency source manifest differs')
         manifest = {}
         for record in checkout_git(root, 'ls-files', '--stage', '-z').split(b'\0'):
             if not record:
@@ -14579,7 +14592,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'
