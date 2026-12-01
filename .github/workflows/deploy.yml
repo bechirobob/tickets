@@ -29,6 +29,7 @@ on:
       - 'ops/vps/release_impact.py'
       - 'ops/vps/report_release_impact.py'
       - 'ops/vps/test_release_impact.py'
+      - 'tests/test_tickets_release_impact_routing.py'
       - '.github/workflows/tickets-handover.yml'
       - 'ops/handover/**'
       - 'tests/handover-loopback-health.test.mjs'

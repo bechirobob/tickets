@@ -23,4 +23,5 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest discover -s ops/vps -p 'test_release_impact.py'
+          python3 -m unittest discover -s tests -p 'test_tickets_release_impact_routing.py'
           python3 ops/vps/report_release_impact.py "$BASE_SHA" "$MERGE_SHA" | tee "$RUNNER_TEMP/tickets-release-impact.json"
