@@ -308,6 +308,8 @@ SEEV_RELEASE_CONTROLS = frozenset({
     'ops/vps/box_office_standby_boundary.py',
     'ops/vps/code-release.py',
     'ops/vps/test_box_office_standby_boundary.py',
+    'ops/vps/test_code_release.py',
+    'ops/vps/test_yorkeway_release.py',
 })
 SEEV_RELEASE_APP = frozenset({
     'docs/runbooks/seevplus.md',

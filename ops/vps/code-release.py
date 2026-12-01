@@ -5057,7 +5057,11 @@ SEEV_RELEASE_CONTROLS = frozenset({
     'ops/vps/box_office_standby_boundary.py',
     'ops/vps/code-release.py',
     'ops/vps/test_box_office_standby_boundary.py',
+    'ops/vps/test_code_release.py',
+    'ops/vps/test_yorkeway_release.py',
 })
+SEEV_RELEASE_BRANCH = 'release/seev-hermes-verifier-20261201'
+SEEV_RELEASE_BROWSER_WORKFLOW = '9437b186644e1b44820fd7ae02bd4a129b97269a'
 SEEV_RELEASE_LIVE = '78799f643909452de46b36fb3c0e3c4b8c730382'
 SEEV_RELEASE_LIVE_TREE = 'bba11bdd667f7b0963ae45f72187c00e1c615792'
 SEEV_RELEASE_DELTA = frozenset({
@@ -5084,6 +5088,20 @@ SEEV_RELEASE_DELTA = frozenset({
     'tests/tooling-glob.test.mjs',
     'vendor/minimatch-compat/package.json',
 })
+
+
+def verify_seev_browser_scope(expected, candidate, *, parallel_v1):
+    if expected == SEEV_RELEASE_LIVE or candidate.get('head_branch') == SEEV_RELEASE_BRANCH:
+        require(expected == SEEV_RELEASE_LIVE and candidate.get('head_branch') == SEEV_RELEASE_BRANCH
+                and candidate.get('event') == 'workflow_dispatch' and parallel_v1,
+                'Seev verifier requires its exact manually dispatched parallel browser candidate.')
+
+
+def verify_seev_host_browser_scope(expected, proof):
+    candidate = proof.get('candidateVerification') or {}
+    verify_seev_browser_scope(expected, candidate,
+                              parallel_v1=(candidate.get('schema') == 'tickets-parallel-candidate/v2'
+                                           and candidate.get('workflow_blob') == SEEV_RELEASE_BROWSER_WORKFLOW))
 
 
 def verify_seev_release_source(expected, source, changed):
@@ -5462,7 +5480,7 @@ def admitted_parallel_ref(event, branch):
     # Preserve historical admission; only this reviewed release gains a manual ref.
     return (branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
-                branch in (SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
+                branch in (SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
 
 
 def verify_combined_parallel_scope(candidate, expected, source):
@@ -5846,6 +5864,7 @@ def verify_ci(args):
     verify_run(runtime, workflow="vps-runtime.yml", source=args.source, repository=args.repository)
     candidate_mode = getattr(args, "candidate_mode", "legacy")
     require(candidate_mode in ("legacy", "parallel-v1", "parallel-retry-v3"), "Unknown candidate verification mode.")
+    verify_seev_browser_scope(args.expected, candidate, parallel_v1=candidate_mode == 'parallel-v1')
     verify_rsc_patch_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_box_office_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_box_iphone_parallel_scope(candidate, args.expected, args.source, candidate_mode)
@@ -6884,6 +6903,7 @@ class Deployment:
                                     run_id=self.proof.get("candidateRun"), attempt=self.proof.get("candidateAttempt"))
             require(self.proof["candidateVerification"]["audit_trusted_base"] != self.source,
                     "Parallel source cannot be its own trusted control baseline.")
+        verify_seev_host_browser_scope(self.expected, self.proof)
         self.audit_raw = self.verify_dependency_audit()
         receipt = self.proof.get("dependencyAudit")
         require(type(receipt) is dict and receipt.get("status") in ("clean", "known-advisory-exception"),
