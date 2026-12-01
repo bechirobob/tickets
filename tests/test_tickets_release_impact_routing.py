@@ -20,5 +20,5 @@ class AuditRoutingTests(unittest.TestCase):
         standby = (workflows / "deploy.yml").read_text()
         self.assertIn("node scripts/verify-production-release.mjs", standby)
         excluded = standby.split("    paths-ignore:\n", 1)[1].split("\n  workflow_dispatch:", 1)[0]
-        for path in [".github/workflows/browser-audit.yml",".github/workflows/tickets-release-impact.yml","AGENTS.md","docs/reliability/tickets-release-impact.md","ops/vps/release_impact.py","ops/vps/report_release_impact.py","ops/vps/test_release_impact.py", "tests/test_tickets_release_impact_routing.py"]:
+        for path in [".github/workflows/browser-audit.yml",".github/workflows/tickets-release-impact.yml","AGENTS.md","docs/reliability/tickets-release-impact.md","scripts/release-impact/release_impact.py","scripts/release-impact/report_release_impact.py","scripts/release-impact/test_release_impact.py", "tests/test_tickets_release_impact_routing.py"]:
             self.assertIn(f"      - '{path}'\n", excluded)

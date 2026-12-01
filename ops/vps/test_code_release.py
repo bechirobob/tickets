@@ -4242,6 +4242,22 @@ def shuko_flyer_historical_workflow(name, raw):
     return raw
 
 
+# Test-only source inventory for the exact generic tooling successor.
+TICKETS_TOOLING_OVERLAY = {
+    '.github/workflows/browser-audit.yml': ('100644', '9e5e93fff4482ad4e0508435a92e5a9fe7d91cae'),
+    '.github/workflows/deploy.yml': ('100644', '4e9ba87690864aa823e7ee31b5730db60943aad3'),
+    '.github/workflows/tickets-release-impact.yml': ('100644', '52a3fd64dc494ef79f4587a7ae44610d42b17b52'),
+    'AGENTS.md': ('100644', 'f92ec81cc6bd3d15f5a4a6da4f956fafcab37520'),
+    'docs/reliability/tickets-release-impact.md': ('100644', '8144da14e56513e8050d4f12a2046329c65cf914'),
+    'ops/vps/recovery_maintenance_test_support.py': ('100644', 'cec2b9beae9f89e50f284860b77719959558ddde'),
+    'scripts/release-impact/release_impact.py': ('100644', 'a53d4ca3864f250e03ed216ec3e564a5afe191fe'),
+    'scripts/release-impact/report_release_impact.py': ('100644', 'dad2cda629fb45f90947eee0f9d8c5151c81faff'),
+    'scripts/release-impact/test_release_impact.py': ('100644', '1dde6d68b4f3cbd2efa3d22cf3ff8cf7e5803c59'),
+    'tests/browser-environment.test.mjs': ('100644', '031b3567150ff3daa1cfcb5c5ec2dcfb1d989efb'),
+    'tests/test_tickets_release_impact_routing.py': ('100644', 'be4cd7dc388339456f42d49c2eaeb2f3dfcbadc9'),
+}
+
+
 def shuko_flyer_test_family(root, digest):
     pin = ('100644', digest(BOX_OFFICE_TEST_FILE.read_bytes()))
     test_path = 'ops/vps/test_code_release.py'
@@ -4268,10 +4284,15 @@ def shuko_flyer_test_family(root, digest):
                 manifest[os.fsdecode(name)] = (mode, blob)
         control = {**base, **controlled}
         app = {**control, 'app/checkout/[slug]/checkout-form.tsx': ('100644', '28602a5b894c79271577ab4647351f3a80b000e1')}
-        if manifest not in (control, app) or checkout_git(root, 'ls-files', '--others', '--exclude-standard', '-z'):
+        tooling = {**app, **TICKETS_TOOLING_OVERLAY}
+        if manifest not in (control, app, tooling) or checkout_git(root, 'ls-files', '--others', '--exclude-standard', '-z'):
             raise AssertionError('Flyer source has unreviewed changes')
     else:
         manifest = {**SHUKO_FLYER_ARCHIVE_PINS, test_path: pin}
+        deploy = '.github/workflows/deploy.yml'
+        if digest((root/deploy).read_bytes()) == TICKETS_TOOLING_OVERLAY[deploy][1]:
+            for name in set(manifest) & TICKETS_TOOLING_OVERLAY.keys():
+                manifest[name] = TICKETS_TOOLING_OVERLAY[name]
         validate_staged_inventory(root, manifest)
     for name, (mode, blob) in manifest.items():
         path = root/name
