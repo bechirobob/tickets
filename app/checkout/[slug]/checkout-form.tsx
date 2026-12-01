@@ -277,7 +277,7 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
             <div className="checkout-event-name">
               <span className="checkout-event-mark" aria-hidden="true">
                 {event.title.split(/\s+/u).slice(0,2).map(word => word[0]).join("")}
-                {!isShuko && event.image ? <Image src={eventImageUrl(event.image, 120, 75)} alt="" width={40} height={48} unoptimized onError={e => { e.currentTarget.hidden = true; }} /> : null}
+                {event.image ? <Image src={eventImageUrl(event.image, 120, 75)} alt="" width={40} height={48} unoptimized style={isShuko ? { objectFit: "contain", backgroundColor: "#171414" } : undefined} onError={e => { e.currentTarget.hidden = true; }} /> : null}
               </span>
               <span><strong>{event.title}</strong><small>{event.shortDate} · {event.venue}</small></span>
             </div>
