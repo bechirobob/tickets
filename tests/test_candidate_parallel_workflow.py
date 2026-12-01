@@ -83,6 +83,18 @@ class ParallelWorkflowTests(unittest.TestCase):
             flyer_condition = condition.replace('release/tickets-drop-artwork-20261128', 'fix/shuko-checkout-flyer-thumbnail')
             full = self.new.replace(condition, '').replace(shuko_condition, '').replace(flyer_condition, '')
             full = re.sub(r'      - name: Verify only the Shuko checkout flyer \([^)]+\)\n        if: [^\n]+\n        run: \|\n          [^\n]+\n          [^\n]+\n', '', full)
+            # The flyer needs its own seeded event; verify it is excluded
+            # from the normal pass only when it runs in the same required step.
+            title = "the official Shuko flyer renders on both checkout steps without requesting payment"
+            split_flyer = (
+                "        run: |\n"
+                f"          npx playwright test --project {browser} --grep-invert '{title}'\n"
+                "          node scripts/prepare-shuko-flyer-fixture.mjs\n"
+                f"          npx playwright test tests/e2e/shuko-checkout-flyer.spec.ts --project {browser}"
+                " --output test-results/shuko-checkout-flyer\n"
+            )
+            self.assertEqual(full.count(split_flyer), 1)
+            full = full.replace(split_flyer, f"        run: npx playwright test --project {browser}\n")
             focused = re.compile(r'      - name: Verify only (?:The Drop and its event link|the Shuko announcement) \([^)]+\)\n(?:        [^\n]*\n){2}')
             self.assertIn(block.strip(), focused.sub('', full))
             self.assertIn(f"run: npx playwright test tests/e2e/drop-campaign.spec.ts --project {browser} --workers=1 --retries=0",self.new)
