@@ -43,7 +43,7 @@ function link(t, target, filename, type) {
 test('installed packages have the owned identities and pinned provider', () => {
   assert.equal(require('@becoreops/tooling-glob/package.json').name, '@becoreops/tooling-glob');
   assert.equal(require('vite-plugin-dynamic-import/package.json').name, '@becoreops/vite-plugin-dynamic-import');
-  assert.equal(require('glob/package.json').version, '14.0.2');
+  assert.equal(require('glob/package.json').version, '14.0.7');
   assert.equal(glob.sync, glob.globSync);
 });
 

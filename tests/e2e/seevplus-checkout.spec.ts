@@ -23,18 +23,6 @@ test("SeevPlus stays compact and sends the selected provider without exposing cr
     await expect(paymentButton).toBeDisabled();
     await expect(paymentButton).toHaveAttribute("aria-busy", "true");
     await expect(paymentButton).toHaveText("Preparing checkout…");
-    if (!await paymentButton.isVisible()) {
-      const layout = await paymentButton.evaluate(button => {
-        const ancestors = [];
-        for (let element: Element | null = button; element; element = element.parentElement) {
-          const { display, visibility, contentVisibility } = getComputedStyle(element);
-          const { width, height } = element.getBoundingClientRect();
-          ancestors.push({ tag: element.tagName, hidden: element.hasAttribute("hidden"), display, visibility, contentVisibility, width, height });
-        }
-        return ancestors;
-      });
-      console.info("Checkout payment layout with scripts held:", JSON.stringify(layout));
-    }
   } finally { releaseScripts(); }
   await expect(page.getByLabel("Full name")).toBeEnabled();
   await expect(paymentButton).toBeVisible();

@@ -74,7 +74,7 @@
     "@next/eslint-plugin-next": "file:vendor/eslint-plugin-next",
     "vite-plugin-dynamic-import": "file:vendor/vite-plugin-dynamic-import",
     "@becoreops/tooling-glob": "file:vendor/tooling-glob",
-    "glob": "14.0.2",
+    "glob": "14.0.7",
     "minimatch": "file:vendor/minimatch-compat"
   },
   "overrides": {
