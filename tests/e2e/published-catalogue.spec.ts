@@ -58,10 +58,26 @@ async function expectPublishedShukoListing(page: Page, event: PublicEvent, booki
     const tickets = listing.locator(".shuko-listing__flyer > img + figcaption").getByRole("link", { name: "Tickets & Tables", exact: true });
     await page.screenshot({ path: info.outputPath(`${event.slug}.png`), fullPage: true });
     if (bookingOpen) {
-      await expect(tickets).toHaveAttribute("href", `/checkout/${event.slug}`);
+      const checkoutPath = `/checkout/${event.slug}`;
+      await expect(tickets).toHaveAttribute("href", checkoutPath);
       await tickets.click();
-      await expect(page).toHaveURL(new RegExp(`/checkout/${event.slug}$`));
-      await expect(page.getByRole("heading", { level: 1, name: "Your tickets", exact: true })).toBeVisible();
+      await expect(page).toHaveURL(url => url.pathname === checkoutPath && !url.search);
+      const checkout = page.locator("main.shuko-checkout");
+      const selection = checkout.getByRole("heading", { level: 1, name: "Your night starts here.", exact: true });
+      await expect(selection).toBeVisible();
+
+      const available = checkout.locator(".shuko-pick-row:not(.sold-out)").first();
+      await available.getByRole("button", { name: /^Add one / }).or(available.locator(".shuko-table-choice")).click();
+      const quantity = checkout.locator(".shuko-pick-row.is-picked output");
+      await expect(quantity).toHaveText("1");
+      await checkout.getByRole("button", { name: "Continue to checkout", exact: true }).click();
+      await expect(page).toHaveURL(url => url.pathname === checkoutPath && url.searchParams.get("step") === "payment" && url.searchParams.get("quantity") === "1");
+      await expect(checkout.getByRole("heading", { level: 1, name: "Checkout", exact: true })).toBeVisible();
+      await expect(checkout.getByRole("radio", { name: /^Mobile Money/ })).toBeVisible();
+      await expect(checkout.getByRole("radio", { name: /^Cards/ })).toBeVisible();
+      await checkout.getByRole("button", { name: "Back to tickets", exact: true }).click();
+      await expect(selection).toBeVisible();
+      await expect(quantity).toHaveText("1");
     } else {
       await expect(tickets).toHaveCount(0);
     }
