@@ -4896,6 +4896,7 @@ SHUKO_FLYER_CONTROLS = frozenset({
     'ops/vps/test_parallel_candidate.py',
     'ops/vps/test_code_release.py',
     'ops/vps/test_shuko_flyer_scope.py',
+    'ops/vps/test_yorkeway_release.py',
     'scripts/prepare-shuko-flyer-fixture.mjs',
     'tests/e2e/shuko-checkout-flyer.spec.ts',
     'tests/test_candidate_parallel_workflow.py',
