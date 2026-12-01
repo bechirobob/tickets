@@ -21,10 +21,15 @@ test("the official Shuko flyer renders on both checkout steps without requesting
     }
   });
 
+  const exactFlyer = new URL(flyerPath, origin).href;
+  const resolvedImage = async (image: import("@playwright/test").Locator) => {
+    const source = await image.getAttribute("src");
+    return source ? new URL(source, origin).href : null;
+  };
   const response = await page.goto(eventPath);
   expect(response?.ok()).toBe(true);
   const listing = page.locator(".shuko-listing");
-  await expect(listing.locator(".shuko-listing__flyer > img")).toHaveAttribute("src", flyerPath);
+  await expect.poll(() => resolvedImage(listing.locator(".shuko-listing__flyer > img"))).toBe(exactFlyer);
   const link = listing.getByRole("link", { name: "Tickets & Tables", exact: true });
   await expect(link).toHaveAttribute("href", checkoutPath);
   await link.click();
@@ -35,7 +40,7 @@ test("the official Shuko flyer renders on both checkout steps without requesting
   const flyer = mark.locator("img");
   const assertFlyer = async (step: string) => {
     await expect(flyer).toBeVisible();
-    await expect(flyer).toHaveAttribute("src", flyerPath);
+    await expect.poll(() => resolvedImage(flyer)).toBe(exactFlyer);
     await expect(flyer).toHaveCSS("object-fit", "contain");
     await expect.poll(() => flyer.evaluate((image: HTMLImageElement) =>
       image.complete && image.naturalWidth > 0 && image.naturalHeight > image.naturalWidth)).toBe(true);
