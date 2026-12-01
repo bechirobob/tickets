@@ -1,0 +1,73 @@
+name: Rehearse existing Seev release gates without deployment
+on:
+  push:
+    branches: [checks/seev-production-gates-20261201]
+    paths: [.github/workflows/seev-production-gates-review.yml]
+permissions:
+  contents: read
+jobs:
+  standby:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 22f2eed6ed48f88023b86a44e74aa9b37f2683fc
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run the existing reviewer-selected standby classifier in a separate dry run
+        env:
+          BECORE_BOX_BASE: 8c77eec14c6093a707a15bdaff6c4c631dbd358a
+          BECORE_BOX_BASE_TREE: ecaa585e893982b6e7bd35d8a0467d684fd9d8e5
+          BECORE_BOX_SNAPSHOT: a4c03b44f876d895c78fdd213dffb396e442c527
+          BECORE_BOX_SNAPSHOT_TREE: 6557ee7049ebb5a65d931c029ab504fd1f4f565e
+          BECORE_CANVAS_BASE: 024eaef59cb08ef277ec6c1598406d6c4ba06862
+          BECORE_CANVAS_BASE_TREE: 5e4790e1c3cf3262fded40d8178e98dd46a4502e
+          BECORE_CANVAS_SNAPSHOT: afc1dd1b01eaa9841778f099b5f5573a5ac9007b
+          BECORE_CANVAS_SNAPSHOT_TREE: 01edccf5930337b3e885cf947d2af9091aa0a419
+          BECORE_UNIFIED_BASE: 46ef0197aa524459d26f3ff046c9da75b929881f
+          BECORE_UNIFIED_BASE_TREE: 32b464ae8d13393b41de13d089ec86e08f61629e
+          BECORE_UNIFIED_SNAPSHOT: bbfb1e3de3e344f7dbc0e8210e88725436e898eb
+          BECORE_UNIFIED_SNAPSHOT_TREE: ce5e9e1eac6d3f4cf9d547d11ba9f2fc92c615cc
+          BECORE_DROP_ART_BASE: d671a06454fd9e841455c04b12c19c40a4606ccf
+          BECORE_DROP_ART_BASE_TREE: c91de9deda42744ed3d199dd785428658d26aa92
+          BECORE_DROP_ART_SNAPSHOT: cc5328f3d7390ed860faf953cd0c9dab4f7848d0
+          BECORE_DROP_ART_SNAPSHOT_TREE: bd5297b46c16acec917d029ac215b5b94d54d145
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = 4c59b429b128f10ebfbecf55d9f07eaad5f8be0f
+          controls=d2178a7a06b38e249d25aaee2120ed9c24652064
+          test "$(git rev-parse HEAD^)" = "$controls"
+          git merge-base --is-ancestor "$controls" origin/main
+          gate="$(mktemp)"
+          result="$(mktemp)"
+          git show "$controls:ops/vps/box_office_standby_boundary.py" > "$gate"
+          env GITHUB_REF=refs/heads/main GITHUB_EVENT_NAME=push \
+            GITHUB_SHA="22f2eed6ed48f88023b86a44e74aa9b37f2683fc" BECORE_PUSH_BEFORE="$controls" GITHUB_OUTPUT="$result" \
+            python3 -I "$gate"
+          cat "$result"
+          grep -Fxq allow_cloudflare=false "$result"
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 22f2eed6ed48f88023b86a44e74aa9b37f2683fc
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Ask the trusted source verifier what scope it recognizes
+        env:
+          BECORE_TRUSTED_BASE: d2178a7a06b38e249d25aaee2120ed9c24652064
+          BECORE_RELEASE_SHA: 22f2eed6ed48f88023b86a44e74aa9b37f2683fc
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = 4c59b429b128f10ebfbecf55d9f07eaad5f8be0f
+          git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" origin/main
+          trusted=$(mktemp -d)
+          mkdir "$trusted/scripts"
+          git show "$BECORE_TRUSTED_BASE:scripts/verify-audit-release-source.py" > "$trusted/scripts/verify-audit-release-source.py"
+          python3 -I - "$trusted/scripts/verify-audit-release-source.py" <<'PY'
+          import os, pathlib, runpy, sys
+          verifier = runpy.run_path(sys.argv[1])
+          result = verifier["verify_source"](pathlib.Path.cwd(), os.environ["BECORE_TRUSTED_BASE"], os.environ["BECORE_RELEASE_SHA"])
+          print("Scope verdict:", result)
+          PY
