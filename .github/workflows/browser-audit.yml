@@ -1,9 +1,7 @@
 name: Production browser audit
 
 on:
-  workflow_run:
-    workflows: ["Deploy to Cloudflare"]
-    types: [completed]
+  # This audit verifies the active VPS, not the Cloudflare standby.
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -25,7 +23,6 @@ permissions:
 
 jobs:
   browser-audit:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     # Each job installs only its selected engine. Keep enough headroom for
     # WebKit system dependencies and evidence upload on a slow mirror.

@@ -95,6 +95,13 @@ def restore_workflow(name, raw):
     # pin tests still check the reconstructed original bytes below.
     if digest(raw) != OVERLAY[name][1]:
         return raw
+    if name == '.github/workflows/deploy.yml' and digest(raw) == '4e9ba87690864aa823e7ee31b5730db60943aad3':
+        additions = b"      # Release planning and VPS-only browser tooling must not deploy standby.\n      - '.github/workflows/browser-audit.yml'\n      - '.github/workflows/tickets-release-impact.yml'\n      - 'AGENTS.md'\n      - 'docs/reliability/tickets-release-impact.md'\n      - 'scripts/release-impact/release_impact.py'\n      - 'scripts/release-impact/report_release_impact.py'\n      - 'scripts/release-impact/test_release_impact.py'\n      - 'tests/test_tickets_release_impact_routing.py'\n"
+        if raw.count(additions) != 1:
+            raise AssertionError('Exact release tooling filter must occur once')
+        raw = raw.replace(additions, b'', 1)
+        if digest(raw) != 'cd4f7ecf5848b1da6991911b23faf5cc1e00d447':
+            raise AssertionError('Release tooling altered the previous standby controls')
     # Recognize only the complete reviewed workflow and reconstruct its exact parent.
     policy_workflows = {'.github/workflows/deploy.yml': ('cd4f7ecf5848b1da6991911b23faf5cc1e00d447', '4de9bb14777c0d418def63d9aafacda63fb987be'), '.github/workflows/vps-runtime.yml': ('5451d4327770551a8c02d71dd4ecd4fcef5c7da0', '1828a8f0a00aa407a3f5bd9fa1f8c650e70b3a08')}
     if name in policy_workflows and digest(raw) == policy_workflows[name][0]:
