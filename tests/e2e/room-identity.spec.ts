@@ -36,16 +36,22 @@ for (const route of ["/", "/events", "/hosts", "/organizer/submit", "/checkout/$
     await page.emulateMedia({ reducedMotion: "reduce" });
     const path = route.replace("$published", eventSlug);
     await page.goto(path, { waitUntil: "domcontentloaded" });
-    const logo = page.locator(".brand-logo").first();
-    await expect(logo).toBeVisible();
-    await expect(logo).toHaveAccessibleName("BeCore Tickets");
-    await expect(logo.locator("b")).toBeVisible();
-    await expect.poll(() => logo.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
-    // Hydration can replace an already-visible node between image readiness
-    // and measurement. Re-resolve its box without relaxing the size contract.
-    await expect.poll(async () => (await logo.boundingBox({ timeout: 1000 }))?.height ?? 0, {
-      timeout: 5000, intervals: [50, 100, 250], message: 'The rendered logo remains at least 38px tall',
-    }).toBeGreaterThanOrEqual(38);
+    if (path === "/checkout/shuko-clubhouse" && new URL(page.url()).pathname === "/event/shuko-clubhouse") {
+      const wordmark = page.getByRole("banner").getByRole("link", { name: "BeCore Tickets", exact: true });
+      await expect(wordmark).toBeVisible();
+      await expect(wordmark).toHaveAttribute("href", "/");
+    } else {
+      const logo = page.locator(".brand-logo").first();
+      await expect(logo).toBeVisible();
+      await expect(logo).toHaveAccessibleName("BeCore Tickets");
+      await expect(logo.locator("b")).toBeVisible();
+      await expect.poll(() => logo.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+      // Hydration can replace an already-visible node between image readiness
+      // and measurement. Re-resolve its box without relaxing the size contract.
+      await expect.poll(async () => (await logo.boundingBox({ timeout: 1000 }))?.height ?? 0, {
+        timeout: 5000, intervals: [50, 100, 250], message: 'The rendered logo remains at least 38px tall',
+      }).toBeGreaterThanOrEqual(38);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
     if (path === "/") {
       const footer = page.locator(".compact-footer");

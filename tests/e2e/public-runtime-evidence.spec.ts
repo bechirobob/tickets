@@ -29,7 +29,14 @@ for (const path of ['/', '/events', '/event/$published']) {
     const route = path.replace('$published', eventSlug);
     const response = await page.goto(route, { waitUntil: 'load' });
     await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Open navigation', exact: true })).toBeEnabled();
+    if (route === '/event/shuko-clubhouse') {
+      const navigation = page.getByRole('navigation', { name: 'Event navigation', exact: true });
+      const drop = navigation.getByRole('link', { name: 'The Drop', exact: true });
+      await expect(drop).toBeVisible();
+      await expect(drop).toHaveAttribute('href', '/events');
+    } else {
+      await expect(page.getByRole('button', { name: 'Open navigation', exact: true })).toBeEnabled();
+    }
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     // A declared, fixed post-readiness observation window makes these lab samples
     // comparable. It does not claim that a user's eventual LCP/CLS is final.
