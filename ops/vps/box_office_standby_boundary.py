@@ -154,6 +154,61 @@ def allow_shuko_paid_cloudflare(root, *, before, head, **context):
                             snapshot_tree=SHUKO_PAID_TREE, controls=SHUKO_PAID_CONTROL_DELTA, **context)
 
 
+SHUKO_VISUAL_MAIN = '05362cabf69839f6d0f11fab96e5db2aa824c196'
+SHUKO_VISUAL_MAIN_TREE = 'bbce29543fc9f5cd73383887fffb5325b620aa29'
+SHUKO_VISUAL_APP_BASE = 'a8e8ddfa76cb5ba85c96012d047315d057465fae'
+SHUKO_VISUAL_APP_BASE_TREE = '08b8192e8893cd807c030ca0c92ebeb233fadb86'
+SHUKO_VISUAL_LIVE = 'a8e8ddfa76cb5ba85c96012d047315d057465fae'
+SHUKO_VISUAL_LIVE_TREE = '08b8192e8893cd807c030ca0c92ebeb233fadb86'
+SHUKO_VISUAL_SNAPSHOT = 'ac22e93772d8d2acc730fc2148c302c93c86d7d6'
+SHUKO_VISUAL_SNAPSHOT_TREE = 'd2d5a217f3390077dbc310c2f6a4d1f73b355b0b'
+SHUKO_VISUAL_SELECTOR = 'app/event/[slug]/shuko-listing.tsx'
+SHUKO_VISUAL_APP = frozenset({
+    'app/event/[slug]/event-screen.tsx', SHUKO_VISUAL_SELECTOR, 'app/event/[slug]/shuko-listing.css',
+    'tests/e2e/published-catalogue.spec.ts',
+})
+SHUKO_VISUAL_CONTROLS = frozenset({
+    'ops/vps/code-release.py', 'ops/vps/test_code_release.py',
+    'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py',
+})
+SHUKO_VISUAL_RUNNING_OVERLAY = frozenset()
+
+
+def allow_shuko_visual_cloudflare(root, *, repository, ref, event, before, head):
+    require((repository, ref, event) == (REPOSITORY, MAIN, 'push')
+            and all(SHA.fullmatch(value) for value in (before, head)) and before != head,
+            'Shuko visual standby gate expects a canonical main push.')
+    before_entries, head_entries = tree(root, before), tree(root, head)
+    if SHUKO_VISUAL_SELECTOR in before_entries or SHUKO_VISUAL_SELECTOR not in head_entries:
+        return True
+    require(git(root, 'rev-parse', 'HEAD').stdout.decode().strip() == head
+            and not git(root, 'status', '--porcelain', '--untracked-files=all').stdout
+            and ancestor(root, before, head),
+            'Shuko visual standby checkout differs from the exact clean main push.')
+    for revision, expected in ((SHUKO_VISUAL_MAIN, SHUKO_VISUAL_MAIN_TREE),
+                               (SHUKO_VISUAL_APP_BASE, SHUKO_VISUAL_APP_BASE_TREE),
+                               (SHUKO_VISUAL_LIVE, SHUKO_VISUAL_LIVE_TREE),
+                               (SHUKO_VISUAL_SNAPSHOT, SHUKO_VISUAL_SNAPSHOT_TREE)):
+        require(all(SHA.fullmatch(value) for value in (revision, expected))
+                and git(root, 'rev-parse', revision + '^{tree}').stdout.decode().strip() == expected,
+                'Shuko visual standby exact review pins differ.')
+    require(ancestor(root, SHUKO_VISUAL_MAIN, before)
+            and ancestor(root, SHUKO_VISUAL_APP_BASE, SHUKO_VISUAL_SNAPSHOT)
+            and ancestor(root, SHUKO_VISUAL_SNAPSHOT, head)
+            and ancestor(root, SHUKO_VISUAL_LIVE, head), 'Shuko visual standby release ancestry differs.')
+    base, snapshot = (tree(root, revision) for revision in (SHUKO_VISUAL_APP_BASE, SHUKO_VISUAL_SNAPSHOT))
+    live = tree(root, SHUKO_VISUAL_LIVE)
+    require(changed_paths(tree(root, SHUKO_VISUAL_MAIN), before_entries) == SHUKO_VISUAL_CONTROLS
+            and changed_paths(base, snapshot) == SHUKO_VISUAL_APP
+            and all(before_entries.get(path, ())[:2] == ('100644', 'blob') for path in SHUKO_VISUAL_CONTROLS)
+            and all(snapshot.get(path, ())[:2] == ('100644', 'blob') for path in SHUKO_VISUAL_APP),
+            'Shuko visual standby inventory exceeds the independent review.')
+    composed = {**before_entries, **{path: snapshot[path] for path in SHUKO_VISUAL_APP},
+                **{path: live[path] for path in SHUKO_VISUAL_RUNNING_OVERLAY}}
+    require(head_entries == composed, 'Shuko visual standby tree differs from the exact review.')
+    return False
+
+
 def main():
     try:
         context = dict(repository=os.environ['GITHUB_REPOSITORY'],
@@ -188,6 +243,8 @@ def main():
                 snapshot=SHUKO_SNAPSHOT, snapshot_tree=SHUKO_SNAPSHOT_TREE)
         if allowed:
             allowed = allow_shuko_paid_cloudflare(Path.cwd(), **context)
+        if allowed:
+            allowed = allow_shuko_visual_cloudflare(Path.cwd(), **context)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact Box Office VPS-only release; Cloudflare untouched.')

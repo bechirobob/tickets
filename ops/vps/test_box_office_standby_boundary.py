@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location('standby_boundary', Path(__file__).with_name('box_office_standby_boundary.py'))
@@ -188,6 +189,27 @@ class StandbyBoundaryTests(unittest.TestCase):
         self.put('app/checkout/page.tsx', 'unrelated checkout edit')
         with self.assertRaisesRegex(boundary.BoundaryError, 'merge tree differs'):
             self.outcome(**(context | {'head': self.commit('unexpected checkout change')}))
+
+    def test_exact_shuko_visual_merge_skips_standby_but_checkout_drift_fails(self):
+        app_base = self.head
+        for path in boundary.SHUKO_VISUAL_APP:
+            self.put(path, 'reviewed route-specific presentation or check')
+        snapshot = self.commit('exact visual source')
+        self.git('checkout', '-q', '--detach', app_base)
+        for path in boundary.SHUKO_VISUAL_CONTROLS:
+            self.put(path, 'independently reviewed visual release control')
+        trusted = self.commit('visual controls only')
+        self.git('merge', '--no-ff', '-m', 'exact visual source + independent controls', snapshot)
+        head = self.git('rev-parse', 'HEAD')
+        context = dict(repository=boundary.REPOSITORY, ref=boundary.MAIN, event='push', before=trusted)
+        with patch.multiple(boundary, SHUKO_VISUAL_MAIN=app_base, SHUKO_VISUAL_MAIN_TREE=self.rev_tree(app_base),
+                            SHUKO_VISUAL_APP_BASE=app_base, SHUKO_VISUAL_APP_BASE_TREE=self.rev_tree(app_base),
+                            SHUKO_VISUAL_LIVE=app_base, SHUKO_VISUAL_LIVE_TREE=self.rev_tree(app_base),
+                            SHUKO_VISUAL_SNAPSHOT=snapshot, SHUKO_VISUAL_SNAPSHOT_TREE=self.rev_tree(snapshot)):
+            self.assertFalse(boundary.allow_shuko_visual_cloudflare(self.root, head=head, **context))
+            self.put('app/checkout/page.tsx', 'unreviewed checkout change')
+            with self.assertRaisesRegex(boundary.BoundaryError, 'tree differs'):
+                boundary.allow_shuko_visual_cloudflare(self.root, head=self.commit('drift'), **context)
 
     def test_unrelated_push_without_pending_controls_still_allows(self):
         self.git('checkout', '-q', '--detach', self.base)
