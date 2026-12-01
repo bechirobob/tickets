@@ -44,16 +44,7 @@ jobs:
           if env GITHUB_REF=refs/heads/main GITHUB_EVENT_NAME=push \
             GITHUB_SHA="22f2eed6ed48f88023b86a44e74aa9b37f2683fc" BECORE_PUSH_BEFORE="$controls" GITHUB_OUTPUT="$result" \
             python3 -I "$gate"; then
-            grep -Eq '^allow_cloudflare=(true|false)
-  source:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: 22f2eed6ed48f88023b86a44e74aa9b37f2683fc
-          fetch-depth: 0
-          persist-credentials: false
- "$result"
+            grep -Eq '^allow_cloudflare=(true|false)$' "$result"
             cat "$result"
           else
             echo "Standby classifier refused the proposed change. No release decision granted."
