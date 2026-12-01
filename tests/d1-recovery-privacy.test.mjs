@@ -257,6 +257,20 @@ function restoreReviewedSeevPolicy(raw, reviewedBlob, priorBlob) {
 
 function restoreReviewedStandbyOverlay(raw) {
   if (gitBlob(raw) === priorRecoveryBlob) return raw;
+  if (gitBlob(raw) === 'd1684ba6b4af65f7ad4c158ad15e19f3c2d23fd4') {
+    const myNightsTest = "      - 'tests/e2e/my-nights-studio.spec.ts'\n";
+    assert.equal(raw.split(myNightsTest).length, 2);
+    raw = raw.replace(myNightsTest, '');
+    assert.equal(gitBlob(raw), '4e9ba87690864aa823e7ee31b5730db60943aad3');
+  }
+  // Strip only the already-reviewed tooling exclusions. Keep every historical
+  // digest check and reject modifications to controls or additional exclusions.
+  if (gitBlob(raw) === '4e9ba87690864aa823e7ee31b5730db60943aad3') {
+    const releaseToolingOverlay = "      # Release planning and VPS-only browser tooling must not deploy standby.\n      - '.github/workflows/browser-audit.yml'\n      - '.github/workflows/tickets-release-impact.yml'\n      - 'AGENTS.md'\n      - 'docs/reliability/tickets-release-impact.md'\n      - 'scripts/release-impact/release_impact.py'\n      - 'scripts/release-impact/report_release_impact.py'\n      - 'scripts/release-impact/test_release_impact.py'\n      - 'tests/test_tickets_release_impact_routing.py'\n";
+    assert.equal(raw.split(releaseToolingOverlay).length, 2);
+    raw = raw.replace(releaseToolingOverlay, '');
+    assert.equal(gitBlob(raw), 'cd4f7ecf5848b1da6991911b23faf5cc1e00d447');
+  }
   raw = restoreReviewedSeevPolicy(raw, 'cd4f7ecf5848b1da6991911b23faf5cc1e00d447', '4de9bb14777c0d418def63d9aafacda63fb987be');
   if (gitBlob(raw) === '4de9bb14777c0d418def63d9aafacda63fb987be') {
     const shukoPaths = "      - 'tests/e2e/shuko-announcement.spec.ts'\n      - 'ops/vps/test_shuko_release.py'\n";

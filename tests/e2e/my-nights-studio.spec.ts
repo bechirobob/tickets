@@ -84,7 +84,7 @@ test("plans filter, search and restore without duplicated navigation", async ({ 
   await expect(page.getByRole("heading", { name: "No RSVPs yet." })).toBeVisible();
 });
 
-test("registration-only guests keep access and cancellation is deliberate", async ({ page }, info) => {
+test("registration-only guests keep access and cancellation is deliberate", async ({ page, hasTouch }, info) => {
   let status = "confirmed";
   let cancellations = 0;
   await page.route("**/api/customer/registrations", route => {
@@ -94,7 +94,11 @@ test("registration-only guests keep access and cancellation is deliberate", asyn
   await page.goto("/my-nights");
   await expect(page.getByRole("link", { name: "Show my QR passes" })).toBeVisible();
   await expect(page.getByLabel("Booking or registration email")).toHaveCount(0);
-  await page.locator(".registration-manage summary").click();
+  const disclosure = page.locator(".registration-manage");
+  const summary = disclosure.locator("summary");
+  if (hasTouch) await summary.tap();
+  else await summary.click();
+  await expect(disclosure).toHaveAttribute("open", "");
   await page.getByRole("button", { name: "Cancel RSVP", exact: true }).click();
   expect(cancellations).toBe(0);
   await page.getByRole("button", { name: "Keep it", exact: true }).click();

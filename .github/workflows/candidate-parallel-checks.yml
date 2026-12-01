@@ -273,7 +273,10 @@ jobs:
         run: python3 ops/vps/candidate_evidence.py encode --root test-results/room-entry --stage room-entry --source-sha "$BECORE_RELEASE_SHA" --browser desktop-chromium
       - name: Verify every browser journey before release (desktop-chromium)
         if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-drop-artwork-20261128') && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-shuko-announcement-20261130') && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/fix/shuko-checkout-flyer-thumbnail') && steps.fixtures_desktop_chromium.outcome == 'success' }}
-        run: npx playwright test --project desktop-chromium
+        run: |
+          npx playwright test --project desktop-chromium --grep-invert 'the official Shuko flyer renders on both checkout steps without requesting payment'
+          node scripts/prepare-shuko-flyer-fixture.mjs
+          npx playwright test tests/e2e/shuko-checkout-flyer.spec.ts --project desktop-chromium --output test-results/shuko-checkout-flyer
       - name: Verify keyboard navigation focus without retries (desktop-chromium)
         if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-drop-artwork-20261128') && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-shuko-announcement-20261130') && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/fix/shuko-checkout-flyer-thumbnail') && steps.fixtures_desktop_chromium.outcome == 'success' }}
         run: npx playwright test tests/e2e/navigation-audit.spec.ts --project desktop-chromium --workers=1 --retries=0 --repeat-each=3 --output test-results/navigation-focus
@@ -433,7 +436,10 @@ jobs:
         run: python3 ops/vps/candidate_evidence.py encode --root test-results/room-entry --stage room-entry --source-sha "$BECORE_RELEASE_SHA" --browser mobile-chromium
       - name: Verify every browser journey before release (mobile-chromium)
         if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-drop-artwork-20261128') && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-shuko-announcement-20261130') && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/fix/shuko-checkout-flyer-thumbnail') && steps.fixtures_mobile_chromium.outcome == 'success' }}
-        run: npx playwright test --project mobile-chromium
+        run: |
+          npx playwright test --project mobile-chromium --grep-invert 'the official Shuko flyer renders on both checkout steps without requesting payment'
+          node scripts/prepare-shuko-flyer-fixture.mjs
+          npx playwright test tests/e2e/shuko-checkout-flyer.spec.ts --project mobile-chromium --output test-results/shuko-checkout-flyer
       - name: Verify keyboard navigation focus without retries (mobile-chromium)
         if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-drop-artwork-20261128') && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-shuko-announcement-20261130') && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/fix/shuko-checkout-flyer-thumbnail') && steps.fixtures_mobile_chromium.outcome == 'success' }}
         run: npx playwright test tests/e2e/navigation-audit.spec.ts --project mobile-chromium --workers=1 --retries=0 --repeat-each=3 --output test-results/navigation-focus
@@ -593,7 +599,10 @@ jobs:
         run: python3 ops/vps/candidate_evidence.py encode --root test-results/room-entry --stage room-entry --source-sha "$BECORE_RELEASE_SHA" --browser mobile-webkit
       - name: Verify every browser journey before release (mobile-webkit)
         if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-drop-artwork-20261128') && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-shuko-announcement-20261130') && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/fix/shuko-checkout-flyer-thumbnail') && steps.fixtures_mobile_webkit.outcome == 'success' }}
-        run: npx playwright test --project mobile-webkit
+        run: |
+          npx playwright test --project mobile-webkit --grep-invert 'the official Shuko flyer renders on both checkout steps without requesting payment'
+          node scripts/prepare-shuko-flyer-fixture.mjs
+          npx playwright test tests/e2e/shuko-checkout-flyer.spec.ts --project mobile-webkit --output test-results/shuko-checkout-flyer
       - name: Verify keyboard navigation focus without retries (mobile-webkit)
         if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-drop-artwork-20261128') && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-shuko-announcement-20261130') && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/fix/shuko-checkout-flyer-thumbnail') && steps.fixtures_mobile_webkit.outcome == 'success' }}
         run: npx playwright test tests/e2e/navigation-audit.spec.ts --project mobile-webkit --workers=1 --retries=0 --repeat-each=3 --output test-results/navigation-focus
