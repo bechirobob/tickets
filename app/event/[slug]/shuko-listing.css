@@ -1,0 +1,178 @@
+@font-face {
+  font-family: "Shuko Display";
+  src: url("/announcements/shuko-display.woff") format("woff");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+.shuko-listing {
+  --shuko-ink: #fff6dc;
+  --shuko-muted: #dcd3bd;
+  --shuko-line: #70634d;
+  --shuko-yellow: #ffe167;
+  min-height: 100dvh;
+  background: #303030 url("/announcements/shuko-paper.webp") repeat;
+  background-blend-mode: soft-light;
+  color: var(--shuko-ink);
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.shuko-listing :is(h1, h2, p, figure) { margin: 0; }
+.shuko-listing a { color: inherit; text-underline-offset: .23em; }
+.shuko-listing :is(a, button):focus-visible { outline: 2px solid var(--shuko-yellow); outline-offset: 4px; }
+.shuko-listing__shell { width: min(1100px, calc(100% - 48px)); margin-inline: auto; }
+.shuko-listing__mast, .shuko-listing__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 19px;
+}
+.shuko-listing__mast { border-bottom: 1px solid var(--shuko-line); }
+.shuko-listing .shuko-listing__brand {
+  font-size: 1.27rem;
+  font-weight: 850;
+  letter-spacing: -.06em;
+  text-decoration: none;
+}
+.shuko-listing__brand span { font-weight: 650; }
+.shuko-listing__mast nav { display: flex; align-items: center; gap: 20px; font-size: .91rem; }
+.shuko-listing__mast nav span { color: var(--shuko-muted); }
+.shuko-listing__mast nav a { text-decoration: underline; }
+.shuko-listing__main { padding-top: 25px; }
+.shuko-listing__main > .event-back-to-drop {
+  display: inline-block;
+  min-height: 0;
+  margin-bottom: 25px;
+  padding: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: normal;
+  line-height: inherit;
+  text-decoration: underline;
+}
+.shuko-listing__grid {
+  display: grid;
+  grid-template-columns: minmax(0, .82fr) minmax(0, 1fr);
+  gap: clamp(30px, 6vw, 78px);
+  align-items: start;
+}
+.shuko-listing__copy { grid-column: 2; grid-row: 1; min-width: 0; }
+.shuko-listing .shuko-listing__flyer { grid-column: 1; grid-row: 1; max-width: 460px; }
+.shuko-listing__flyer > img { display: block; width: 100%; height: auto; }
+.shuko-listing__flyer figcaption { padding: 12px 4px 5px; }
+.shuko-listing__organisers { display: flex; gap: 15px; align-items: center; margin-bottom: 19px; }
+.shuko-listing__organisers img { display: block; width: auto; height: 40px; object-fit: contain; }
+.shuko-listing__organisers img:last-child { height: 37px; }
+.shuko-listing__organisers span { width: 1px; height: 26px; background: var(--shuko-line); }
+.shuko-listing h1, .shuko-listing__doors time > b, .shuko-listing__lineup h2 {
+  color: var(--shuko-yellow);
+  font-family: "Shuko Display", "Arial Narrow", Impact, sans-serif;
+  font-weight: 700;
+}
+.shuko-listing h1 {
+  font-size: clamp(3.85rem, 8vw, 7.25rem);
+  letter-spacing: -.012em;
+  line-height: .82;
+  text-transform: uppercase;
+}
+.shuko-listing h1 span { display: block; margin-top: .035em; }
+.shuko-listing__doors { display: flex; align-items: center; gap: 24px; margin: 24px 0 19px; }
+.shuko-listing__doors time { display: flex; align-items: center; gap: 10px; }
+.shuko-listing__doors time > b { font-size: 4.55rem; line-height: .83; }
+.shuko-listing__doors time span, .shuko-listing__hour { display: grid; gap: 1px; }
+.shuko-listing__doors time strong { text-transform: uppercase; }
+.shuko-listing__hour { border-left: 1px solid var(--shuko-line); padding-left: 24px; }
+.shuko-listing__doors strong { font-size: 1.075rem; line-height: 1.2; }
+.shuko-listing__doors small { color: var(--shuko-muted); font-size: .86rem; }
+.shuko-listing__venue {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 13px;
+  padding: 15px 0;
+  border-top: 1px solid var(--shuko-line);
+}
+.shuko-listing__venue > span { align-self: start; color: var(--shuko-muted); font-weight: 650; }
+.shuko-listing__venue a { display: inline-block; margin-top: 7px; font-weight: 700; text-decoration: underline; }
+.shuko-listing__icon-label { display: flex; align-items: center; gap: 8px; }
+.shuko-listing__icon-label svg { display: block; flex: none; width: 18px; height: 18px; color: var(--shuko-yellow); }
+.shuko-listing__lineup { padding: 16px 0 15px; border-top: 1px solid var(--shuko-line); }
+.shuko-listing .shuko-listing__eyebrow {
+  margin-bottom: 5px;
+  color: var(--shuko-muted);
+  font-size: .84rem;
+  font-weight: 770;
+  letter-spacing: .105em;
+  text-transform: uppercase;
+}
+.shuko-listing__lineup .shuko-listing__icon-label svg { width: 23px; height: 23px; }
+.shuko-listing__lineup h2 { font-size: clamp(1.65rem, 3.75vw, 2.55rem); line-height: 1; letter-spacing: -.015em; }
+.shuko-listing__lineup ul {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin: 11px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.shuko-listing__lineup li { font-weight: 700; white-space: nowrap; }
+.shuko-listing__lineup li::before {
+  display: inline-block;
+  width: .28em;
+  height: .28em;
+  margin-right: .45em;
+  background: var(--shuko-yellow);
+  vertical-align: .2em;
+  content: "";
+}
+.shuko-listing__host { padding-top: 11px; border-top: 1px solid var(--shuko-line); font-size: .95rem; }
+.shuko-listing .shuko-listing__tickets {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .55em;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 15px;
+  border-radius: 4px;
+  background: var(--shuko-yellow);
+  color: #24201a;
+  font-size: .89rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-decoration: none;
+}
+.shuko-listing .shuko-listing__tickets:hover { background: #fff0a2; }
+.shuko-listing__availability { color: var(--shuko-muted); }
+.shuko-listing__footer { margin-top: 48px; border-top: 1px solid var(--shuko-line); font-size: .875rem; }
+.shuko-listing__footer > a { font-weight: 700; }
+.shuko-listing__footer-actions, .shuko-listing__footer-actions a { display: flex; align-items: center; gap: 10px; }
+.shuko-listing__footer-actions { flex-wrap: wrap; color: var(--shuko-muted); }
+.shuko-listing__footer-actions a { gap: 4px; text-decoration: underline; }
+.shuko-listing__footer-actions button { color: inherit; }
+
+@media (max-width: 700px) {
+  body:has(.shuko-listing) nav.customer-dock { display: none; }
+  body:has(.shuko-listing) { padding-bottom: 0; }
+}
+
+@media (max-width: 680px) {
+  .shuko-listing__shell { width: calc(100% - 32px); }
+  .shuko-listing__mast nav span { display: none; }
+  .shuko-listing__main { padding-top: 17px; }
+  .shuko-listing__main > .event-back-to-drop { margin-bottom: 20px; }
+  .shuko-listing__grid { display: flex; flex-direction: column; gap: 23px; }
+  .shuko-listing__copy { width: 100%; }
+  .shuko-listing .shuko-listing__flyer { max-width: 390px; align-self: center; }
+  .shuko-listing__organisers { margin-bottom: 17px; }
+  .shuko-listing__organisers img { height: 34px; }
+  .shuko-listing__organisers img:last-child { height: 32px; }
+  .shuko-listing h1 { font-size: clamp(3rem, 14.77vw, 5.75rem); }
+  .shuko-listing__doors { gap: 16px; margin-top: 20px; }
+  .shuko-listing__hour { padding-left: 16px; }
+  .shuko-listing__doors time > b { font-size: 3.7rem; }
+  .shuko-listing .shuko-listing__eyebrow { font-size: .78rem; }
+  .shuko-listing__footer { align-items: baseline; gap: 10px; flex-wrap: wrap; }
+}

@@ -16,12 +16,18 @@ test("SeevPlus stays compact and sends the selected provider without exposing cr
   let releaseScripts!: () => void;
   const scriptsReady = new Promise<void>(resolve => { releaseScripts = resolve; });
   await page.route(url => url.pathname.endsWith(".js"), async route => { await scriptsReady; await route.continue(); });
+  const paymentButton = page.locator(".order-summary button.pay-button");
   try {
     await page.goto("/checkout/after-dark-osu", { waitUntil: "commit" });
     await expect(page.getByLabel("Full name")).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Preparing checkout…", exact: true })).toBeDisabled();
+    await expect(paymentButton).toBeDisabled();
+    await expect(paymentButton).toHaveAttribute("aria-busy", "true");
+    await expect(paymentButton).toHaveText("Preparing checkout…");
   } finally { releaseScripts(); }
   await expect(page.getByLabel("Full name")).toBeEnabled();
+  await expect(paymentButton).toBeVisible();
+  await expect(paymentButton).toBeEnabled();
+  await expect(paymentButton).toHaveAccessibleName("Choose a payment method");
   await expect(page.getByRole("radio", { name: /Crypto USDC/ })).toHaveCount(0);
   const updates = page.getByRole("checkbox", { name: "Keep me posted on new nights from BeCore Tickets." });
   await expect(page.locator(".checkout-main").getByRole("checkbox")).toHaveCount(2);

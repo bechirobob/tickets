@@ -6,13 +6,13 @@ import BrandLogo from "../../brand-logo";
 import Link from "next/link";
 import Image from "next/image";
 import "./checkout-panels.css";
-import { ArrowLeft, Check, ChevronDown, CreditCard, Gem, LockKeyhole, ShieldCheck, Smartphone, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, CreditCard, Gem, LockKeyhole, Minus, Plus, ShieldCheck, Smartphone, Wallet } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { ActionButton } from "../../action";
 import type { CuratedEvent } from "../../events";
 import { eventPresentationStyle } from "../../../lib/event-presentation";
-import { formatGhanaCedis } from "../../../lib/ticket-tiers";
+import { formatGhanaCedis, type TicketTier } from "../../../lib/ticket-tiers";
 import { trackProductMetric } from "../../../lib/client-analytics";
 
 const subscribeToReadiness = () => () => {};
@@ -25,19 +25,29 @@ const paymentNetworks = [
   { id: "at", label: "AT Money", icon: "/payment-providers/at-money.svg" },
 ] as const;
 
+function maxUnits(tier: TicketTier) {
+  return Math.max(1, Math.min(tier.maxUnitsPerOrder, Math.floor(tier.remainingAdmissions / tier.admissionsPerUnit)));
+}
+
 export default function CheckoutForm({ installmentStepMinor, slug, event, feeBasisPoints, seevEnabled = false, seevCryptoEnabled = false, paystackEnabled = true }: { installmentStepMinor?: number; paystackEnabled?: boolean; seevEnabled?: boolean; seevCryptoEnabled?: boolean; slug: string; event: CuratedEvent; feeBasisPoints: number }) {
   const params = useSearchParams();
+  const isShuko = slug === "shuko-clubhouse";
+  const [initialSelection] = useState(() => {
+    const requested = params.get("tier");
+    const matched = event.ticketTiers.find(tier => tier.id === requested && tier.status === "available");
+    const tier = matched ?? event.ticketTiers.find(tier => tier.status === "available") ?? event.ticketTiers[0];
+    const requestedQuantity = Number(params.get("quantity"));
+    const quantity = isShuko && matched && params.get("step") === "payment" && Number.isSafeInteger(requestedQuantity) && requestedQuantity > 0 && requestedQuantity <= maxUnits(tier) ? requestedQuantity : isShuko && !matched ? 0 : 1;
+    return { id: tier.id, quantity };
+  });
   const [paymentChoice,setPaymentChoice]=useState<"installment"|"balance">("balance");
   const ready = useSyncExternalStore(subscribeToReadiness, clientIsReady, serverIsReady);
   const [couponCode,setCouponCode]=useState('');
   const [couponMessage,setCouponMessage]=useState('');
   const [quoting,setQuoting]=useState(false);
   const [coupon,setCoupon]=useState<{code:string;tierId:string;quantity:number;discountMinor:number}|null>(null);
-  const [quantity, setQuantity] = useState(1);
-  const [selectedTierId, setSelectedTierId] = useState(() => {
-    const requested = params.get("tier");
-    return event.ticketTiers.find((tier) => tier.status === "available" && (!requested || tier.id === requested))?.id ?? event.ticketTiers.find((tier) => tier.status === "available")?.id ?? event.ticketTiers[0].id;
-  });
+  const [quantity, setQuantity] = useState(initialSelection.quantity);
+  const [selectedTierId, setSelectedTierId] = useState(initialSelection.id);
   const [momoProvider, setMomoProvider] = useState<"paystack" | "seevplus">(seevEnabled ? "seevplus" : "paystack");
   const [network, setNetwork] = useState("mtn");
   const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card" | "crypto" | null>(null);
@@ -51,6 +61,8 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
   const [platformAnnouncementsOptIn, setPlatformAnnouncementsOptIn] = useState(false);
   const [acceptedPolicies, setAcceptedPolicies] = useState(false);
   const paying = useRef(false);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const emailInput = useRef<HTMLInputElement>(null);
   const phoneInput = useRef<HTMLInputElement>(null);
@@ -70,7 +82,31 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
     try{const r=await fetch('/api/payments/quote',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({eventSlug:slug,tierId:selectedTierId,quantity,code:couponCode}),signal:AbortSignal.timeout(15000)});const d=await r.json() as {discountMinor:number;error?:string};if(!r.ok)throw new Error(d.error??'The code could not be applied.');setCoupon({code:couponCode.trim().toUpperCase(),tierId:selectedTierId,quantity,discountMinor:d.discountMinor});setCouponMessage('Discount applied.');}catch(e){setCouponMessage(e instanceof Error?e.message:'Try again.');}finally{setQuoting(false);}
   }
   const admissionCount = quantity * selectedTier.admissionsPerUnit;
-  const maxPurchasableUnits = Math.max(1, Math.min(selectedTier.maxUnitsPerOrder, Math.floor(selectedTier.remainingAdmissions / selectedTier.admissionsPerUnit)));
+  const paymentStep = isShuko && params.get("step") === "payment" && params.get("tier") === selectedTierId && Number(params.get("quantity")) === quantity && quantity > 0 && selectedTier.status === "available" && quantity <= maxUnits(selectedTier);
+  const choosingTickets = isShuko && !paymentStep;
+  const visibleTiers = event.ticketTiers.filter(tier => tier.status !== "hidden");
+
+  useEffect(() => {
+    if (previousStep.current === paymentStep) return;
+    previousStep.current = paymentStep;
+    stepHeading.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [paymentStep]);
+
+  function changeStep(toPayment: boolean) {
+    if (paying.current || quoting || (toPayment && (!quantity || selectedTier.status !== "available"))) return;
+    const url = new URL(window.location.href);
+    if (toPayment) {
+      url.searchParams.set("step", "payment");
+      url.searchParams.set("tier", selectedTierId);
+      url.searchParams.set("quantity", String(quantity));
+      window.history.pushState(null, "", url);
+    } else {
+      url.searchParams.delete("step");
+      url.searchParams.delete("quantity");
+      window.history.replaceState(null, "", url);
+    }
+  }
 
   useEffect(() => {
     fetch(`/api/config/booking-fee?event=${encodeURIComponent(slug)}`)
@@ -84,7 +120,7 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
   }, [slug]);
 
   async function continueToPay() {
-    if (!ready || quoting || paying.current || (!paystackEnabled && !seevEnabled)) return;
+    if (choosingTickets || !ready || quoting || paying.current || (!paystackEnabled && !seevEnabled)) return;
     if (!paymentMethod) {
       setMessage("Choose a payment method before continuing.");
       setInvalidField("payment");
@@ -157,16 +193,80 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
     }
   }
 
-  function chooseTier(tierId: typeof selectedTierId) {
+  function chooseTier(tierId: typeof selectedTierId, units = 1) {
     setSelectedTierId(tierId);
-    setQuantity(1);
+    setQuantity(units);
     setMessage(""); setInvalidField(null);
   }
 
+  const tableTier = (tier: TicketTier) => /^table\b/iu.test(tier.name);
+
+  function renderTier(tier: TicketTier) {
+    const selected = tier.id === selectedTier.id && (!isShuko || quantity > 0);
+    const soldOut = tier.status !== "available";
+    const isTable = isShuko && tableTier(tier);
+    const units = selected ? quantity : 0;
+    const price = tier.status === "sold_out" ? "Sold out" : tier.status === "upcoming" ? "Sales soon" : tier.status === "closed" ? "Sales closed" : formatGhanaCedis(tier.priceMinor);
+    function changeUnits(next: number) {
+      if (!ready || soldOut || next < 0 || next > maxUnits(tier)) return;
+      chooseTier(tier.id, next);
+    }
+    if (isShuko) return (
+      <div className={`shuko-pick-row${selected ? " is-picked" : ""}${soldOut ? " sold-out" : ""}${isTable ? " is-table" : ""}`} key={tier.id}>
+        {isTable ? <button type="button" className="shuko-table-choice" aria-pressed={selected} disabled={!ready || soldOut} onClick={() => { if (!selected) changeUnits(1); }}>
+          <span><strong>{tier.name}</strong><small>{tier.admissionsPerUnit} tickets included</small></span>
+          <span className="shuko-pick-price"><b>{price}</b>{!soldOut && <small>Table price</small>}</span>
+          <ChevronRight size={17} aria-hidden="true" />
+        </button> : <>
+          <span><strong>{tier.name}</strong><small>{tier.admissionsPerUnit === 1 ? "1 ticket · per person" : `${tier.admissionsPerUnit} tickets · whole group`}</small></span>
+          <b className="shuko-pick-price">{price}</b>
+        </>}
+        {!soldOut && (!isTable || selected) && <div className="shuko-quantity" role="group" aria-label={`${tier.name} quantity`}>
+          <button type="button" aria-label={`Remove one ${tier.name}`} disabled={!ready || units === 0} onClick={() => changeUnits(units - 1)}><Minus size={16} aria-hidden="true" /></button>
+          <output aria-live="polite">{units}</output>
+          <button type="button" aria-label={`Add one ${tier.name}`} disabled={!ready || units >= maxUnits(tier)} onClick={() => changeUnits(units + 1)}><Plus size={16} aria-hidden="true" /></button>
+        </div>}
+      </div>
+    );
+    return (
+      <div className={`checkout-tier${selected ? " selected" : ""}${soldOut ? " sold-out" : ""}`} key={tier.id}>
+        <button
+          type="button"
+          className="checkout-tier__choice"
+          role="radio"
+          aria-checked={selected}
+          disabled={!ready || soldOut}
+          onClick={() => chooseTier(tier.id)}
+        >
+          <i aria-hidden="true" />
+          <span><strong>{tier.name}</strong><small>{tier.description}{tier.admissionsPerUnit > 1 ? ` · Admits ${tier.admissionsPerUnit}` : ""}</small>{tier.roomBadge === "VIP" ? <em className="checkout-tier__vip"><Gem size={11} /> VIP badge + a private line to the host when concierge is open</em> : null}</span>
+          <b>{price}</b>
+        </button>
+        {selected && !soldOut && (
+          <div className="quantity-control"><span className="quantity-label">Quantity</span>
+            <span className="checkout-quantity-picker">
+              <select
+                aria-label={`${tier.name} quantity`}
+                value={quantity}
+                disabled={!ready || isPaying}
+                onChange={(event) => { const units = Math.max(1, Math.min(maxUnits(tier), Number(event.target.value))); setQuantity(units); }}
+              >
+                {Array.from({ length: maxUnits(tier) }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}
+              </select>
+              <ChevronDown size={16} aria-hidden="true" />
+            </span>
+          </div>
+        )}
+        {selected && !soldOut ? <small className="tier-availability">{tier.remainingAdmissions} admissions currently available</small> : null}
+      </div>
+    );
+  }
+
   return (
-    <main className="checkout-page checkout-box-office" style={eventPresentationStyle(event)}>
+    <main className={`checkout-page checkout-box-office${isShuko ? " shuko-checkout" : ""}${choosingTickets ? " shuko-pick" : ""}`} style={eventPresentationStyle(event)}>
       <header className="checkout-header">
-        <Link href={`/event/${slug}`} className="checkout-back" aria-label="Back to event"><ArrowLeft size={17} aria-hidden="true" /><span>Back<span className="checkout-back__detail"> to event</span></span></Link>
+        {paymentStep ? <button type="button" className="checkout-back shuko-edit-pick" disabled={isPaying || quoting} onClick={() => changeStep(false)}><ArrowLeft size={17} aria-hidden="true" /> Back to tickets</button> :
+        <Link href={`/event/${slug}`} className="checkout-back" aria-label="Back to event"><ArrowLeft size={17} aria-hidden="true" /><span>Back<span className="checkout-back__detail"> to event</span></span></Link>}
         <Link href="/" className="brand-mark"><BrandLogo /></Link>
         <span><LockKeyhole size={15} aria-hidden="true" /> Secure checkout</span>
       </header>
@@ -177,56 +277,38 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
             <div className="checkout-event-name">
               <span className="checkout-event-mark" aria-hidden="true">
                 {event.title.split(/\s+/u).slice(0,2).map(word => word[0]).join("")}
-                {event.image ? <Image src={eventImageUrl(event.image, 120, 75)} alt="" width={40} height={48} unoptimized onError={e => { e.currentTarget.hidden = true; }} /> : null}
+                {!isShuko && event.image ? <Image src={eventImageUrl(event.image, 120, 75)} alt="" width={40} height={48} unoptimized onError={e => { e.currentTarget.hidden = true; }} /> : null}
               </span>
               <span><strong>{event.title}</strong><small>{event.shortDate} · {event.venue}</small></span>
             </div>
-            <small>Box office</small><h1>Your tickets</h1>
-            <p>Choose your tickets and see the full total before continuing.</p>
-            <BookingProgress active="Choose tickets" />
+            {isShuko ? <>
+              <h1 id="ticket-selection" ref={stepHeading} tabIndex={-1}>{paymentStep ? "Checkout" : "Your night starts here."}</h1>
+              {choosingTickets && <p className="shuko-pick-intro">Come solo, bring your people or take a table.</p>}
+              <ol className="booking-progress" aria-label="Checkout progress">
+                <li aria-current={choosingTickets ? "step" : undefined}>1. Tickets</li>
+                <li aria-current={paymentStep ? "step" : undefined}>2. Checkout</li>
+              </ol>
+            </> : <><small>Box office</small><h1>Your tickets</h1>
+              <p>Choose your tickets and see the full total before continuing.</p>
+              <BookingProgress active="Choose tickets" /></>}
           </div>
-          <section className="checkout-box-panel" aria-labelledby="ticket-selection"><h2 id="ticket-selection">Choose tickets</h2><div className="ticket-tier-list" role="radiogroup" aria-label="Choose ticket tier">
-            {event.ticketTiers.filter((tier) => tier.status !== "hidden").map((tier) => {
-              const selected = tier.id === selectedTier.id;
-              const soldOut = tier.status !== "available";
-              return (
-                <div className={`checkout-tier${selected ? " selected" : ""}${soldOut ? " sold-out" : ""}`} key={tier.id}>
-                  <button
-                    type="button"
-                    className="checkout-tier__choice"
-                    role="radio"
-                    aria-checked={selected}
-                    disabled={!ready || soldOut}
-                    onClick={() => chooseTier(tier.id)}
-                  >
-                    <i aria-hidden="true" />
-                    <span><strong>{tier.name}</strong><small>{tier.description}{tier.admissionsPerUnit > 1 ? ` · Admits ${tier.admissionsPerUnit}` : ""}</small>{tier.roomBadge === "VIP" ? <em className="checkout-tier__vip"><Gem size={11} /> VIP badge + a private line to the host when concierge is open</em> : null}</span>
-                    <b>{tier.status === "sold_out" ? "Sold out" : tier.status === "upcoming" ? "Sales soon" : tier.status === "closed" ? "Sales closed" : formatGhanaCedis(tier.priceMinor)}</b>
-                  </button>
-                  {selected && !soldOut && (
-                    <div className="quantity-control"><span className="quantity-label">Quantity</span>
-                      <span className="checkout-quantity-picker">
-                        <select
-                          aria-label={`${tier.name} quantity`}
-                          value={quantity}
-                          disabled={!ready || isPaying}
-                          onChange={(event) => setQuantity(Math.max(1, Math.min(maxPurchasableUnits, Number(event.target.value))))}
-                        >
-                          {Array.from({ length: maxPurchasableUnits }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}
-                        </select>
-                        <ChevronDown size={16} aria-hidden="true" />
-                      </span>
-                    </div>
-                  )}
-                  {selected && !soldOut ? <small className="tier-availability">{tier.remainingAdmissions} admissions currently available</small> : null}
-                </div>
-              );
-            })}
-          </div>
+          {(!isShuko || choosingTickets) && <section className="checkout-box-panel" aria-labelledby="ticket-selection">
+            {!isShuko && <h2 id="ticket-selection">Choose tickets</h2>}
+            <div className="ticket-tier-list" role={isShuko ? undefined : "radiogroup"} aria-label={isShuko ? undefined : "Choose ticket tier"}>
+              {isShuko ? <>
+                <section className="shuko-tier-group" aria-labelledby="shuko-general-label">
+                  <div className="shuko-section-head"><h2 id="shuko-general-label">General admission</h2><span>Price per unit</span></div>
+                  {visibleTiers.filter(tier => !tableTier(tier)).map(renderTier)}
+                </section>
+                <section className="shuko-tier-group shuko-table-group" aria-labelledby="shuko-tables-label">
+                  <div className="shuko-section-head"><h2 id="shuko-tables-label">Tables</h2><span>Tickets included</span></div>
+                  {visibleTiers.filter(tableTier).map(renderTier)}
+                </section>
+              </> : visibleTiers.map(renderTier)}
+            </div>
+          </section>}
 
-          </section>
-
-          {!paystackEnabled && !seevEnabled ? <div className="checkout-unavailable" role="status"><h2>Tickets are taking a breather.</h2><p>Checkout will be back soon. Your next move? Keep this night on your radar.</p><Link href={`/event/${slug}`}>Back to the event</Link></div> : <>
+          {!choosingTickets && (!paystackEnabled && !seevEnabled ? <div className="checkout-unavailable" role="status"><h2>Tickets are taking a breather.</h2><p>Checkout will be back soon. Your next move? Keep this night on your radar.</p><Link href={`/event/${slug}`}>Back to the event</Link></div> : <>
           <section className="checkout-box-panel" aria-labelledby="delivery-title">
           <div className="checkout-step">
             <div><h2 id="delivery-title">Where to send your tickets</h2><p>We’ll use these details for your booking and receipt.</p></div>
@@ -294,10 +376,16 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
           <label className="checkout-consent"><input disabled={!ready} ref={policyChoice} aria-invalid={invalidField === "policies" || undefined} aria-describedby={invalidField === "policies" ? "checkout-payment-message" : undefined} type="checkbox" checked={acceptedPolicies} onChange={(event) => { setAcceptedPolicies(event.target.checked); setMessage(""); setInvalidField(null); }} /><span>I accept the <Link href="/terms#purchase" target="_blank">ticket terms</Link>, <Link href="/terms#refund" target="_blank">refund rules</Link> and <Link href="/privacy" target="_blank">privacy notice</Link>.</span></label>
           </div>
           </section>
-          </>}
+          </>)}
         </section>
 
-        <aside className="order-summary" aria-labelledby="order-summary-title">
+        {choosingTickets ? <aside className="order-summary shuko-selection-summary" aria-labelledby="shuko-selection-title">
+          <h2 id="shuko-selection-title">Ticket subtotal</h2>
+          <div className="summary-lines">
+            <span>{quantity > 0 ? `${quantity} × ${selectedTier.name}` : "Choose one ticket or table type"}<b>{formatGhanaCedis(ticketTotalMinor)}</b></span>
+          </div>
+          <ActionButton type="button" className="pay-button" icon={<ArrowRight size={17} aria-hidden="true" />} onClick={() => changeStep(true)} disabled={!ready || !quantity || selectedTier.status !== "available"}>Continue to checkout</ActionButton>
+        </aside> : <aside className="order-summary" aria-labelledby="order-summary-title">
           <p className="eyebrow">Order summary</p>
           <h2 id="order-summary-title">{event.title}</h2>
           <p>{event.shortDate} · {event.time.split(" — ")[0]}<br />{event.venue}, {event.area}</p>
@@ -306,14 +394,14 @@ export default function CheckoutForm({ installmentStepMinor, slug, event, feeBas
             <span>{quantity} × {selectedTier.name} <b>{formatGhanaCedis(ticketTotalMinor)}</b></span>
             {discountMinor>0?<span>Discount · {activeCoupon?.code}<b>−{formatGhanaCedis(discountMinor)}</b></span>:null}
             {selectedTier.admissionsPerUnit > 1 && <span>Admissions included <b>{admissionCount}</b></span>}
-            <span>Booking fee ({feePercent}%) <b>{formatGhanaCedis(feeMinor)}</b></span>
+            <span>Booking fee{!isShuko ? ` (${feePercent}%)` : ""} <b>{formatGhanaCedis(feeMinor)}</b></span>
             <strong className="checkout-final-total">Total <b>{formatGhanaCedis(totalMinor)}</b></strong>
             {installmentStepMinor ? <><label><input type="radio" name="paymentChoice" checked={paymentChoice === "balance"} disabled={isPaying} onChange={()=>setPaymentChoice("balance")}/> Pay in full</label><label><input type="radio" name="paymentChoice" checked={paymentChoice === "installment"} disabled={isPaying} onChange={()=>setPaymentChoice("installment")}/> Pay {formatGhanaCedis(Math.min(totalMinor,installmentStepMinor))} now</label><span>Due today <b>{formatGhanaCedis(dueMinor)}</b></span>{paymentChoice === "installment" ? <><span>Remaining <b>{formatGhanaCedis(totalMinor-dueMinor)}</b></span><p className="secure-note">Ticket and Room access after payment. Pay the balance before entry.</p></> : null}</> : null}
           </div>
           <ActionButton type="button" className="pay-button" aria-busy={!ready || isPaying} aria-describedby={message ? "checkout-payment-message" : undefined} icon={<LockKeyhole size={17} />} onClick={continueToPay} disabled={!ready || quoting || isPaying || (!paystackEnabled && !seevEnabled)}>{!paystackEnabled && !seevEnabled ? "Checkout opens soon" : !ready ? "Preparing checkout…" : isPaying ? "Making it official…" : paymentMethod === "card" ? `Continue to card payment · ${formatGhanaCedis(totalMinor)}` : paymentMethod === "mobile_money" ? `Pay with MoMo · ${formatGhanaCedis(dueMinor)}` : paymentMethod === "crypto" ? `Continue to USDC payment · ${formatGhanaCedis(totalMinor)}` : "Choose a payment method"}</ActionButton>
           <p id="checkout-payment-message" className="payment-message" role="status" aria-atomic="true">{message}</p>
           {paystackEnabled || seevEnabled ? <p className="secure-note"><ShieldCheck size={15} /> {paymentProvider === "seevplus" ? "SeevCash" : "Paystack"} handles the money. We handle the night.</p> : null}
-        </aside>
+        </aside>}
       </div>
     </main>
   );

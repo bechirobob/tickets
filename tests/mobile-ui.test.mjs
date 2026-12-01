@@ -1141,11 +1141,14 @@ test("checkout quantity uses a labelled native dropdown within existing inventor
     readFile(new URL('../app/checkout/[slug]/checkout-form.tsx', import.meta.url), 'utf8'),
     readFile(new URL('../app/checkout/[slug]/checkout-panels.css', import.meta.url), 'utf8'),
   ]);
-  assert.match(checkout, /<select\s+aria-label=\{`\$\{tier.name\} quantity`\}/u);
-  assert.match(checkout, /disabled=\{!ready \|\| isPaying\}/u);
-  assert.match(checkout, /Array\.from\(\{ length: maxPurchasableUnits \}/u);
-  assert.match(checkout, /Math\.min\(selectedTier\.maxUnitsPerOrder, Math\.floor\(selectedTier\.remainingAdmissions \/ selectedTier\.admissionsPerUnit\)\)/u);
-  assert.match(checkout, /setSelectedTierId\(tierId\);\s+setQuantity\(1\)/u);
+  const dropdown = checkout.match(/<select\s+aria-label=\{`\$\{tier\.name\} quantity`\}[\s\S]*?<\/select>/u)?.[0];
+  assert.ok(dropdown);
+  assert.match(dropdown, /disabled=\{!ready \|\| isPaying\}/u);
+  assert.match(dropdown, /Array\.from\(\{ length: maxUnits\(tier\) \}/u);
+  assert.match(dropdown, /Math\.min\(maxUnits\(tier\), Number\(event\.target\.value\)\)/u);
+  assert.match(checkout, /function maxUnits\(tier: TicketTier\)\s*\{\s*return Math\.max\(1, Math\.min\(tier\.maxUnitsPerOrder, Math\.floor\(tier\.remainingAdmissions \/ tier\.admissionsPerUnit\)\)\)/u);
+  assert.match(checkout, /function chooseTier\(tierId: typeof selectedTierId, units = 1\)\s*\{\s*setSelectedTierId\(tierId\);\s+setQuantity\(units\)/u);
+  assert.match(checkout, /onClick=\{\(\) => chooseTier\(tier\.id\)\}/u);
   assert.match(checkout, /selected && !soldOut &&/u);
   assert.match(css, /\.quantity-control select \{[^}]*appearance:none;[^}]*border-bottom:1px solid/u);
   assert.doesNotMatch(css, /\.quantity-control button/u);
