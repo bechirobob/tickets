@@ -57,7 +57,8 @@ Only enable `SHUKO_SEEV_MOMO` on Hermes after the configured key matches the
 current production endpoint key and the public callback accepts the current
 signature and rejects an invalid one. Use a synthetic callback with no
 transaction or an approved provider test delivery. Keep card checkout on
-Paystack. Preserve all references already issued by either provider.
+Paystack. Preserve all references already issued by either provider. The Shuko
+flags leave `SEEV_ENABLED` and checkout for other events as configured.
 
 `SHUKO_TABLE_DEPOSITS` separately enables optional deposits on table tiers until
 4 December 2026 at 21:00 UTC (Accra time). The deposit is 40% of the booking total

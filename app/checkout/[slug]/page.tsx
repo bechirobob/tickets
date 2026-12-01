@@ -1,7 +1,7 @@
 import { installmentSettings } from "../../../lib/installment-settings";
 import { paystackAvailable } from "../../../lib/paystack-environment";
 import { registrationSettings, registrationsOpen } from "../../../lib/registrations";
-import { seevAvailable, seevCryptoAvailable } from "../../../lib/seevplus";
+import { seevAvailable, seevCredentialsAvailable, seevCryptoAvailable } from "../../../lib/seevplus";
 import { SHUKO_EVENT, shukoPaymentOptions } from "../../../lib/shuko-launch";
 import CheckoutForm from "./checkout-form";
 import { notFound, redirect } from "next/navigation";
@@ -17,14 +17,13 @@ export default async function CheckoutPage({ params }: { params: Promise<{ slug:
   if (!registration || registration.mode !== "paid" || !registrationsOpen(registration)) redirect(`/event/${slug}`);
   if (!event.ticketTiers.some((tier) => tier.status === "available")) redirect(`/event/${slug}`);
   const { env } = await import("cloudflare:workers");
-  const seevReady = seevAvailable(env, event.isTestEvent);
-  const shuko = slug === SHUKO_EVENT ? shukoPaymentOptions(env, seevReady) : null;
+  const shuko = slug === SHUKO_EVENT ? shukoPaymentOptions(env, seevCredentialsAvailable(env, event.isTestEvent)) : null;
   const installment = shuko ? null : await installmentSettings(env.DB, slug);
   return <CheckoutForm
     installmentStepMinor={installment?.stepMinor}
     shukoDepositDeadline={shuko?.depositDeadline}
     paystackEnabled={!installment && paystackAvailable(env, event.isTestEvent)}
-    seevEnabled={shuko ? shuko.momoProvider === "seevplus" : seevReady}
+    seevEnabled={shuko ? shuko.momoProvider === "seevplus" : seevAvailable(env, event.isTestEvent)}
     seevCryptoEnabled={!shuko && !installment && seevCryptoAvailable(env, event.isTestEvent)}
     slug={slug} event={event} feeBasisPoints={await resolveBookingFee(slug)}
   />;
