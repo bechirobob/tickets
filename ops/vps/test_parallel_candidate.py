@@ -38,7 +38,7 @@ def fixture():
         steps = [{'name': step, 'number': number, 'status': 'completed',
                   'conclusion': parallel.required_step_outcome(name, step, focused=None),
                   'started_at': stamp(offset + number * 2), 'completed_at': stamp(offset + number * 2 +
-                    (0 if step.startswith((parallel.DROP_STEP, parallel.SHUKO_STEP)) else 1))}
+                    (0 if step.startswith((parallel.DROP_STEP, parallel.SHUKO_STEP, parallel.FLYER_STEP)) else 1))}
                  for number, step in enumerate(names, 1)]
         job = {'name': name, 'id': 500 + index, 'run_id': 12345, 'run_attempt': 2, 'head_sha': 'a' * 40,
                'status': 'completed', 'conclusion': 'success', 'started_at': stamp(offset),

@@ -46,6 +46,7 @@ SHUKO_CONTROLS = frozenset({
     'ops/vps/parallel_candidate.py',
     'ops/vps/recovery_maintenance_test_support.py',
     'ops/vps/test_code_release.py',
+    'ops/vps/test_operator_evidence.py',
     'ops/vps/test_parallel_candidate.py',
     'ops/vps/test_shuko_release.py',
     'tests/browser-environment.test.mjs',
@@ -240,6 +241,64 @@ def allow_shuko_discovery_cloudflare(root, **context):
                             controls=SHUKO_DISCOVERY_CONTROLS)
 
 
+SHUKO_FLYER_MAIN = '85e31bfa3a1fc80142fa0646c7f75182318b7811'
+SHUKO_FLYER_PATH = 'app/checkout/[slug]/checkout-form.tsx'
+SHUKO_FLYER_BLOB = '28602a5b894c79271577ab4647351f3a80b000e1'
+SHUKO_FLYER_CONTROL_PATHS = frozenset({
+    '.github/workflows/browser-audit.yml',
+    '.github/workflows/candidate-parallel-checks.yml',
+    '.github/workflows/tickets-code-release.yml',
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/code-release.py',
+    'ops/vps/parallel_candidate.py',
+    'ops/vps/test_operator_evidence.py',
+    'ops/vps/test_parallel_candidate.py',
+    'ops/vps/test_code_release.py',
+    'ops/vps/test_shuko_flyer_scope.py',
+    'ops/vps/test_yorkeway_release.py',
+    'scripts/prepare-shuko-flyer-fixture.mjs',
+    'tests/e2e/shuko-checkout-flyer.spec.ts',
+    'tests/repository-boundaries.test.mjs',
+    'tests/test_candidate_parallel_workflow.py',
+})
+
+
+def allow_shuko_flyer_cloudflare(root, *, repository, ref, event, before, head):
+    if (git(root, 'cat-file', '-e', SHUKO_FLYER_MAIN + '^{commit}', statuses=(0, 128)).returncode != 0
+            or not ancestor(root, SHUKO_FLYER_MAIN, before)):
+        return True
+    main, prior, current = map(lambda rev: tree(root, rev), (SHUKO_FLYER_MAIN, before, head))
+    controls_pending = changed_paths(main, prior) == SHUKO_FLYER_CONTROL_PATHS
+    changed = changed_paths(prior, current)
+    controls_land = before == SHUKO_FLYER_MAIN and 'ops/vps/test_shuko_flyer_scope.py' in changed
+    correction = before == '4a52f1fca1daa6ff5b1b544002f37e293cb7f695'
+    url_correction = before == '62bfaaee34c0fc053d871157640ffb872bb61482'
+    if not (controls_land or controls_pending or correction or url_correction):
+        return True
+    require((repository, ref, event) == (REPOSITORY, MAIN, 'push')
+            and ancestor(root, before, head)
+            and git(root, 'rev-parse', 'HEAD').stdout.decode().strip() == head
+            and not git(root, 'status', '--porcelain', '--untracked-files=all').stdout,
+            'Flyer-only standby boundary requires a clean canonical main push.')
+    if url_correction:
+        require(changed == {'tests/e2e/shuko-checkout-flyer.spec.ts', 'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_code_release.py'}
+                and all(current[p][:2] == ('100644', 'blob') for p in changed),
+                'The flyer URL assertion correction must not affect application or standby.')
+    elif correction:
+        require(changed == {'tests/repository-boundaries.test.mjs', 'ops/vps/code-release.py', 'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_code_release.py'}
+                and all(current[p][:2] == ('100644', 'blob') for p in changed),
+                'The flyer contract correction must not affect application or standby.')
+    elif controls_land:
+        require(changed == SHUKO_FLYER_CONTROL_PATHS
+                and all(current[p][:2] == ('100644', 'blob') for p in changed),
+                'Flyer controls changed outside their isolated source inventory.')
+    else:
+        require(changed == {SHUKO_FLYER_PATH}
+                and current[SHUKO_FLYER_PATH] == ('100644', 'blob', SHUKO_FLYER_BLOB),
+                'Flyer activation must not carry unrelated updates; standby untouched.')
+    return False
+
+
 def main():
     try:
         context = dict(repository=os.environ['GITHUB_REPOSITORY'],
@@ -278,6 +337,8 @@ def main():
             allowed = allow_shuko_visual_cloudflare(Path.cwd(), **context)
         if allowed:
             allowed = allow_shuko_discovery_cloudflare(Path.cwd(), **context)
+        if allowed:
+            allowed = allow_shuko_flyer_cloudflare(Path.cwd(), **context)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact Box Office VPS-only release; Cloudflare untouched.')
