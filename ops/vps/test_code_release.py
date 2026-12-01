@@ -4092,6 +4092,13 @@ SEEV_POLICY_FIXTURE = {
 
 SHUKO_PAID_TEST_CONTROLS = {**SHUKO_TEST_CONTROLS, **{'ops/vps/code-release.py': ('100644', '33fb5aedbede4ec109fe7e01a16f95c1ae020c3f'), 'ops/vps/box_office_standby_boundary.py': ('100644', '8a0987009059a9fbd92f3cabe7535684e4835da3'), 'ops/vps/test_shuko_release.py': ('100644', 'acaa6727000df9961991c6e8d96fdffe736873be'), 'tests/e2e/shuko-announcement.spec.ts': ('100644', '7797c3944fb5c806984a17bf15db503d305fb687')}}
 SHUKO_PAID_OPERATOR_BLOB = SHUKO_PAID_TEST_CONTROLS['ops/vps/code-release.py'][1]
+SHUKO_VISUAL_OPERATOR_BLOB = 'ea60fb7ac3a62f26bb59b4cc0bded32e0373d241'
+SHUKO_VISUAL_TEST_CONTROLS = {
+    **SHUKO_PAID_TEST_CONTROLS,
+    'ops/vps/code-release.py': ('100644', SHUKO_VISUAL_OPERATOR_BLOB),
+    'ops/vps/box_office_standby_boundary.py': ('100644', '1d0b41a602b09135bea47aac5d4494b7432cac3b'),
+    'ops/vps/test_box_office_standby_boundary.py': ('100644', 'cc51290c81820851d2d510a45ecba8596a2772dd'),
+}
 
 def box_office_source_family(root):
     root = Path(root)
@@ -4101,15 +4108,19 @@ def box_office_source_family(root):
     operator_blob = digest(operator.read_bytes()) if operator.is_file() and not operator.is_symlink() else None
     introduced = any(os.path.lexists(root/name) for name in (
         'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py'))
-    if not (selected or operator_blob in (BOX_OFFICE_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB) or introduced):
+    if not (selected or operator_blob in (BOX_OFFICE_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB) or introduced):
         return None
     iphone = operator_blob == BOX_IPHONE_OPERATOR_BLOB
     unified = operator_blob == BOX_UNIFIED_OPERATOR_BLOB
     drop_art = operator_blob == DROP_ART_OPERATOR_BLOB
     drop_home = operator_blob == DROP_HOME_OPERATOR_BLOB
     paid_shuko = operator_blob == SHUKO_PAID_OPERATOR_BLOB
-    shuko = paid_shuko or operator_blob == SHUKO_OPERATOR_BLOB
-    if shuko:
+    visual_shuko = operator_blob == SHUKO_VISUAL_OPERATOR_BLOB
+    shuko = paid_shuko or visual_shuko or operator_blob == SHUKO_OPERATOR_BLOB
+    if visual_shuko:
+        pins = SHUKO_VISUAL_TEST_CONTROLS
+        control_paths = release.SHUKO_CONTROLS | release.SHUKO_VISUAL_CONTROLS
+    elif shuko:
         pins = SHUKO_PAID_TEST_CONTROLS if paid_shuko else SHUKO_TEST_CONTROLS
         control_paths = release.SHUKO_CONTROLS
         base_revision, base_tree = release.SHUKO_LIVE, release.SHUKO_BASE_TREE
@@ -4155,7 +4166,16 @@ def box_office_source_family(root):
                 manifest[os.fsdecode(name)] = (mode, blob)
             return manifest
 
-        if paid_shuko:
+        if visual_shuko:
+            base = pinned_tree(release.SHUKO_VISUAL_MAIN, release.SHUKO_VISUAL_MAIN_TREE)
+            controls = {path: controls[path] for path in release.SHUKO_VISUAL_CONTROLS}
+            composed = base
+            if release.SHUKO_VISUAL_SNAPSHOT:
+                snapshot = pinned_tree(release.SHUKO_VISUAL_SNAPSHOT, release.SHUKO_VISUAL_SNAPSHOT_TREE)
+                active = pinned_tree(release.SHUKO_VISUAL_LIVE, release.SHUKO_VISUAL_LIVE_TREE)
+                composed = {**base, **{path: snapshot[path] for path in release.SHUKO_VISUAL_APP},
+                            **{path: active[path] for path in release.SHUKO_VISUAL_RUNNING_OVERLAY}}
+        elif paid_shuko:
             base = pinned_tree(release.SHUKO_PAID_PARENT, release.SHUKO_PAID_PARENT_TREE)
             composed = pinned_tree(release.SHUKO_PAID_SNAPSHOT, release.SHUKO_PAID_TREE)
             delta = release.SHUKO_PAID_CONTROL_DELTA
@@ -4177,7 +4197,7 @@ def box_office_source_family(root):
                 raise AssertionError('Box Office test source has unmerged index')
             manifest[os.fsdecode(name)] = (mode, blob)
         expected = ({**base, **controls}, {**composed, **controls})
-        if policy:
+        if policy and not visual_shuko:
             # Full current main tree (including the prior read-only diagnostic), plus this exact overlay only.
             prior = pinned_tree('a8e8ddfa76cb5ba85c96012d047315d057465fae',
                                 '08b8192e8893cd807c030ca0c92ebeb233fadb86')
@@ -14615,7 +14635,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'
@@ -18216,6 +18236,28 @@ class InstallmentMigrationTests(unittest.TestCase):
             with release.sqlite3.connect(database) as connection:
                 self.assertEqual(connection.execute('SELECT id FROM orders').fetchall(), [('keep',)])
                 self.assertFalse(connection.execute("SELECT 1 FROM sqlite_schema WHERE name='event_installment_settings'").fetchall())
+
+
+class ShukoVisualScopeTests(unittest.TestCase):
+    def test_only_exact_manual_no_configuration_release_passes_host_preflight(self):
+        branch = release.SHUKO_VISUAL_BRANCH
+        changes = sorted(release.SHUKO_VISUAL_CHANGED)
+        flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared=False)
+        proof = {'candidateVerification': {
+            'head_branch': branch, 'event': 'workflow_dispatch', 'schema': 'tickets-parallel-candidate/v2',
+            'workflow_blob': release.SHUKO_VISUAL_WORKFLOW_BLOB,
+        }}
+        release.verify_shuko_visual_host_scope(release.SHUKO_VISUAL_LIVE, changes, proof, **flags)
+        self.assertTrue(release.admitted_parallel_ref('workflow_dispatch', branch))
+        self.assertFalse(release.admitted_parallel_ref('push', branch))
+        for name in flags:
+            with self.subTest(name=name), self.assertRaisesRegex(release.ReleaseError, 'preserve credentials'):
+                release.verify_shuko_visual_host_scope(release.SHUKO_VISUAL_LIVE, changes, proof, **(flags | {name: True}))
+        for path in ('app/checkout/[slug]/page.tsx', 'lib/seevplus.ts', 'drizzle/9999_unapproved.sql', changes[0]):
+            with self.subTest(path=path), self.assertRaisesRegex(release.ReleaseError, 'preserve credentials'):
+                release.verify_shuko_visual_host_scope(release.SHUKO_VISUAL_LIVE, changes + [path], proof, **flags)
+        with self.assertRaisesRegex(release.ReleaseError, 'exact independently verified browser evidence'):
+            release.verify_shuko_visual_host_scope('1' * 40, changes, proof, **flags)
 
 
 if __name__ == "__main__":

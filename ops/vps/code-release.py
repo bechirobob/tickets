@@ -4719,8 +4719,97 @@ def verify_shuko_host_scope(expected, changes, proof, *, enable_crypto, enable_f
                 and not migration_plan(changes), 'Shuko host transaction differs from its reviewed release scope.')
 
 
+SHUKO_VISUAL_LIVE = 'a8e8ddfa76cb5ba85c96012d047315d057465fae'
+SHUKO_VISUAL_LIVE_TREE = '08b8192e8893cd807c030ca0c92ebeb233fadb86'
+SHUKO_VISUAL_MAIN = '05362cabf69839f6d0f11fab96e5db2aa824c196'
+SHUKO_VISUAL_MAIN_TREE = 'bbce29543fc9f5cd73383887fffb5325b620aa29'
+SHUKO_VISUAL_APP_BASE = 'a8e8ddfa76cb5ba85c96012d047315d057465fae'
+SHUKO_VISUAL_APP_BASE_TREE = '08b8192e8893cd807c030ca0c92ebeb233fadb86'
+SHUKO_VISUAL_SNAPSHOT = 'ac22e93772d8d2acc730fc2148c302c93c86d7d6'
+SHUKO_VISUAL_SNAPSHOT_TREE = 'd2d5a217f3390077dbc310c2f6a4d1f73b355b0b'
+SHUKO_VISUAL_BRANCH = 'release/tickets-shuko-visual-20261201'
+SHUKO_VISUAL_WORKFLOW_BLOB = '940e94dc091851d70818c162ac7d47d8de8dbfe9'
+SHUKO_VISUAL_APP = frozenset({
+    'app/event/[slug]/event-screen.tsx',
+    'app/event/[slug]/shuko-listing.tsx',
+    'app/event/[slug]/shuko-listing.css',
+    'tests/e2e/published-catalogue.spec.ts',
+})
+SHUKO_VISUAL_CONTROLS = frozenset({
+    'ops/vps/code-release.py', 'ops/vps/test_code_release.py',
+    'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py',
+})
+# The already-merged admission policy is part of main but did not replace the
+# running VPS package. Keep those exact bytes without authorizing its rollout.
+SHUKO_VISUAL_POLICY = frozenset({
+    '.github/seev-hermes/admit.py', '.github/seev-hermes/test_admit.py',
+    '.github/workflows/deploy.yml', '.github/workflows/seev-hermes-admission.yml',
+    '.github/workflows/vps-runtime.yml', 'ops/vps/recovery_maintenance_test_support.py',
+    'ops/vps/test_code_release.py',
+})
+# If the separately reviewed verifier is already running, this inventory can
+# pin its unchanged application files when composing the visual package.
+SHUKO_VISUAL_RUNNING_OVERLAY = frozenset()
+SHUKO_VISUAL_CHANGED = SHUKO_VISUAL_APP | SHUKO_VISUAL_CONTROLS | SHUKO_VISUAL_POLICY
+
+
+def reviewed_shuko_visual_blobs(expected, source):
+    require(expected == SHUKO_VISUAL_LIVE and all(SHA.fullmatch(value) for value in
+            (SHUKO_VISUAL_SNAPSHOT, SHUKO_VISUAL_SNAPSHOT_TREE)),
+            'Shuko visual release needs the pinned active revision and reviewed visual snapshot.')
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(all(git('rev-parse', revision + '^{tree}') == pin for revision, pin in (
+        (expected, SHUKO_VISUAL_LIVE_TREE), (SHUKO_VISUAL_MAIN, SHUKO_VISUAL_MAIN_TREE),
+        (SHUKO_VISUAL_APP_BASE, SHUKO_VISUAL_APP_BASE_TREE), (SHUKO_VISUAL_SNAPSHOT, SHUKO_VISUAL_SNAPSHOT_TREE),
+    )), 'Shuko visual pinned tree differs.')
+    require(all(git('merge-base', ancestor, child) == ancestor for ancestor, child in (
+        (SHUKO_VISUAL_MAIN, trusted), (SHUKO_VISUAL_APP_BASE, SHUKO_VISUAL_SNAPSHOT),
+        (SHUKO_VISUAL_SNAPSHOT, source), (expected, source),
+    )), 'Shuko visual ancestry differs.')
+    active = rsc_patch_tree_entries(expected)
+    main, controls = (rsc_patch_tree_entries(commit) for commit in (SHUKO_VISUAL_MAIN, trusted))
+    app_base, app = (rsc_patch_tree_entries(commit) for commit in (SHUKO_VISUAL_APP_BASE, SHUKO_VISUAL_SNAPSHOT))
+    candidate = rsc_patch_tree_entries(source)
+
+    def delta(before, after):
+        return {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
+
+    require(delta(app_base, main) == SHUKO_VISUAL_POLICY
+            and delta(main, controls) == SHUKO_VISUAL_CONTROLS
+            and delta(app_base, app) == SHUKO_VISUAL_APP
+            and all(controls.get(path, ('',))[0] == '100644' for path in SHUKO_VISUAL_CONTROLS)
+            and all(app.get(path, ('',))[0] == '100644' for path in SHUKO_VISUAL_APP),
+            'Shuko visual release exceeds the independently reviewed app or control inventory.')
+    require(SHUKO_VISUAL_RUNNING_OVERLAY.isdisjoint(SHUKO_VISUAL_APP | SHUKO_VISUAL_CONTROLS | SHUKO_VISUAL_POLICY)
+            and delta(app_base, active) == (SHUKO_VISUAL_CONTROLS | SHUKO_VISUAL_RUNNING_OVERLAY
+                                          if SHUKO_VISUAL_RUNNING_OVERLAY else set()),
+            'Shuko visual release would change an already deployed application or credential feature.')
+    overlay = {**controls, **{path: app[path] for path in SHUKO_VISUAL_APP},
+               **{path: active[path] for path in SHUKO_VISUAL_RUNNING_OVERLAY}}
+    require(candidate == overlay and delta(active, candidate) == SHUKO_VISUAL_CHANGED,
+            'Shuko visual candidate differs from the exact reviewed release tree.')
+    return {path: candidate[path][1] for path in SHUKO_VISUAL_CHANGED}
+
+
+def verify_shuko_visual_host_scope(expected, changes, proof, *, enable_crypto, enable_first_host, recover_prepared):
+    candidate = proof.get('candidateVerification') or {}
+    if expected == SHUKO_VISUAL_LIVE or candidate.get('head_branch') == SHUKO_VISUAL_BRANCH:
+        require(expected == SHUKO_VISUAL_LIVE and candidate.get('head_branch') == SHUKO_VISUAL_BRANCH
+                and candidate.get('event') == 'workflow_dispatch'
+                and candidate.get('schema') == 'tickets-parallel-candidate/v2'
+                and candidate.get('workflow_blob') == SHUKO_VISUAL_WORKFLOW_BLOB,
+                'Shuko visual host transaction requires exact independently verified browser evidence.')
+        require(not enable_crypto and not enable_first_host and not recover_prepared
+                and len(changes) == len(set(changes)) and set(changes) == SHUKO_VISUAL_CHANGED
+                and not migration_plan(changes),
+                'Shuko visual host transaction must preserve credentials, data and checkout.')
+
+
 def reviewed_application_blobs(expected, source):
     """Select each exact application tree only from its approved live baseline."""
+    if expected == SHUKO_VISUAL_LIVE:
+        return reviewed_shuko_visual_blobs(expected, source)
     if expected == SHUKO_LIVE:
         if git('ls-tree', source, '--', 'lib/shuko-launch.ts'):
             return reviewed_shuko_paid_application_blobs(expected, source)
@@ -4859,6 +4948,9 @@ def vetted_changes(expected, source):
         require(before.count(original) == 1 and after == before.replace(
             original, "'SEEV_ENABLED', 'SEEV_CRYPTO_ENABLED', 'SEEV_ENVIRONMENT',"),
             "Only the vetted crypto configuration-name addition is permitted.")
+    if expected == SHUKO_VISUAL_LIVE:
+        require(not migration_plan(changed), 'Shuko visual release cannot introduce migrations.')
+        return changed
     if expected == SHUKO_LIVE:
         require(not migration_plan(changed), 'Shuko cannot introduce migrations.')
         return changed
@@ -5162,7 +5254,7 @@ def admitted_parallel_ref(event, branch):
     # Preserve historical admission; only this reviewed release gains a manual ref.
     return (branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
-                branch in (SHUKO_BRANCH, SHUKO_PAID_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
+                branch in (SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
 
 
 def verify_combined_parallel_scope(candidate, expected, source):
@@ -5551,6 +5643,12 @@ def verify_ci(args):
     verify_box_iphone_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_box_unified_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_drop_art_parallel_scope(candidate, args.expected, args.source, candidate_mode)
+    if args.expected == SHUKO_VISUAL_LIVE or candidate.get('head_branch') == SHUKO_VISUAL_BRANCH:
+        require(candidate_mode == 'parallel-v1' and candidate.get('head_branch') == SHUKO_VISUAL_BRANCH
+                and candidate.get('event') == 'workflow_dispatch'
+                and git('rev-parse', args.source + ':.github/workflows/candidate-parallel-checks.yml')
+                == SHUKO_VISUAL_WORKFLOW_BLOB, 'Shuko visual release requires the exact standard browser workflow.')
+        reviewed_shuko_visual_blobs(args.expected, args.source)
     if args.expected == SHUKO_LIVE or candidate.get('head_branch') in (SHUKO_BRANCH, SHUKO_PAID_BRANCH):
         lane = SHUKO_PAID_BRANCH if git('ls-tree', args.source, '--', 'lib/shuko-launch.ts') else SHUKO_BRANCH
         require(candidate_mode == 'parallel-v1' and candidate.get('head_branch') == lane
@@ -6594,6 +6692,9 @@ class Deployment:
         verify_shuko_host_scope(self.expected, changes, self.proof,
                                enable_crypto=self.enable_crypto, enable_first_host=self.enable_first_host,
                                recover_prepared=self.recover_prepared)
+        verify_shuko_visual_host_scope(self.expected, changes, self.proof,
+                                      enable_crypto=self.enable_crypto, enable_first_host=self.enable_first_host,
+                                      recover_prepared=self.recover_prepared)
         if self.expected == INSTALLMENT_LIVE:
             require(not self.enable_crypto and not self.enable_first_host,
                     "Installments must preserve runtime configuration.")
