@@ -1,5 +1,7 @@
 import { isWebsiteListedEvent } from "../../lib/website-event-listings";
 import AxeBuilder from "@axe-core/playwright";
+import type { Page, Route, TestInfo } from "@playwright/test";
+import type { PublicEvent } from "../../lib/public-event";
 import { test, expect, expectWebsiteDiscovery } from "./catalogue";
 import { expectVisibleLettering } from "./text-visibility";
 import { matchesEventWindow } from "../../lib/event-discovery";
@@ -7,8 +9,77 @@ import { matchesEventWindow } from "../../lib/event-discovery";
 test.use({ serviceWorkers: "block" });
 test.beforeEach(async ({ page }) => { await page.emulateMedia({ reducedMotion: "reduce" }); });
 
+async function expectPublishedShukoListing(page: Page, event: PublicEvent, bookingOpen: boolean, info: TestInfo) {
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize(viewport.width > 760 ? { width: 1440, height: 900 } : { width: 390, height: 844 });
+  const paymentRequests: string[] = [];
+  const readsOnly = async (route: Route) => {
+    const request = route.request();
+    if (new URL(request.url()).pathname.startsWith("/api/payments/")) {
+      paymentRequests.push(request.method());
+      await route.abort();
+    } else if (request.method() === "GET" || request.method() === "HEAD") {
+      await route.fallback();
+    } else {
+      await route.abort();
+    }
+  };
+  await page.route("**/*", readsOnly);
+  try {
+    await page.goto(`/event/${event.slug}`);
+    const listing = page.locator(".shuko-listing");
+    await expect(listing.getByRole("heading", { level: 1, name: event.title, exact: true })).toBeVisible();
+    await expect(listing).toContainText(event.venue);
+    const djs = event.lineup.split(",").map((name) => name.trim()).filter(Boolean);
+    await expect(listing.getByRole("list", { name: "DJs" }).getByRole("listitem")).toHaveText(djs);
+    const images = [
+      [listing.getByRole("img", { name: "Clubhouse Inc", exact: true }), "/announcements/clubhouse-flyer-mark.webp"],
+      [listing.getByRole("img", { name: "The Yorke Way", exact: true }), "/announcements/yorke-way-flyer-mark.webp"],
+      [listing.locator(".shuko-listing__flyer > img"), event.image],
+    ] as const;
+    for (const [image, source] of images) {
+      await expect(image).toBeVisible();
+      await expect(image).toHaveAttribute("src", source);
+      await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
+    }
+    await expect(listing.locator("time")).toHaveAttribute("datetime", event.startsAt!);
+    const calendar = await page.request.get(`/api/calendar/${event.slug}`);
+    if (event.eventState === "cancelled" || event.eventState === "postponed") {
+      expect(calendar.status()).toBe(404);
+    } else {
+      expect(calendar.ok()).toBe(true);
+      const dates = await calendar.text();
+      expect(dates).toContain(`DTSTART:${event.startsAt!.replace(/[-:]/g, "").replace(/\.\d{3}/, "")}`);
+      if (event.scheduleStatus === "end_pending") expect(dates).not.toContain("DTEND");
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    await expectVisibleLettering(page, ".shuko-listing");
+    expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations.filter(v => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+    const tickets = listing.locator(".shuko-listing__flyer > img + figcaption").getByRole("link", { name: "Tickets & Tables", exact: true });
+    await page.screenshot({ path: info.outputPath(`${event.slug}.png`), fullPage: true });
+    if (bookingOpen) {
+      await expect(tickets).toHaveAttribute("href", `/checkout/${event.slug}`);
+      await tickets.click();
+      await expect(page).toHaveURL(new RegExp(`/checkout/${event.slug}$`));
+      await expect(page.getByRole("heading", { level: 1, name: "Your tickets", exact: true })).toBeVisible();
+    } else {
+      await expect(tickets).toHaveCount(0);
+    }
+    expect(paymentRequests).toEqual([]);
+  } finally {
+    await page.unroute("**/*", readsOnly);
+    await page.setViewportSize(viewport);
+  }
+}
+
 test("published event details agree with the catalogue and remain readable", async ({ page, catalogue }, info) => {
   for (const event of catalogue.events) {
+    if (event.slug === "shuko-clubhouse" && event.registrationMode === "paid" && event.startsAt) {
+      const registration = catalogue.screens?.find(({ event: screenEvent }) => screenEvent.slug === event.slug)?.registration;
+      const bookingOpen = event.ticketsAvailable && (registration?.open ?? true);
+      await expectPublishedShukoListing(page, event, bookingOpen, info);
+      continue;
+    }
     await page.goto(`/event/${event.slug}`);
     await expect(page.getByRole("heading", { level: 1, name: event.title, exact: true })).toBeVisible();
     const poster = page.locator(".event-detail-poster img");

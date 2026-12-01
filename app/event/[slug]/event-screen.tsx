@@ -18,6 +18,7 @@ import MemberActions from "../../member-actions";
 import WaitlistControl from "./waitlist-control";
 import EventCountdown from "./event-countdown";
 import EventPerkIcon from "./event-perk-icon";
+import ShukoListing from "./shuko-listing";
 import { eventColourScheme, eventPresentationStyle } from "../../../lib/event-presentation";
 import "./event-details.css";
 import "../../host-brand.css";
@@ -49,6 +50,10 @@ export default function EventScreen({ event, host, hosts, registration, promoter
     : registrationMode === "rsvp" ? (registration?.approvalRequired ? "Free RSVP · Host approval" : "Free RSVP")
     : registrationMode === "interest" ? "Event updates"
     : available ? "Tickets available" : "Tickets unavailable";
+  if (shukoPaidListing && start && event.startsAt) {
+    return <ShukoListing event={event} start={start} startsAt={event.startsAt} hostName={host?.name}
+      checkoutHref={bookingOpen ? checkoutHref : null} entryStatus={entryStatus} stale={runtime.stale} />;
+  }
   return <main className="event-page compact-event-page poster-event-page" data-colour-scheme={colourScheme} style={eventPresentationStyle(event)}>
     <BoxOfficeHeader />
     <div className="event-detail-toolbar"><DiscoveryBackLink /><EventActions title={event.title} eventSlug={event.slug} /></div>
