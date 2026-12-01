@@ -6,15 +6,16 @@ on:
 permissions:
   contents: read
 jobs:
-  standby:
+  exact_composition:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 22f2eed6ed48f88023b86a44e74aa9b37f2683fc
+          ref: 4f1d26ec233ce090541507847ca936808c2a387d
           fetch-depth: 0
           persist-credentials: false
-      - name: Run the existing reviewer-selected standby classifier in a separate dry run
+      - name: Rehearse the exact controls-first history, drift, and disabled host flags
         env:
           BECORE_BOX_BASE: 8c77eec14c6093a707a15bdaff6c4c631dbd358a
           BECORE_BOX_BASE_TREE: ecaa585e893982b6e7bd35d8a0467d684fd9d8e5
@@ -33,50 +34,90 @@ jobs:
           BECORE_DROP_ART_SNAPSHOT: cc5328f3d7390ed860faf953cd0c9dab4f7848d0
           BECORE_DROP_ART_SNAPSHOT_TREE: bd5297b46c16acec917d029ac215b5b94d54d145
         run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = 4c59b429b128f10ebfbecf55d9f07eaad5f8be0f
-          controls=d2178a7a06b38e249d25aaee2120ed9c24652064
-          test "$(git rev-parse HEAD^)" = "$controls"
-          git merge-base --is-ancestor "$controls" origin/main
-          gate="$(mktemp)"
-          result="$(mktemp)"
-          git show "$controls:ops/vps/box_office_standby_boundary.py" > "$gate"
-          if env GITHUB_REF=refs/heads/main GITHUB_EVENT_NAME=push \
-            GITHUB_SHA="22f2eed6ed48f88023b86a44e74aa9b37f2683fc" BECORE_PUSH_BEFORE="$controls" GITHUB_OUTPUT="$result" \
-            python3 -I "$gate"; then
-            grep -Eq '^allow_cloudflare=(true|false)$' "$result"
-            cat "$result"
-          else
-            echo "Standby classifier refused the proposed change. No release decision granted."
-          fi
-  source:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: 22f2eed6ed48f88023b86a44e74aa9b37f2683fc
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Read the exact operator's allowlist verdict for this diff
-        env:
-          BECORE_TRUSTED_BASE: d2178a7a06b38e249d25aaee2120ed9c24652064
-          BECORE_RELEASE_SHA: 22f2eed6ed48f88023b86a44e74aa9b37f2683fc
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = 4c59b429b128f10ebfbecf55d9f07eaad5f8be0f
-          git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" origin/main
-          trusted=$(mktemp -d)
-          mkdir -p "$trusted/ops/vps"
-          git show "$BECORE_TRUSTED_BASE:ops/vps/code-release.py" > "$trusted/ops/vps/code-release.py"
-          python3 -I - "$trusted/ops/vps/code-release.py" <<'PY'
-          import os, runpy, sys
+          python3 -IB - <<'PY'
           from pathlib import Path
-          sys.path.insert(0, str(Path(sys.argv[1]).parent))
-          verifier = runpy.run_path(sys.argv[1])
-          try:
-              result = verifier["vetted_changes"]("78799f643909452de46b36fb3c0e3c4b8c730382", os.environ["BECORE_RELEASE_SHA"])
-          except verifier["ReleaseError"] as exc:
-              print("Current VPS scope verdict: rejected:", exc)
-          else:
-              print("Current VPS scope verdict: admitted paths only:", result)
+          import hashlib, json, os, runpy, subprocess, sys, tempfile
+          
+          def git(*args, data=None):
+              return subprocess.check_output(["git", "--no-replace-objects", *args], input=data).decode().strip()
+          
+          base = "d2178a7a06b38e249d25aaee2120ed9c24652064"
+          app = "22f2eed6ed48f88023b86a44e74aa9b37f2683fc"
+          control = "4f1d26ec233ce090541507847ca936808c2a387d"
+          live = "78799f643909452de46b36fb3c0e3c4b8c730382"
+          assert git("rev-parse","origin/main") == base
+          assert git("rev-parse","origin/release/seev-vps-controls-20261201") == control
+          assert git("rev-parse","origin/release/seev-hermes-verifier-20261201") == app
+          assert git("rev-parse",control+"^") == git("rev-parse",app+"^") == base
+          git("config","user.email","rehearsal@example.invalid")
+          git("config","user.name","Isolated release rehearsal")
+          trust = git("commit-tree",control+"^{tree}","-p",base,"-p",control,"-m","Prospective controls merge")
+          tree = git("merge-tree","--write-tree",trust,app)
+          assert tree == "53987ab78a7e68860b56e8933f490633975e4144"
+          exact = git("commit-tree",tree,"-p",trust,"-p",app,"-m","Prospective verifier merge")
+          # This runner has no push credentials. Only its local tracking ref changes.
+          git("update-ref","refs/remotes/origin/main",trust,base)
+          git("checkout","--quiet","--detach",exact)
+          tmp = Path(tempfile.mkdtemp(dir=os.environ["RUNNER_TEMP"]))
+          operator = tmp/"code-release.py"
+          standby = tmp/"box_office_standby_boundary.py"
+          for target in (operator,standby):
+              target.write_bytes(subprocess.check_output(["git","show",trust+":ops/vps/"+target.name]))
+          os.environ["BECORE_TRUSTED_BASE"]=trust
+          m=runpy.run_path(str(operator))
+          def classify(sha):
+              out=tmp/"boundary.out"
+              out.write_text("")
+              env=dict(os.environ, GITHUB_REF="refs/heads/main", GITHUB_EVENT_NAME="push", GITHUB_SHA=sha,
+                       BECORE_PUSH_BEFORE=trust, GITHUB_OUTPUT=str(out))
+              result=subprocess.run([sys.executable,"-IB",str(standby)],env=env,capture_output=True,text=True,timeout=90)
+              return result.returncode, out.read_text().strip(), result.stdout.strip()
+          status, output, message=classify(exact)
+          assert (status,output)==(0,"allow_cloudflare=false"), (status,output,message)
+          changes=m["vetted_changes"](live,exact)
+          assert len(changes)==25 and not m["migration_plan"](changes)
+          print("Exact tree",tree,"admitted by the VPS source gate. 25 paths, zero migrations, allow_cloudflare=false.",flush=True)
+          
+          def digest(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+          archive, report, proof=[tmp/x for x in ("synthetic-archive","synthetic-audit","synthetic-proof")]
+          archive.write_bytes(b"synthetic bytes for flag rejection only")
+          report.write_bytes(b"{}")
+          report.chmod(0o600)
+          proof.write_text(json.dumps(dict(version=1,source=exact,expectedActive=live,archiveSha256=digest(archive),
+              ancestryVerified=True,sourceTree=tree,candidateTree=tree,changedFiles=sorted(changes),
+              dependencyAudit=dict(reportSha256=digest(report),size=2,npmExitCode=0,status="clean"))))
+          for flag in [dict(enable_crypto=True),dict(enable_first_host=True,first_host_account_id="00000000-0000-0000-0000-000000000000"),dict(recover_prepared="99-1")]:
+              dep=m["Deployment"](root=tmp/"synthetic-host",source=exact,expected=live,run_id="42",attempt="1",
+                  archive=archive,provenance=proof,archive_digest=digest(archive),provenance_digest=digest(proof),audit_report=report,**flag)
+              for d in (dep.home,dep.releases,dep.journal.parent,dep.override.parent):
+                  d.mkdir(parents=True,exist_ok=True)
+              try:
+                  dep.preflight()
+              except m["ReleaseError"] as exc:
+                  assert str(exc)=="Seev verifier must not change checkout routing, schema, or recovery state.", str(exc)
+              else:
+                  raise AssertionError("unexpected option admitted")
+          print("The real host preflight rejected all three optional release flags on the isolated fixture.",flush=True)
+          
+          for name, mode in [("lib/seevplus.ts","bytes"),("ops/vps/code-release.py","bytes"),("docs/seev-rehearsal-unreviewed.txt","extra"),("lib/seevplus.ts","mode")]:
+              git("checkout","--quiet","--detach",exact)
+              f=Path(name)
+              if mode=="mode":
+                  f.chmod(0o755)
+              else:
+                  with f.open("ab") as stream:
+                      stream.write(b"\nrehearsal-only drift\n")
+              git("add","--",name)
+              sha=git("commit-tree",git("write-tree"),"-p",exact,"-m","Isolated drift case")
+              git("checkout","--quiet","--detach",sha)
+              status, output, message = classify(sha)
+              assert status==1 and output=="" and "Seev verifier" in message, (name,status,output,message)
+              try:
+                  m["vetted_changes"](live,sha)
+              except m["ReleaseError"] as exc:
+                  assert "Seev verifier" in str(exc) or "mode" in str(exc).lower(), str(exc)
+              else:
+                  raise AssertionError("VPS accepted drift: "+name)
+              print("Both gates rejected",mode,name,flush=True)
           PY
