@@ -1,0 +1,26 @@
+name: Verify Seev tooling compatibility
+on:
+  push:
+    branches: [checks/seev-glob-pin-proof-f0e4396]
+permissions:
+  contents: read
+jobs:
+  tooling:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: f0e4396b88ca4960a9c0919821a721efe03cee21
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "f0e4396b88ca4960a9c0919821a721efe03cee21"
+          test "$(git rev-parse 'HEAD^{tree}')" = "c72b6a87a0888611b2091e5487b692b5781e2d28"
+          test "$(git diff --name-only HEAD^ HEAD)" = tests/tooling-glob.test.mjs
+          npm ci --no-audit
+          node --test tests/tooling-glob.test.mjs
