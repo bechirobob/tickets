@@ -22,6 +22,8 @@ DROP_BRANCH = 'release/tickets-drop-artwork-20261128'
 DROP_STEP = 'Verify only The Drop and its event link'
 SHUKO_BRANCH = 'release/tickets-shuko-announcement-20261130'
 SHUKO_STEP = 'Verify only the Shuko announcement'
+FLYER_BRANCH = 'fix/shuko-checkout-flyer-thumbnail'
+FLYER_STEP = 'Verify only the Shuko checkout flyer'
 EXPERIMENT_BRANCH = 'improve/release-evidence-parallel-20261013'
 SCHEMA = 'tickets-parallel-candidate/v2'
 RECEIPT_SCHEMA = 'tickets-browser-build/v2'
@@ -211,7 +213,7 @@ def required_step_outcome(job, step, *, focused=None, drop=False):
         focused = DROP_STEP
     if job not in BROWSERS:
         return 'success'
-    if step in (f'{DROP_STEP} ({job})', f'{SHUKO_STEP} ({job})'):
+    if step in (f'{DROP_STEP} ({job})', f'{SHUKO_STEP} ({job})', f'{FLYER_STEP} ({job})'):
         return 'success' if step == f'{focused} ({job})' else 'skipped'
     if focused and step in {f'{name} ({job})' for name in BROWSER_STEPS[2:]}:
         return 'skipped'
@@ -250,7 +252,7 @@ def verify_run_jobs(run, jobs, workflow_bytes, *, repository, source_sha, source
             (run.get('event') == 'push' and branch == EXPERIMENT_BRANCH), 'Ineligible workflow event or branch')
     # Dispatches cannot smuggle a pull-request synthetic merge ref either.
     require(not branch.startswith('pull/'), 'Pull-request refs are ineligible')
-    focused = ({DROP_BRANCH: DROP_STEP, SHUKO_BRANCH: SHUKO_STEP}.get(branch)
+    focused = ({DROP_BRANCH: DROP_STEP, SHUKO_BRANCH: SHUKO_STEP, FLYER_BRANCH: FLYER_STEP}.get(branch)
                if run.get('event') == 'workflow_dispatch' else None)
     if focused:
         require(all(f'{focused} ({browser})' in inventory[browser] for browser in BROWSERS),
