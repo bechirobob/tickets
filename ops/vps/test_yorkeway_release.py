@@ -240,7 +240,14 @@ class YorkewayStagedInventoryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 # Mirror the exact current staged archive, including new retry controls.
-                for name in set(controls.DOWNLOAD_RETRY_STAGED_BASE) | controls.DOWNLOAD_RETRY_STAGED_ADDITIONS | controls.EVIDENCE_TEST_ADDITIONS | __import__('recovery_maintenance_test_support').ADDITIONS:
+                raw = (ROOT / 'ops/vps/code-release.py').read_bytes()
+                operator = controls.release.hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
+                if operator == controls.SHUKO_FLYER_OPERATOR_BLOB:
+                    names = set(controls.SHUKO_FLYER_ARCHIVE_PINS) | {'ops/vps/test_code_release.py'}
+                else:
+                    names = (set(controls.DOWNLOAD_RETRY_STAGED_BASE) | controls.DOWNLOAD_RETRY_STAGED_ADDITIONS
+                             | controls.EVIDENCE_TEST_ADDITIONS | __import__('recovery_maintenance_test_support').ADDITIONS)
+                for name in names:
                     path = root / name; path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes((ROOT / name).read_bytes()); path.chmod(0o644)
                 target = root / 'ops/vps/inspect-mail-service-readonly.py'
@@ -482,7 +489,14 @@ class OwnerPushStagedInventoryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 # Mirror the exact current staged archive, including new retry controls.
-                for name in set(controls.DOWNLOAD_RETRY_STAGED_BASE) | controls.DOWNLOAD_RETRY_STAGED_ADDITIONS | controls.EVIDENCE_TEST_ADDITIONS | __import__('recovery_maintenance_test_support').ADDITIONS:
+                raw = (ROOT / 'ops/vps/code-release.py').read_bytes()
+                operator = controls.release.hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
+                if operator == controls.SHUKO_FLYER_OPERATOR_BLOB:
+                    names = set(controls.SHUKO_FLYER_ARCHIVE_PINS) | {'ops/vps/test_code_release.py'}
+                else:
+                    names = (set(controls.DOWNLOAD_RETRY_STAGED_BASE) | controls.DOWNLOAD_RETRY_STAGED_ADDITIONS
+                             | controls.EVIDENCE_TEST_ADDITIONS | __import__('recovery_maintenance_test_support').ADDITIONS)
+                for name in names:
                     path = root / name; path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes((ROOT / name).read_bytes()); path.chmod(0o644)
                 target = root / 'ops/vps/inspect-mail-service-readonly.py'

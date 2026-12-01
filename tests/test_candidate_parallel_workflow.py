@@ -80,7 +80,9 @@ class ParallelWorkflowTests(unittest.TestCase):
             block=self.old[start:end if end!=-1 else None]
             condition = " && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-drop-artwork-20261128')"
             shuko_condition = condition.replace('tickets-drop-artwork-20261128', 'tickets-shuko-announcement-20261130')
-            full = self.new.replace(condition, '').replace(shuko_condition, '')
+            flyer_condition = condition.replace('release/tickets-drop-artwork-20261128', 'fix/shuko-checkout-flyer-thumbnail')
+            full = self.new.replace(condition, '').replace(shuko_condition, '').replace(flyer_condition, '')
+            full = re.sub(r'      - name: Verify only the Shuko checkout flyer \([^)]+\)\n        if: [^\n]+\n        run: \|\n          [^\n]+\n          [^\n]+\n', '', full)
             focused = re.compile(r'      - name: Verify only (?:The Drop and its event link|the Shuko announcement) \([^)]+\)\n(?:        [^\n]*\n){2}')
             self.assertIn(block.strip(), focused.sub('', full))
             self.assertIn(f"run: npx playwright test tests/e2e/drop-campaign.spec.ts --project {browser} --workers=1 --retries=0",self.new)
@@ -90,6 +92,10 @@ class ParallelWorkflowTests(unittest.TestCase):
             self.assertIn(f"run: npx playwright test tests/e2e/shuko-announcement.spec.ts --project {browser} --workers=1 --retries=0", self.new)
         self.assertEqual(self.new.count("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release/tickets-shuko-announcement-20261130'"), 3)
         self.assertEqual(self.new.count("github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/release/tickets-shuko-announcement-20261130'"), 30)
+        self.assertEqual(self.new.count("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fix/shuko-checkout-flyer-thumbnail'"), 3)
+        self.assertEqual(self.new.count("(github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/fix/shuko-checkout-flyer-thumbnail'"), 30)
+        for browser in BROWSERS:
+            self.assertIn(f"npx playwright test tests/e2e/shuko-checkout-flyer.spec.ts --project {browser} --workers=1 --retries=0", self.new)
         core=self.old[self.old.index('      - name: Lint application'):self.old.index('      - name: Package verified browser build')]
         self.assertIn(core,self.new)
         self.assertEqual(self.new.count('run: npm test\n'),1)

@@ -86,10 +86,13 @@ jobs:
     with:
       expected_source: ${{ inputs.source_sha }}
       activation_required: true
+      flyer_only: ${{ needs.release.outputs.flyer_only == 'true' }}
   release:
     if: github.ref == 'refs/heads/main' && (!inputs.inspect_failed_release || inputs.verify_only)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      flyer_only: ${{ steps.verified_scope.outputs.flyer_only }}
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
       BECORE_RELEASE_SHA: ${{ inputs.source_sha }}
@@ -189,6 +192,7 @@ jobs:
           BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/tickets-final-audit
         run: python3 -I "$RUNNER_TEMP/tickets-operator/scripts/audit-release-dependencies.py" --phase postinstall
       - name: Verify exact CI runs, source tree, ancestry and artifact provenance
+        id: verified_scope
         env:
           BECORE_PREINSTALL_RECEIPT_SHA256: ${{ steps.final_dependency_audit.outputs.audit_receipt_sha256 }}
           GH_TOKEN: ${{ github.token }}
@@ -214,6 +218,9 @@ jobs:
             --runtime-run "$RUNTIME_RUN" --candidate-run "$CANDIDATE_RUN" --candidate-mode "$CANDIDATE_MODE" --metadata "$metadata" \
             --archive "$metadata/artifact/tickets-vps-runtime.tar.gz" --output "$metadata/provenance.json" \
             --audit-directory "$RUNNER_TEMP/tickets-final-audit"
+          if jq -e '.expectedActive == "a3da482e0072161c5447701066191a8d4edf8f3d" and .candidateVerification.head_branch == "fix/shuko-checkout-flyer-thumbnail" and .candidateVerification.workflow_blob == "9437b186644e1b44820fd7ae02bd4a129b97269a"' "$metadata/provenance.json" >/dev/null; then
+            echo "flyer_only=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Connect existing dedicated Tickets identity
         if: ${{ !inputs.verify_only }}
         uses: tailscale/github-action@306e68a486fd2350f2bfc3b19fcd143891a4a2d8

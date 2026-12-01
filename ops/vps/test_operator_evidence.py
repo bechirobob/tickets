@@ -53,6 +53,8 @@ def restore_deploy(raw):
 
 
 def restore_workflow(raw):
+    from test_code_release import shuko_flyer_historical_workflow
+    raw = shuko_flyer_historical_workflow(shadow.WORKFLOW, raw)
     digest = lambda value: hashlib.sha1(b'blob ' + str(len(value)).encode() + b'\0' + value).hexdigest()
     if digest(raw) != WORKFLOW_BLOB:
         return raw
@@ -240,6 +242,8 @@ class ContextAndWorkflowTests(unittest.TestCase):
 
     def test_workflow_preserves_all_other_release_steps_and_permissions(self):
         raw = (Path(__file__).resolve().parents[2]/shadow.WORKFLOW).read_bytes()
+        from test_code_release import shuko_flyer_historical_workflow
+        raw = shuko_flyer_historical_workflow(shadow.WORKFLOW, raw)
         digest = lambda value: hashlib.sha1(b'blob ' + str(len(value)).encode() + b'\0' + value).hexdigest()
         self.assertEqual(digest(raw), WORKFLOW_BLOB)
         self.assertEqual(digest(restore_workflow(raw)), BASE_WORKFLOW_BLOB)
