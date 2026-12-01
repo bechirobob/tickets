@@ -184,7 +184,7 @@ for (const [entrypoint, implementation] of [['CJS', pluginCjs], ['ESM', pluginEs
 test('legacy callable and modern minimatch imports share the patched matching behavior', async () => {
   const legacy = require('minimatch');
   const modern = await import('minimatch');
-  assert.equal(require('@becoreops/minimatch-engine/package.json').version, '11.0.5');
+  assert.equal(require('@becoreops/minimatch-engine/package.json').version, '11.0.10');
   for (const match of [legacy, legacy.minimatch, modern.default, modern.minimatch]) {
     for (const [file, pattern, expected] of [
       ['src/a.ts', 'src/*.{js,ts}', true], ['src/a.ts', '**/*.js', false],
