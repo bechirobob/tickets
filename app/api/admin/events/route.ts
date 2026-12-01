@@ -3,6 +3,7 @@ import { hasPermission, mutationHasValidOrigin, readAdminSession, recordAudit, r
 import { notifyEventAttendees } from "../../../../lib/notifications";
 import { isEventColourScheme } from "../../../../lib/event-presentation";
 import { normalizeEventTagline, assertOriginalEventTagline } from "../../../../lib/event-copy";
+import { isTablePackage } from "../../../../lib/ticket-tiers";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,7 @@ type TierInput = {
   salesOpenAt?: string | null;
   salesCloseAt?: string | null;
   roomBadge?: "VIP" | null;
+  isTable?: boolean;
 };
 
 function validDate(value: unknown, optional = false): string | null {
@@ -68,7 +70,7 @@ export async function GET(request: Request) {
              tier.capacity_admissions AS capacityAdmissions,
              tier.max_units_per_order AS maxUnitsPerOrder, tier.status,
              tier.sales_open_at AS salesOpenAt, tier.sales_close_at AS salesCloseAt,
-             tier.sort_order AS sortOrder, tier.room_badge AS roomBadge,
+             tier.sort_order AS sortOrder, tier.room_badge AS roomBadge, tier.is_table AS isTable,
              COALESCE(SUM(CASE
                WHEN reservation.status = 'consumed' THEN reservation.admission_count
                WHEN reservation.status = 'held' AND reservation.expires_at > ? THEN reservation.admission_count
@@ -78,7 +80,13 @@ export async function GET(request: Request) {
       GROUP BY tier.id ORDER BY tier.event_slug, tier.sort_order, tier.name
     `).bind(new Date().toISOString()).all<Record<string, unknown>>(),
   ]);
-  return Response.json({ events: events.results.map((event) => ({ ...event, tiers: tiers.results.filter((tier) => tier.eventSlug === event.slug) })) }, { headers: { "cache-control": "no-store" } });
+  return Response.json({
+    events: events.results.map((event) => ({
+      ...event,
+      tiers: tiers.results.filter((tier) => tier.eventSlug === event.slug)
+        .map((tier) => ({ ...tier, isTable: Boolean(tier.isTable) })),
+    })),
+  }, { headers: { "cache-control": "no-store" } });
 }
 
 export async function PATCH(request: Request) {
@@ -169,12 +177,18 @@ export async function PATCH(request: Request) {
       const tierSalesCloseAt = validDate(tier.salesCloseAt, true);
       if (tierSalesOpenAt && (tierSalesCloseAt ?? salesCloseAt) <= tierSalesOpenAt) throw new Error("Tier sales must close after they open.");
       if (tierSalesCloseAt && tierSalesCloseAt > startsAt) throw new Error("Tier sales cannot close after the event starts.");
+      if (tier.isTable !== undefined && typeof tier.isTable !== "boolean") throw new Error("Choose a valid ticket package type.");
+      const name = text(tier.name, "ticket tier name", 80);
+      const isTable = isTablePackage(code, name, tier.isTable);
       normalizedTiers.push({
-        id, code, name: text(tier.name, "ticket tier name", 80),
+        id, code, name,
         description: text(tier.description, "ticket tier description", 240),
         priceMinor, admissionsPerUnit, capacityAdmissions, maxUnitsPerOrder, status,
         salesOpenAt: tierSalesOpenAt, salesCloseAt: tierSalesCloseAt,
         roomBadge: tier.roomBadge === "VIP" ? "VIP" : null,
+        hasRoomBadge: tier.roomBadge !== undefined,
+        isTable,
+        tableOverride: !isTable && tier.isTable === undefined ? null : Number(isTable),
         sortOrder: index,
       });
     }
@@ -204,19 +218,23 @@ export async function PATCH(request: Request) {
         INSERT INTO event_ticket_tiers (
           id, event_slug, code, name, description, price_minor, admissions_per_unit,
           capacity_admissions, max_units_per_order, status, sales_open_at, sales_close_at,
-          room_badge, sort_order, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          room_badge, is_table, sort_order, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET code = excluded.code, name = excluded.name,
           description = excluded.description, price_minor = excluded.price_minor,
           admissions_per_unit = excluded.admissions_per_unit,
           capacity_admissions = excluded.capacity_admissions,
           max_units_per_order = excluded.max_units_per_order, status = excluded.status,
           sales_open_at = excluded.sales_open_at, sales_close_at = excluded.sales_close_at,
-          room_badge = excluded.room_badge, sort_order = excluded.sort_order, updated_at = excluded.updated_at
+          is_table = COALESCE(?, event_ticket_tiers.is_table),
+          room_badge = CASE WHEN COALESCE(?, event_ticket_tiers.is_table) = 1 THEN 'VIP'
+                            WHEN ? THEN ? ELSE event_ticket_tiers.room_badge END,
+          sort_order = excluded.sort_order, updated_at = excluded.updated_at
       `).bind(
         tier.id, slug, tier.code, tier.name, tier.description, tier.priceMinor,
         tier.admissionsPerUnit, tier.capacityAdmissions, tier.maxUnitsPerOrder, tier.status,
-        tier.salesOpenAt, tier.salesCloseAt, tier.roomBadge, tier.sortOrder, now, now,
+        tier.salesOpenAt, tier.salesCloseAt, tier.isTable ? "VIP" : tier.roomBadge, Number(tier.isTable), tier.sortOrder, now, now,
+        tier.tableOverride, tier.tableOverride, Number(tier.hasRoomBadge), tier.roomBadge,
       )),
       ...existing.results.filter((tier) => !activeIds.has(tier.id)).map((tier) => env.DB.prepare("UPDATE event_ticket_tiers SET status = 'hidden', updated_at = ? WHERE id = ? AND event_slug = ?").bind(now, tier.id, slug)),
       // Event availability is checked at admission. Editing metadata must never

@@ -27,7 +27,7 @@ export async function GET(request: Request) {
   const [settings, tiers] = await Promise.all([
     readEventTablePaymentSettings(env.DB, slug),
     env.DB.prepare(`SELECT id,name,price_minor AS priceMinor FROM event_ticket_tiers
-      WHERE event_slug=? AND room_badge='VIP' AND status<>'hidden' AND price_minor>0 ORDER BY sort_order,id`)
+      WHERE event_slug=? AND is_table=1 AND status<>'hidden' AND price_minor>0 ORDER BY sort_order,id`)
       .bind(slug).all<{id:string;name:string;priceMinor:number}>(),
   ]);
   return respond({ settings, tiers: tiers.results, seevReady: eventSeeVMomoVerified(env, Boolean(event.isTestEvent)) });
@@ -66,7 +66,7 @@ export async function PATCH(request: Request) {
       WHERE e.slug=? AND e.archived_at IS NULL AND e.removed_at IS NULL AND e.starts_at=?
         AND (SELECT revision FROM event_table_payment_settings WHERE event_slug=e.slug) IS ?
         AND NOT EXISTS (SELECT 1 FROM json_each(?) t WHERE NOT EXISTS (SELECT 1 FROM event_ticket_tiers tier
-          WHERE tier.id=t.value AND tier.event_slug=e.slug AND tier.room_badge='VIP' AND tier.price_minor>0 AND tier.status<>'hidden'))
+          WHERE tier.id=t.value AND tier.event_slug=e.slug AND tier.is_table=1 AND tier.price_minor>0 AND tier.status<>'hidden'))
       ON CONFLICT(event_slug) DO UPDATE SET momo_provider=excluded.momo_provider,deposit_tier_ids_json=excluded.deposit_tier_ids_json,
         balance_due_at=excluded.balance_due_at,revision=excluded.revision,updated_at=excluded.updated_at`)
       .bind(body.momoProvider, tierJson, balanceDueAt, revision, now, slug, event.startsAt, body.revision, tierJson),

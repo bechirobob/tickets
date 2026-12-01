@@ -12,7 +12,7 @@ import { useSearchParams } from "next/navigation";
 import { ActionButton } from "../../action";
 import type { CuratedEvent } from "../../events";
 import { eventPresentationStyle } from "../../../lib/event-presentation";
-import { formatGhanaCedis, type TicketTier } from "../../../lib/ticket-tiers";
+import { formatGhanaCedis, isTablePackage, type TicketTier } from "../../../lib/ticket-tiers";
 import { trackProductMetric } from "../../../lib/client-analytics";
 import { formatTableDeadline, tableDepositQuote, type EventTablePaymentSettings } from "../../../lib/event-table-payment-policy";
 
@@ -78,7 +78,7 @@ export default function CheckoutForm({ installmentStepMinor, tablePaymentOptions
   const discountMinor=activeCoupon?.discountMinor??0;
   const feeMinor = useMemo(() => Math.round((ticketTotalMinor-discountMinor) * feePercent / 100), [ticketTotalMinor,discountMinor,feePercent]);
   const totalMinor = ticketTotalMinor-discountMinor+feeMinor;
-  const tableDeposit = paymentMethod === "mobile_money" && selectedTier.roomBadge === "VIP"
+  const tableDeposit = paymentMethod === "mobile_money" && selectedTier.isTable === true
     ? tableDepositQuote(tablePaymentOptions ?? null, selectedTier.recordId, totalMinor) : null;
   const stepMinor = tableDeposit?.dueMinor ?? installmentStepMinor;
   const dueMinor = stepMinor && paymentChoice === "installment" ? Math.min(totalMinor, stepMinor) : totalMinor;
@@ -204,12 +204,14 @@ export default function CheckoutForm({ installmentStepMinor, tablePaymentOptions
     setMessage(""); setInvalidField(null);
   }
 
-  const tableTier = (tier: TicketTier) => /^table\b/iu.test(tier.name);
+  const tableTier = (tier: TicketTier) => isTablePackage(tier.id, tier.name, tier.isTable);
 
   function renderTier(tier: TicketTier) {
     const selected = tier.id === selectedTier.id && (!isShuko || quantity > 0);
     const soldOut = tier.status !== "available";
-    const isTable = isShuko && tableTier(tier);
+    const isTable = tableTier(tier);
+    const isVip = isTable || tier.roomBadge === "VIP";
+    const shukoVip = isVip ? <em className="checkout-tier__vip"><Gem size={11} aria-hidden="true" /> VIP included</em> : null;
     const units = selected ? quantity : 0;
     const price = tier.status === "sold_out" ? "Sold out" : tier.status === "upcoming" ? "Sales soon" : tier.status === "closed" ? "Sales closed" : formatGhanaCedis(tier.priceMinor);
     function changeUnits(next: number) {
@@ -219,11 +221,11 @@ export default function CheckoutForm({ installmentStepMinor, tablePaymentOptions
     if (isShuko) return (
       <div className={`shuko-pick-row${selected ? " is-picked" : ""}${soldOut ? " sold-out" : ""}${isTable ? " is-table" : ""}`} key={tier.id}>
         {isTable ? <button type="button" className="shuko-table-choice" aria-pressed={selected} disabled={!ready || soldOut} onClick={() => { if (!selected) changeUnits(1); }}>
-          <span><strong>{tier.name}</strong><small>{tier.admissionsPerUnit} tickets included</small></span>
+          <span><strong>{tier.name}</strong><small>{tier.admissionsPerUnit} tickets included</small>{shukoVip}</span>
           <span className="shuko-pick-price"><b>{price}</b>{!soldOut && <small>Table price</small>}</span>
           <ChevronRight size={17} aria-hidden="true" />
         </button> : <>
-          <span><strong>{tier.name}</strong><small>{tier.admissionsPerUnit === 1 ? "1 ticket · per person" : `${tier.admissionsPerUnit} tickets · whole group`}</small></span>
+          <span><strong>{tier.name}</strong><small>{tier.admissionsPerUnit === 1 ? "1 ticket · per person" : `${tier.admissionsPerUnit} tickets · whole group`}</small>{shukoVip}</span>
           <b className="shuko-pick-price">{price}</b>
         </>}
         {!soldOut && (!isTable || selected) && <div className="shuko-quantity" role="group" aria-label={`${tier.name} quantity`}>
@@ -244,7 +246,7 @@ export default function CheckoutForm({ installmentStepMinor, tablePaymentOptions
           onClick={() => chooseTier(tier.id)}
         >
           <i aria-hidden="true" />
-          <span><strong>{tier.name}</strong><small>{tier.description}{tier.admissionsPerUnit > 1 ? ` · Admits ${tier.admissionsPerUnit}` : ""}</small>{tier.roomBadge === "VIP" ? <em className="checkout-tier__vip"><Gem size={11} /> VIP badge + a private line to the host when concierge is open</em> : null}</span>
+          <span><strong>{tier.name}</strong><small>{tier.description}{tier.admissionsPerUnit > 1 ? ` · Admits ${tier.admissionsPerUnit}` : ""}</small>{isVip ? <em className="checkout-tier__vip"><Gem size={11} aria-hidden="true" /> VIP badge + a private line to the host when concierge is open</em> : null}</span>
           <b>{price}</b>
         </button>
         {selected && !soldOut && (

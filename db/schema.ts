@@ -555,9 +555,12 @@ export const eventTicketTiers = sqliteTable("event_ticket_tiers", {
   salesOpenAt: text("sales_open_at"),
   salesCloseAt: text("sales_close_at"),
   sortOrder: integer("sort_order").notNull().default(0),
+  roomBadge: text("room_badge", { enum: ["VIP"] }),
+  isTable: integer("is_table", { mode: "boolean" }).notNull().default(false),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (table) => [
+  check("event_ticket_tiers_is_table", sql`${table.isTable} IN (0,1)`),
   uniqueIndex("event_ticket_tiers_event_code_unique").on(table.eventSlug, table.code),
   index("event_ticket_tiers_event_idx").on(table.eventSlug, table.status, table.sortOrder),
 ]);
