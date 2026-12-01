@@ -154,6 +154,42 @@ describe('Operations Center audit regressions', () => {
     expect((await editEvent(req('events', cookie, { ...draft, scheduleStatus: 'confirmed', tiers: [tiers[0], { ...tiers[0], code: 'second' }] }, 'PATCH'))).status).toBe(400);
     expect((await editEvent(req('events', cookie, { ...draft, scheduleStatus: 'confirmed', tiers: [{ ...tiers[0], id: 'unrelated-tier' }] }, 'PATCH'))).status).toBe(400);
   });
+  it('round-trips table VIP and manual Room grades through the event editor', async () => {
+    const cookie = await staff('curator');
+    const organizer = await staff('organizer');
+    const slug = await seed();
+    const draft = await eventDraft(cookie, slug);
+    const [general] = draft.tiers as Array<Record<string, unknown>>;
+    const newTier = { ...general, id: undefined };
+    const tiers = [
+      general,
+      { ...newTier, code: 'garden-booth', name: 'Garden Booth', admissionsPerUnit: 3, isTable: true, roomBadge: null },
+      { ...newTier, code: 'table-for-3', name: 'Table for 3', admissionsPerUnit: 3, isTable: false, roomBadge: null },
+      { ...newTier, code: 'vip-access', name: 'VIP Access', isTable: false, roomBadge: 'VIP' },
+    ];
+    const save = (event: object, actor = cookie) => editEvent(req('events', actor, event, 'PATCH'));
+    expect((await save({ ...draft, tiers }, organizer)).status).toBe(403);
+    expect((await eventDraft(cookie, slug)).tiers).toHaveLength(1);
+    const response = await save({ ...draft, tiers });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ saved: true, slug });
+
+    const saved = await eventDraft(cookie, slug);
+    const savedTiers = saved.tiers as Array<Record<string, unknown>>;
+    expect(savedTiers).toMatchObject([
+      { code: 'general', isTable: false, roomBadge: null },
+      { code: 'garden-booth', isTable: true, roomBadge: 'VIP' },
+      { code: 'table-for-3', isTable: true, roomBadge: 'VIP' },
+      { code: 'vip-access', isTable: false, roomBadge: 'VIP' },
+    ]);
+    const legacyTiers = savedTiers.map(tier => tier.code === 'garden-booth'
+      ? { ...tier, isTable: undefined, name: 'Garden Alcove', roomBadge: null }
+      : tier);
+    expect((await save({ ...saved, tiers: legacyTiers })).status).toBe(200);
+    expect((await eventDraft(cookie, slug)).tiers).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'garden-booth', name: 'Garden Alcove', isTable: true, roomBadge: 'VIP' }),
+    ]));
+  });
   it('shows return requests and excludes stale devices and free RSVPs from paid order counts', async () => {
     const cookie = await staff(); const slug = await seed(); const ticket = await booking(slug); await booking(slug, 'rsvp');
     await env.DB.batch([

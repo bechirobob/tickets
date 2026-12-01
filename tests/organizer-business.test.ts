@@ -208,6 +208,70 @@ describe('organizer business suite',()=>{
   expect((await send(f.cookie,await tierEdit(f))).status).toBe(409);
  });
 
+ it('saves, preserves and duplicates organizer table classification and VIP badges through the route', async () => {
+  const event = await fixture();
+  const outsider = await staff();
+  const send = (body: object, cookie = event.cookie) => POST(new Request(`${origin}/api/organizer/business`, {
+   method: 'POST', headers: { cookie, origin, 'content-type': 'application/json' }, body: JSON.stringify(body),
+  }));
+  async function readTiers(slug = event.slug) {
+   const response = await GET(req(event.cookie, 'tickets', slug));
+   expect(response.status).toBe(200);
+   return (await response.json() as { tiers: Array<Record<string, unknown>> }).tiers;
+  }
+
+  const newTier = { ...await tierEdit(event), id: undefined };
+  const customTable = {
+   ...newTier, code: 'garden-banquette', name: 'Garden Banquette', description: 'Three admissions',
+   admissionsPerUnit: 3, capacity: 12, priceMinor: 40000, isTable: true, roomBadge: null,
+  };
+  expect((await send(customTable, outsider.cookie)).status).toBe(403);
+  expect((await send(customTable)).status).toBe(200);
+  expect((await send({
+   ...newTier, code: 'premium-access', name: 'Premium Access', isTable: false, roomBadge: 'VIP',
+  })).status).toBe(200);
+  expect((await send({
+   ...newTier, code: 'friend-pack', name: 'Friend Pack', description: 'Two admissions',
+   admissionsPerUnit: 2, isTable: false, roomBadge: null,
+  })).status).toBe(200);
+
+  const classes = [
+   expect.objectContaining({ code: 'garden-banquette', isTable: true, roomBadge: 'VIP' }),
+   expect.objectContaining({ code: 'premium-access', isTable: false, roomBadge: 'VIP' }),
+   expect.objectContaining({ code: 'friend-pack', isTable: false, roomBadge: null }),
+  ];
+  const tiers = await readTiers();
+  expect(tiers).toEqual(expect.arrayContaining(classes));
+  const table = tiers.find(tier => tier.code === 'garden-banquette')!;
+  await issueComplimentary(env.DB, event.session, comp(event, { tierId: table.id, quantity: 3 }));
+
+  const legacyEdit = {
+   ...table, action: 'ticket_save', eventSlug: event.slug,
+   description: 'Three admissions near the garden', isTable: undefined,
+  };
+  expect((await send(legacyEdit)).status).toBe(200);
+  const updated = (await readTiers()).find(tier => tier.id === table.id)!;
+  expect(updated).toMatchObject({
+   isTable: true, roomBadge: 'VIP', description: legacyEdit.description, allocated: 3,
+  });
+  expect((await send({
+   ...updated, action: 'ticket_save', eventSlug: event.slug, isTable: false, roomBadge: 'VIP',
+  })).status).toBe(409);
+  expect((await readTiers()).find(tier => tier.id === table.id)).toEqual(updated);
+
+  const duplicate = await send({
+   action: 'duplicate', eventSlug: event.slug, title: 'Garden next edition',
+   startsAt: future(30), endsAt: future(31), mutationId: crypto.randomUUID(),
+  });
+  expect(duplicate.status).toBe(200);
+  const { eventSlug } = await duplicate.json() as { eventSlug: string };
+  expect(eventSlug).toEqual(expect.any(String));
+  expect(eventSlug).not.toBe(event.slug);
+  expect(await readTiers(eventSlug)).toEqual(expect.arrayContaining(classes));
+  expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM orders WHERE event_slug = ?')
+   .bind(eventSlug).first()).toEqual({ count: 0 });
+ });
+
  it('scopes every report and mutation and does not fetch contact lists by default',async()=>{const a=await fixture(),b=await fixture();await issueComplimentary(env.DB,b.session,comp(b,{email:'private@example.com'}));for(const section of ['money','guests','questions','team','promote','tickets'])expect((await GET(req(a.cookie,section,b.slug))).status,section).toBe(403);const guests=await readGuests(env.DB,b.session,b.slug,new URLSearchParams());expect(guests.rows).toEqual([]);const audience=await readAudience(env.DB,a.session,new URLSearchParams({show:'1'}));expect(JSON.stringify(audience)).not.toContain('private@example.com');expect((await GET(req(a.cookie,'events','all'))).status).toBe(200);await expect(issueComplimentary(env.DB,a.session,comp(b))).rejects.toThrow('not assigned');});
  it('reserves complimentary admissions once under retry and capacity races, including queued confirmations',async()=>{const f=await fixture(3),body=comp(f);const results=await Promise.all([issueComplimentary(env.DB,f.session,body),issueComplimentary(env.DB,f.session,body)]);expect(results[0].reference).toBe(results[1].reference);await expect(issueComplimentary(env.DB,f.session,comp(f,{email:'second@example.com'}))).rejects.toThrow('capacity');expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM tickets WHERE event_slug=?').bind(f.slug).first()).toEqual({n:2});expect((await readMoney(env.DB,f.session,f.slug)).totals).toMatchObject({collectedMinor:0});const rows=(await readGuests(env.DB,f.session,f.slug,new URLSearchParams({show:'1'}))).rows;expect(rows).toHaveLength(1);const detail=await guestDetails(env.DB,f.session,f.slug,'order',String(rows[0].id));expect(detail.confirmation).toMatchObject({status:'pending'});expect(JSON.stringify(detail)).not.toContain('qr_token');await expect(issueComplimentary(env.DB,f.session,{...body,quantity:1})).rejects.toThrow('request changed');});
  it('keeps complimentary admissions out of paid sales across an analytics reset without changing live access',async()=>{
