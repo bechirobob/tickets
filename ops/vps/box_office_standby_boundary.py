@@ -220,6 +220,26 @@ def allow_shuko_visual_cloudflare(root, *, repository, ref, event, before, head)
     return False
 
 
+SHUKO_DISCOVERY_LIVE = '0123541cbed6a9192e8bee409364f5b290300bc3'
+SHUKO_DISCOVERY_LIVE_TREE = '5eca8f0bf4dd03e63b4e8e63be5be4ce2f6538c7'
+SHUKO_DISCOVERY_SNAPSHOT = '59501e45eee8baa86201b5f9e28b36b52894526d'
+SHUKO_DISCOVERY_SNAPSHOT_TREE = '0479bf9cde8f4f46072251ab741f9601ea1cdb7c'
+SHUKO_DISCOVERY_CONTROLS = frozenset({
+    'ops/vps/code-release.py', 'ops/vps/test_code_release.py',
+    'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py',
+})
+
+
+def allow_shuko_discovery_cloudflare(root, **context):
+    live = SHUKO_DISCOVERY_LIVE
+    if (git(root, 'cat-file', '-e', live + '^{commit}', statuses=(0, 128)).returncode != 0
+            or not ancestor(root, live, context['head'])):
+        return True
+    return allow_cloudflare(root, **context, base=live, base_tree=SHUKO_DISCOVERY_LIVE_TREE,
+                            snapshot=SHUKO_DISCOVERY_SNAPSHOT, snapshot_tree=SHUKO_DISCOVERY_SNAPSHOT_TREE,
+                            controls=SHUKO_DISCOVERY_CONTROLS)
+
+
 def main():
     try:
         context = dict(repository=os.environ['GITHUB_REPOSITORY'],
@@ -256,6 +276,8 @@ def main():
             allowed = allow_shuko_paid_cloudflare(Path.cwd(), **context)
         if allowed:
             allowed = allow_shuko_visual_cloudflare(Path.cwd(), **context)
+        if allowed:
+            allowed = allow_shuko_discovery_cloudflare(Path.cwd(), **context)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact Box Office VPS-only release; Cloudflare untouched.')

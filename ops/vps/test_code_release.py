@@ -18263,5 +18263,48 @@ class ShukoVisualScopeTests(unittest.TestCase):
             release.verify_shuko_visual_host_scope('1' * 40, changes, proof, **flags)
 
 
+class ShukoDiscoveryScopeTests(unittest.TestCase):
+    def test_only_the_reviewed_manual_discovery_repair_passes_host_preflight(self):
+        branch = release.SHUKO_DISCOVERY_BRANCH
+        expected = release.SHUKO_DISCOVERY_LIVE
+        changes = sorted(release.SHUKO_DISCOVERY_CHANGED)
+        flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared=False)
+        candidate = {
+            'head_branch': branch, 'event': 'workflow_dispatch', 'schema': 'tickets-parallel-candidate/v2',
+            'workflow_blob': release.SHUKO_DISCOVERY_WORKFLOW_BLOB,
+        }
+        proof = {'candidateVerification': candidate}
+        release.verify_shuko_discovery_host_scope(expected, changes, proof, **flags)
+        self.assertTrue(release.admitted_parallel_ref('workflow_dispatch', branch))
+        self.assertFalse(release.admitted_parallel_ref('push', branch))
+        for key, value in {
+            'head_branch': release.SHUKO_VISUAL_BRANCH, 'event': 'push',
+            'schema': 'tickets-parallel-candidate-retry/v3', 'workflow_blob': '0' * 40,
+        }.items():
+            with self.subTest(key=key), self.assertRaisesRegex(release.ReleaseError, 'browser evidence'):
+                release.verify_shuko_discovery_host_scope(
+                    expected, changes, {'candidateVerification': candidate | {key: value}}, **flags)
+        with self.assertRaisesRegex(release.ReleaseError, 'browser evidence'):
+            release.verify_shuko_discovery_host_scope(release.SHUKO_VISUAL_LIVE, changes, proof, **flags)
+
+    def test_discovery_repair_rejects_extra_source_and_configuration(self):
+        expected = release.SHUKO_DISCOVERY_LIVE
+        changes = sorted(release.SHUKO_DISCOVERY_CHANGED)
+        flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared=False)
+        proof = {'candidateVerification': {
+            'head_branch': release.SHUKO_DISCOVERY_BRANCH,
+            'event': 'workflow_dispatch', 'schema': 'tickets-parallel-candidate/v2',
+            'workflow_blob': release.SHUKO_DISCOVERY_WORKFLOW_BLOB,
+        }}
+        for key in flags:
+            with self.subTest(key=key), self.assertRaisesRegex(release.ReleaseError, 'preserve credentials'):
+                release.verify_shuko_discovery_host_scope(expected, changes, proof, **(flags | {key: True}))
+        for extra in ('app/api/payments/initialize/route.ts', 'lib/seevplus.ts', 'drizzle/9999_other.sql', changes[0]):
+            with self.subTest(extra=extra), self.assertRaisesRegex(release.ReleaseError, 'preserve credentials'):
+                release.verify_shuko_discovery_host_scope(expected, changes + [extra], proof, **flags)
+        with self.assertRaisesRegex(release.ReleaseError, 'preserve credentials'):
+            release.verify_shuko_discovery_host_scope(expected, changes[:-1], proof, **flags)
+
+
 if __name__ == "__main__":
     unittest.main()
