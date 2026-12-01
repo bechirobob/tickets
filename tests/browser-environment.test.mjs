@@ -120,6 +120,16 @@ test('ordinary deployment excludes only the finite reviewed tooling paths withou
   const standbyPaths = ['ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py', 'ops/vps/recovery_maintenance_test_support.py', 'ops/vps/test_audit_readiness.py'];
   const standby = gitBlob(currentWorkflow) !== previousOverlay;
   if (standby) {
+    if (gitBlob(currentWorkflow) === 'cd4f7ecf5848b1da6991911b23faf5cc1e00d447') {
+      const seevPolicyStart = '          # Begin the one-release Seev policy merge check.\n';
+      const seevPolicyEnd = '          # End the one-release Seev policy merge check.\n';
+      const parts = currentWorkflow.split(seevPolicyStart);
+      assert.equal(parts.length, 2);
+      const policyAndRest = parts[1].split(seevPolicyEnd);
+      assert.equal(policyAndRest.length, 2);
+      currentWorkflow = parts[0] + policyAndRest[1];
+      assert.equal(gitBlob(currentWorkflow), '4de9bb14777c0d418def63d9aafacda63fb987be');
+    }
     if (gitBlob(currentWorkflow) === '4de9bb14777c0d418def63d9aafacda63fb987be') {
       const shukoPaths = "      - 'tests/e2e/shuko-announcement.spec.ts'\n      - 'ops/vps/test_shuko_release.py'\n";
       assert.equal(currentWorkflow.split(shukoPaths).length, 2);
