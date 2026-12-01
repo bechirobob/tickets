@@ -71,6 +71,7 @@ export default function EventExplorer({ events, full = false, featuredSlug }: { 
   }
 
   return <div className={`drop-explorer discovery-explorer${full ? " drop-explorer--full" : ""}`}>
+    <h2 className="sr-only">Event results</h2>
     {full ? <label className="discovery-search"><Search size={19} aria-hidden="true" /><span className="sr-only">Search events, artists or venues</span><input ref={searchInput} type="search" disabled={!ready} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Search events, artists or venues" /></label> : null}
     <div className="drop-controls" aria-label="Filter The Drop">
       <SegmentedControl className="discovery-window" role="group" aria-label="When">
@@ -116,7 +117,7 @@ export default function EventExplorer({ events, full = false, featuredSlug }: { 
           <ActionLink href={`/event/${event.slug}`} variant="text" icon={null} aria-label={`See ${event.title}`}>View event</ActionLink>
         </div>
       </article>)}
-    </div> : <div className="drop-no-match"><h2 className="sr-only">Event results</h2><CalendarDays size={22} aria-hidden="true" /><h3>Even Accra has a quiet corner.</h3><p>No nights match just yet. Try another date, area or music style.</p><button type="button" onClick={clearFilters}>Show all upcoming nights</button></div>}
+    </div> : <div className="drop-no-match"><CalendarDays size={22} aria-hidden="true" /><h3>Even Accra has a quiet corner.</h3><p>No nights match just yet. Try another date, area or music style.</p><button type="button" onClick={clearFilters}>Show all upcoming nights</button></div>}
 
     {full && pageCount > 1 ? <nav className="drop-pagination" aria-label="Event pages"><button type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}><ArrowLeft size={15} /> Previous</button><span>{currentPage + 1} of {pageCount}</span><button type="button" disabled={currentPage >= pageCount - 1} onClick={() => setPage(currentPage + 1)}>Next <ArrowRight size={15} /></button></nav> : null}
   </div>;
