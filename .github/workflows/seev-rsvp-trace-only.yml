@@ -1,0 +1,58 @@
+name: Inspect saved Safari RSVP failure
+on:
+  push:
+    branches: ['checks/seev-rsvp-trace-only']
+permissions:
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read exact failed diagnostic artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: '15526704127'
+          path: ${{ runner.temp }}/rsvp-evidence
+          merge-multiple: true
+          run-id: '46720161202'
+          github-token: ${{ github.token }}
+      - name: Summarize only the isolated RSVP control
+        env:
+          EVIDENCE: ${{ runner.temp }}/rsvp-evidence
+        run: |
+          python3 - <<'PY'
+          import collections, json, os, re, zipfile
+          from pathlib import Path
+          paths = [p for p in Path(os.environ['EVIDENCE']).rglob('trace.zip') if p.parent.name.endswith('mobile-webkit-repeat1') and 'cancellation-is-deliberate' in p.parent.name]
+          assert len(paths) == 1
+          context = paths[0].with_name('error-context.md').read_text()
+          for line in context.splitlines():
+              if any(x in line for x in ('Cancel RSVP','Manage RSVP','Show my QR passes','The Weekend Braai','Cancelled')):
+                  print(line.strip()[:140])
+          with zipfile.ZipFile(paths[0]) as trace:
+              for name in trace.namelist():
+                  if not name.endswith('.trace'): continue
+                  with trace.open(name) as stream:
+                      for raw in stream:
+                          item = json.loads(raw)
+                          kind = item.get('type')
+                          if kind == 'before' and item.get('method') == 'click':
+                              sel = item.get('params',{}).get('selector','')
+                              if any(x in sel for x in ('registration-manage','Cancel RSVP')): print('Click', item.get('callId'), sel[:160])
+                          if kind == 'after' and item.get('error'):
+                              msg = str(item['error'])
+                              if 'Timeout' in msg: print('Timeout at', item.get('callId'))
+                          if kind == 'frame-snapshot':
+                              snapshot = item.get('snapshot',{})
+                              packed = snapshot.get('html')
+                              def scan(node):
+                                  if not isinstance(node, list): return []
+                                  out = []
+                                  if len(node) >= 2 and isinstance(node[0],str) and node[0].lower()=='details' and isinstance(node[1],dict) and 'registration-manage' in str(node[1].get('class','')):
+                                      out.append('open' if 'open' in node[1] else 'closed')
+                                  for child in node: out.extend(scan(child))
+                                  return out
+                              controls = scan(packed)
+                              if controls: print('Disclosure',snapshot.get('snapshotName'),','.join(controls))
+          PY
