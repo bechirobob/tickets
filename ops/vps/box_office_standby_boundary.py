@@ -46,6 +46,7 @@ SHUKO_CONTROLS = frozenset({
     'ops/vps/parallel_candidate.py',
     'ops/vps/recovery_maintenance_test_support.py',
     'ops/vps/test_code_release.py',
+    'ops/vps/test_operator_evidence.py',
     'ops/vps/test_parallel_candidate.py',
     'ops/vps/test_shuko_release.py',
     'tests/browser-environment.test.mjs',
@@ -250,6 +251,8 @@ SHUKO_FLYER_CONTROL_PATHS = frozenset({
     'ops/vps/box_office_standby_boundary.py',
     'ops/vps/code-release.py',
     'ops/vps/parallel_candidate.py',
+    'ops/vps/test_parallel_candidate.py',
+    'ops/vps/test_code_release.py',
     'ops/vps/test_shuko_flyer_scope.py',
     'scripts/prepare-shuko-flyer-fixture.mjs',
     'tests/e2e/shuko-checkout-flyer.spec.ts',
@@ -258,7 +261,8 @@ SHUKO_FLYER_CONTROL_PATHS = frozenset({
 
 
 def allow_shuko_flyer_cloudflare(root, *, repository, ref, event, before, head):
-    if not ancestor(root, SHUKO_FLYER_MAIN, before):
+    if (git(root, 'cat-file', '-e', SHUKO_FLYER_MAIN + '^{commit}', statuses=(0, 128)).returncode != 0
+            or not ancestor(root, SHUKO_FLYER_MAIN, before)):
         return True
     main, prior, current = map(lambda rev: tree(root, rev), (SHUKO_FLYER_MAIN, before, head))
     controls_pending = changed_paths(main, prior) == SHUKO_FLYER_CONTROL_PATHS

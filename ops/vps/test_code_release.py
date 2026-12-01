@@ -1202,6 +1202,7 @@ NODE_SECURITY_TEST_OVERLAY = {'scripts/prepare-registration-browser-fixture.mjs'
  'ops/vps/test_runtime_workflow_contract.py': ('100644', 'c9620eeb200133ee94c76accc5328ecce28b4b75')}
 
 def production_audit_historical_workflow(name, raw):
+    raw = shuko_flyer_historical_workflow(name, raw)
     from recovery_maintenance_test_support import restore_workflow
     raw = restore_workflow(name, raw)
     # Reconstruct only this exact reviewed postactivation caller, never arbitrary YAML.
@@ -1215,6 +1216,7 @@ def production_audit_historical_workflow(name, raw):
 
 
 def historical_node_workflow(name, raw):
+    raw = shuko_flyer_historical_workflow(name, raw)
     from recovery_maintenance_test_support import restore_workflow
     raw = restore_workflow(name, raw)
     raw = parallel_gate_historical_workflow(name, raw)
@@ -2033,6 +2035,7 @@ PARALLEL_GATE_WORKFLOW_REVERSE = {'.github/workflows/tickets-code-release.yml': 
                                                  b'no distributable build output. Its\n'))}
 
 def parallel_gate_historical_workflow(name, raw):
+    raw = shuko_flyer_historical_workflow(name, raw)
     """Reverse only the complete exact approved CI delta for historical assertions."""
     raw = download_retry_historical_workflow(name, raw)
     raw = operator_retry_historical_workflow(name, raw)
@@ -2987,6 +2990,7 @@ DOWNLOAD_RETRY_STAGED_BASE.update({name: value for name, value in TOOL_MAINTENAN
 
 def download_retry_historical_workflow(name, raw):
     """Reverse only an exact reviewed workflow blob, never mutated input."""
+    raw = shuko_flyer_historical_workflow(name, raw)
     if name == '.github/workflows/deploy.yml':
         from test_operator_evidence import restore_deploy
         raw = restore_deploy(raw)
@@ -4111,12 +4115,182 @@ SHUKO_DISCOVERY_TEST_CONTROLS = {
 }
 
 
+# Normalize this one exact successor only; corrupted or unrelated bytes never
+# receive historical test treatment. The flyer admission has its own tests.
+SHUKO_FLYER_OPERATOR_BLOB = 'b48d1613f6f1f498ce48d6c78dd0fcfec39d5085'
+SHUKO_FLYER_TEST_PINS = {
+    'ops/vps/test_operator_evidence.py': ('100644', 'cdb509f39340f49d295c9503e1756940fbf9e48a'),
+    '.github/workflows/browser-audit.yml': ('100644', 'e6232bed90d2ef82469deff76c11243de060bd2f'),
+    '.github/workflows/candidate-parallel-checks.yml': ('100644', '9437b186644e1b44820fd7ae02bd4a129b97269a'),
+    '.github/workflows/tickets-code-release.yml': ('100644', '2bd7a90faa0be58d3ee492c417beb7ba906d8287'),
+    'ops/vps/box_office_standby_boundary.py': ('100644', '691274d33d20c526a9cea01c345be0c2716fa4c4'),
+    'ops/vps/code-release.py': ('100644', 'b48d1613f6f1f498ce48d6c78dd0fcfec39d5085'),
+    'ops/vps/parallel_candidate.py': ('100644', 'f363b06d80a60fa24e9468032e87ac1d29c6fbd6'),
+    'ops/vps/test_parallel_candidate.py': ('100644', 'fa9ea63d1e1c2a134b9c979b97b4b7b0f8f301b1'),
+    'ops/vps/test_shuko_flyer_scope.py': ('100644', 'a853c9d3fcd4ce779a11c2232326f077ad161794'),
+    'scripts/prepare-shuko-flyer-fixture.mjs': ('100644', '8c461948fdd86d4f7b3a40f7d84934ab5dd24449'),
+    'tests/e2e/shuko-checkout-flyer.spec.ts': ('100644', 'f7421dd40fc04343605d0a78006bacba6f3cdb70'),
+    'tests/test_candidate_parallel_workflow.py': ('100644', 'b17ab4599ac333de51d826c303de69ef235a2623'),
+}
+SHUKO_FLYER_ARCHIVE_PINS = {
+    '.github/scripts/verify-audit-control.py': ('100644', '87cd21e095c76efc9e607484b8c0836db9bc58b5'),
+    '.github/scripts/verify-caption-control.py': ('100644', '19366f37243794bba916dd6cff0b7731aaec8f1c'),
+    '.github/workflows/candidate-checks.yml': ('100644', 'fce0c733744bf53af146a1c707d347935ce80fd3'),
+    '.github/workflows/candidate-parallel-checks.yml': ('100644', '9437b186644e1b44820fd7ae02bd4a129b97269a'),
+    '.github/workflows/deploy.yml': ('100644', 'cd4f7ecf5848b1da6991911b23faf5cc1e00d447'),
+    '.github/workflows/tickets-code-release.yml': ('100644', '2bd7a90faa0be58d3ee492c417beb7ba906d8287'),
+    '.github/workflows/tickets-release-operator-checks.yml': ('100644', 'df578c820a2102b6749c2296a1933a47e494f52e'),
+    '.github/workflows/vps-runtime.yml': ('100644', '5451d4327770551a8c02d71dd4ecd4fcef5c7da0'),
+    'ops/email/mailer.py': ('100644', 'e5abf1bda64ea8b3b6829df09eed22bf81ac78bb'),
+    'ops/vps/audit-readiness.py': ('100644', '2cc3374dade0210e76b386ce7387cd51fdc02f05'),
+    'ops/vps/backup.mjs': ('100644', 'ca2c1a0fa1aa4cb075fa0b90d9d46218666c7967'),
+    'ops/vps/becore-tickets-preview.service': ('100644', '889233505917ae749ee276050d7f9060c975ed4a'),
+    'ops/vps/becore-tickets-retention.service': ('100644', '68f4ab992f05742a086f23af7983f9c5561b1b13'),
+    'ops/vps/becore-tickets-retention.timer': ('100644', '7d77baf5059b0fc725976e8d4eceeb53a53ed2ff'),
+    'ops/vps/box_office_standby_boundary.py': ('100644', '691274d33d20c526a9cea01c345be0c2716fa4c4'),
+    'ops/vps/candidate_build.py': ('100644', '5207b85c785f8dff938af5ce32c4a5c38abb7b1c'),
+    'ops/vps/candidate_evidence.py': ('100644', 'd65fcd4941bf8b2b5eb7eadae1e92fcd13d0b3ba'),
+    'ops/vps/code-release.py': ('100644', 'b48d1613f6f1f498ce48d6c78dd0fcfec39d5085'),
+    'ops/vps/initialize-preview.mjs': ('100644', '6171616a2d73ed536aad0896d3016d2d41a6ba95'),
+    'ops/vps/inspect-bounce-codes-readonly.py': ('100644', '6e344e7047c9897047c9dffda27e0f699d25e893'),
+    'ops/vps/inspect-mail-service-readonly.py': ('100644', '819baa97ef82c687c52ed288daf49db6486f0a21'),
+    'ops/vps/install-preview.py': ('100644', '0fb837d72409234a074b2891c784f0f7605e600f'),
+    'ops/vps/journal-limits.conf': ('100644', 'bd9c88d6d78144830b5d4ce26dce2d86825b84e5'),
+    'ops/vps/operator_evidence.py': ('100644', 'c13b14b53d9310c71b9ca99b23fbf1b072471c00'),
+    'ops/vps/parallel_candidate.py': ('100644', 'f363b06d80a60fa24e9468032e87ac1d29c6fbd6'),
+    'ops/vps/parallel_candidate_control.py': ('100644', '28fce119dc22b65780a3461ca5da9d1b435bca46'),
+    'ops/vps/parallel_candidate_retry.py': ('100644', '43ea1f62090fdcf80566de44460d2077b28b71af'),
+    'ops/vps/parallel_candidate_retry_control.py': ('100644', '34c65b714662acaea3e97729fb39b741965e3512'),
+    'ops/vps/prepare-origin.py': ('100644', '8939073562dd7e73073f092a09c3c973003c6b63'),
+    'ops/vps/public_runtime_guard.py': ('100644', '9a9739f1bd88cbd02dc420001efa3de5b85e3538'),
+    'ops/vps/recover-puro-first-host-20261024.py': ('100644', 'e4d2fecee02ad2b24304beec755f1b161ad6b4b0'),
+    'ops/vps/recovery_maintenance.py': ('100644', '8c248256b21378cfa650e98985244351cdbb8c80'),
+    'ops/vps/recovery_maintenance_test_support.py': ('100644', '8bfefce5279a56f5696dfcad474be6df2a52da96'),
+    'ops/vps/restore-backup.mjs': ('100644', '0a05f18c17205ef4c2f59e2d50bd06180035b8c6'),
+    'ops/vps/retention.py': ('100644', '9ab0304f00d2a96fd6fbb8e4c992d96db5eb08a1'),
+    'ops/vps/runtime_release.py': ('100644', '043e310a41ff28d23adc20383c88566b181232a6'),
+    'ops/vps/test_audit_readiness.py': ('100644', 'c2073226f401a3e7840823c744511782fd4a0068'),
+    'ops/vps/test_bounce_codes_readonly.py': ('100644', '6d105f85df2362711ab5b128592d3d3a18342d02'),
+    'ops/vps/test_box_office_standby_boundary.py': ('100644', '247717684f7c1a99ca4d07f409431c762186e3c4'),
+    'ops/vps/test_candidate_build.py': ('100644', '96dd4740c985cddf2e99b6e9dbeeecb194a6062b'),
+    'ops/vps/test_candidate_evidence.py': ('100644', '5683f38b8cb10b02abc687f35be02a8a6749b996'),
+    'ops/vps/test_first_host_recovery.py': ('100644', '9f9579d7ffa30b54249a5126b85f60032c9f7d05'),
+    'ops/vps/test_mail_service_readonly.py': ('100644', 'f02a6d1e30d0dfe464af9d3d4ade87726e67eb94'),
+    'ops/vps/test_mail_upgrade.py': ('100644', 'bed5cdca2491fe06345044f395721d82b09029e0'),
+    'ops/vps/test_operator_evidence.py': ('100644', 'cdb509f39340f49d295c9503e1756940fbf9e48a'),
+    'ops/vps/test_parallel_admission.py': ('100644', 'ec9fc0edd8abc210749b4eb6f962ad8a898dd4a8'),
+    'ops/vps/test_parallel_candidate.py': ('100644', 'fa9ea63d1e1c2a134b9c979b97b4b7b0f8f301b1'),
+    'ops/vps/test_parallel_candidate_control.py': ('100644', '87dac06c7b8f71332e32e89a1e2858d5f849abf6'),
+    'ops/vps/test_parallel_candidate_retry.py': ('100644', 'af3d5e1b510d0f900b138a7fac3987b8d9d1ba3a'),
+    'ops/vps/test_parallel_candidate_retry_control.py': ('100644', 'f52727b48b1e2308ccbd07c0e432ad607875bf20'),
+    'ops/vps/test_parallel_retry_admission.py': ('100644', 'd05626f3051a39d2a787b4da1874c37f95cb0da1'),
+    'ops/vps/test_parallel_source_family.py': ('100644', '54ac92e721b51dda03bca69862816fa78d1c0737'),
+    'ops/vps/test_pink_edition.py': ('100644', 'be26c898ac1e19f7f737dbe5112c5e40b6e90c68'),
+    'ops/vps/test_public_runtime_guard.py': ('100644', 'eb1fd8a6909c7c0634326da1d35c7a4606fbebe7'),
+    'ops/vps/test_recovery_maintenance.py': ('100644', 'ebf88843a6b76f818426c2f41a578d66a89634de'),
+    'ops/vps/test_release_approval.py': ('100644', '48a8e82d6bf64e21a8bd5f99719f6f0d1022de6f'),
+    'ops/vps/test_release_source.py': ('100644', 'ec8a7a5bbbe585941583f50624823b85ec51e586'),
+    'ops/vps/test_retention.py': ('100644', 'f35d71212ec6ae521e3144c57e708297c513dce0'),
+    'ops/vps/test_runtime_packaging.py': ('100644', '6f215f441ff1d9b92b3c870a6f438a54e5ccc1a1'),
+    'ops/vps/test_runtime_release.py': ('100644', '210a2cd8f445c0fc2e0716fa8bcbbe00dbd48a14'),
+    'ops/vps/test_runtime_workflow_contract.py': ('100644', 'e51855add54a576f91744607bf9e7fffd90e1217'),
+    'ops/vps/test_shuko_flyer_scope.py': ('100644', 'a853c9d3fcd4ce779a11c2232326f077ad161794'),
+    'ops/vps/test_shuko_release.py': ('100644', 'acaa6727000df9961991c6e8d96fdffe736873be'),
+    'ops/vps/test_yorkeway_mail_upgrade.py': ('100644', 'e3cfbdcb713204e0c71c13ff40fb3d4eb3bf5c89'),
+    'ops/vps/test_yorkeway_release.py': ('100644', '4ccb75cb49ae7a9604e29986f186dac521ec36e8'),
+    'ops/vps/upgrade-room-mail.py': ('100644', '0f8b77d5bf2ed3df86a17475923cd1ea5a0d1358'),
+    'ops/vps/upgrade-yorkeway-mail.py': ('100644', '9c3fc4896f10e25eb61b7937eea2035b0757ad4f'),
+    'scripts/audit-checkbox-hotfix.py': ('100644', '5313d8cdc4076b36d434fe8017cc0e7b4824e876'),
+    'scripts/audit-release-dependencies.py': ('100644', '47c7951e8db95ac666680bd2bf32fde3f1748c8e'),
+    'scripts/audit-release-manifest.json': ('100644', 'bcb787e744f9fc5fc201e8068d553c1543b35b86'),
+    'scripts/caption-source-manifest.json': ('100644', '1b178a1a371ae047f8bf26498d249e272c11497d'),
+    'scripts/verify-audit-release-source.py': ('100644', '129d7bdbd2d631ad385a9edd7be4ea9895f173cf'),
+    'scripts/verify-caption-source.py': ('100644', 'fa474c5d8cfaad8df53e77004c063e1511ed0b68'),
+    'tests/test_audit_release_dependencies.py': ('100644', '6983998bf40fc1cb424e6dafbb7ba35e5653336d'),
+    'tests/test_audit_release_source.py': ('100644', '6516f3f4b8582d3874ceda34e1fc3e3b799fec8d'),
+    'tests/test_caption_source.py': ('100644', '6871fcc1ab410acaa74d8bd953ac9e0e61f4f670'),
+    'tests/test_checkbox_hotfix_audit.py': ('100644', '421ec5fd992b1ba258e357ff4a65f6c3a647d2ce'),
+}
+
+
+def shuko_flyer_historical_workflow(name, raw):
+    digest = lambda value: release.hashlib.sha1(b'blob ' + str(len(value)).encode() + b'\0' + value).hexdigest()
+    if name not in ('.github/workflows/candidate-parallel-checks.yml', '.github/workflows/tickets-code-release.yml') or digest(raw) != SHUKO_FLYER_TEST_PINS[name][1]:
+        return raw
+    if name == '.github/workflows/candidate-parallel-checks.yml':
+        guard = b" && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/fix/shuko-checkout-flyer-thumbnail')"
+        if raw.count(guard) != 30:
+            raise AssertionError('Exact flyer guard inventory differs')
+        raw, count = re.subn(rb'      - name: Verify only the Shuko checkout flyer \([^)]+\)\n        if: [^\n]+\n        run: \|\n          [^\n]+\n          [^\n]+\n', b'', raw.replace(guard, b''))
+        if count != 3 or digest(raw) != '940e94dc091851d70818c162ac7d47d8de8dbfe9':
+            raise AssertionError('Flyer release mutated the historical candidate workflow')
+    else:
+        changes = (
+            b"      flyer_only: ${{ needs.release.outputs.flyer_only == 'true' }}\n",
+            b"    outputs:\n      flyer_only: ${{ steps.verified_scope.outputs.flyer_only }}\n",
+            b"        id: verified_scope\n",
+            b"          if jq -e '.expectedActive == \"a3da482e0072161c5447701066191a8d4edf8f3d\" and .candidateVerification.head_branch == \"fix/shuko-checkout-flyer-thumbnail\" and .candidateVerification.workflow_blob == \"9437b186644e1b44820fd7ae02bd4a129b97269a\"' \"$metadata/provenance.json\" >/dev/null; then\n            echo \"flyer_only=true\" >> \"$GITHUB_OUTPUT\"\n          fi\n",
+        )
+        for block in changes:
+            if raw.count(block) != 1:
+                raise AssertionError('Exact repeat-free flyer release addition required')
+            raw = raw.replace(block, b'', 1)
+        if digest(raw) != 'f7877dec7c650e4a14600c3c24347444e38aefed':
+            raise AssertionError('Flyer release mutated the historical activation workflow')
+    return raw
+
+
+def shuko_flyer_test_family(root, digest):
+    pin = ('100644', digest(BOX_OFFICE_TEST_FILE.read_bytes()))
+    test_path = 'ops/vps/test_code_release.py'
+    controlled = {**SHUKO_FLYER_TEST_PINS, test_path: pin}
+    if os.path.lexists(root/'package.json') or os.path.lexists(root/'app'):
+        base_rev = '85e31bfa3a1fc80142fa0646c7f75182318b7811'
+        if checkout_git(root, 'rev-parse', base_rev + '^{tree}').decode().strip() != '27b1be5b14f906d7cc9920ba7d6f7b779c3c192e':
+            raise AssertionError('Flyer test baseline differs')
+        base = {}
+        for record in checkout_git(root, 'ls-tree', '-rz', '--full-tree', base_rev).split(b'\0'):
+            if record:
+                meta, name = record.split(b'\t', 1)
+                mode, kind, blob = meta.decode().split()
+                if kind != 'blob':
+                    raise AssertionError('Unexpected flyer baseline entry')
+                base[os.fsdecode(name)] = (mode, blob)
+        manifest = {}
+        for record in checkout_git(root, 'ls-files', '--stage', '-z').split(b'\0'):
+            if record:
+                meta, name = record.split(b'\t', 1)
+                mode, blob, stage = meta.decode().split()
+                if stage != '0':
+                    raise AssertionError('Unmerged flyer index')
+                manifest[os.fsdecode(name)] = (mode, blob)
+        control = {**base, **controlled}
+        app = {**control, 'app/checkout/[slug]/checkout-form.tsx': ('100644', '28602a5b894c79271577ab4647351f3a80b000e1')}
+        if manifest not in (control, app) or checkout_git(root, 'ls-files', '--others', '--exclude-standard', '-z'):
+            raise AssertionError('Flyer source has unreviewed changes')
+    else:
+        manifest = {**SHUKO_FLYER_ARCHIVE_PINS, test_path: pin}
+        validate_staged_inventory(root, manifest)
+    for name, (mode, blob) in manifest.items():
+        path = root/name
+        info = path.lstat()
+        raw = path.read_bytes()
+        if name == 'mobile/android/gradlew.bat':
+            raw = raw.replace(b'\r\n', b'\n')
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or path.is_symlink()
+                or bool(info.st_mode & 0o111) != (mode == '100755') or digest(raw) != blob):
+            raise AssertionError('Flyer source bytes or mode differ: ' + name)
+    return {name: blob for name, (_, blob) in manifest.items()}
+
+
 def box_office_source_family(root):
     root = Path(root)
     digest = lambda raw: release.hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
     operator = root/'ops/vps/code-release.py'
     selected = (root/'ops/vps/test_code_release.py').resolve() == BOX_OFFICE_TEST_FILE
     operator_blob = digest(operator.read_bytes()) if operator.is_file() and not operator.is_symlink() else None
+    if operator_blob == SHUKO_FLYER_OPERATOR_BLOB:
+        return shuko_flyer_test_family(root, digest)
     introduced = any(os.path.lexists(root/name) for name in (
         'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py'))
     if not (selected or operator_blob in (BOX_OFFICE_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB) or introduced):
@@ -14654,7 +14828,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'
