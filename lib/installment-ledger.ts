@@ -1,15 +1,31 @@
 import { installmentSummary, nextInstallmentMinor } from './installment-policy';
+import { tableBalancePath } from './event-table-payment-policy';
+
+export const TABLE_BALANCE_REVIEW = "Table balance needs staff review. Payment was late or its completion time could not be verified.";
 
 /** Internal only: callers must authenticate the booking owner before reading. */
 export async function readInstallmentBalance(db: D1Database, orderId: string) {
   const plan = await db.prepare(`SELECT p.total_minor AS totalMinor,p.step_minor AS stepMinor,
     p.buyer_email AS buyerEmail,p.environment,p.currency,
+    CASE WHEN json_valid(p.settlement_snapshot_json) THEN json_extract(p.settlement_snapshot_json,'$.tableBalanceDueAt') END AS balanceDueAt,
+    EXISTS(SELECT 1 FROM installment_charges held WHERE held.order_id=p.order_id AND held.state='review'
+      AND held.provider_transaction_id IS NOT NULL) AS underReview,
     COALESCE(SUM(CASE WHEN c.state='confirmed' THEN c.amount_minor ELSE 0 END),0) AS collectedMinor
     FROM installment_plans p LEFT JOIN installment_charges c ON c.order_id=p.order_id
     WHERE p.order_id=? GROUP BY p.order_id`).bind(orderId).first<{
       totalMinor:number;stepMinor:number;buyerEmail:string;environment:string;currency:string;collectedMinor:number;
+      balanceDueAt:string|null;underReview:number;
     }>();
   return plan ? { ...plan, ...installmentSummary(plan.totalMinor,plan.collectedMinor) } : null;
+}
+
+export function installmentBalanceForBuyer(balance: NonNullable<Awaited<ReturnType<typeof readInstallmentBalance>>>) {
+  return {
+    collectedMinor: balance.collectedMinor,
+    balanceMinor: balance.balanceMinor,
+    stepMinor: balance.stepMinor,
+    ...(balance.balanceDueAt ? { balanceDueAt: balance.balanceDueAt, underReview: Boolean(balance.underReview) || Date.now() >= Date.parse(balance.balanceDueAt) } : {}),
+  };
 }
 
 /** Reserve exactly one logical charge; no network side effects here.
@@ -26,6 +42,9 @@ export async function reserveInstallmentCharge(db:D1Database,input:{orderId:stri
     if(existing.orderId!==input.orderId || existing.requestHash!==input.requestHash) throw new Error('Payment attempt does not match.');
     return existing;
   }
+  if (balance.balanceDueAt && (input.choice !== 'balance' || Date.now() >= Date.parse(balance.balanceDueAt) || balance.underReview)) {
+    throw new Error('This table balance needs staff review.');
+  }
   const amountMinor=nextInstallmentMinor(balance.totalMinor,balance.collectedMinor,balance.stepMinor,input.choice);
   const now=new Date().toISOString();
   const statements:D1PreparedStatement[]=[db.prepare(`INSERT INTO installment_charges(id,order_id,idempotency_hash,request_hash,amount_minor,state,created_at)
@@ -38,7 +57,9 @@ export async function reserveInstallmentCharge(db:D1Database,input:{orderId:stri
       .bind(input.orderId).first<{reference:string;eventSlug:string;name:string|null;email:string;phone:string}>();
     const origin=new URL(input.checkout.origin);const target=new URL(input.checkout.returnPath,origin);
     if(!order?.name||origin.protocol!=='https:'||origin.username||origin.password||target.origin!==origin.origin
-      ||!((target.pathname==='/payment/return'&&target.searchParams.get('reference')===order.reference)||target.pathname===`/my-nights/${encodeURIComponent(order.eventSlug)}`)) throw new Error('Invalid booking return address.');
+      ||!((target.pathname==='/payment/return'&&target.searchParams.get('reference')===order.reference)
+        ||target.pathname===`/my-nights/${encodeURIComponent(order.eventSlug)}`
+        ||(balance.balanceDueAt && target.pathname===tableBalancePath(order.eventSlug)))) throw new Error('Invalid booking return address.');
     const body=JSON.stringify({type:'checkout',amount:amountMinor,currency:balance.currency,channels:['mobile_money'],recipient:{name:order.name,email:order.email,phone:order.phone},redirect_url:target.toString(),meta:{orderId:input.orderId,installmentChargeId:input.id,reference:order.reference}});
     statements.push(db.prepare(`INSERT INTO installment_checkout_sessions(charge_id,request_json,created_at)
       SELECT id,?,? FROM installment_charges WHERE id=? AND state='pending'`).bind(body,now,input.id));

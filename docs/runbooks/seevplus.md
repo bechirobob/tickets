@@ -35,7 +35,56 @@ The server blocks that combination. Use an isolated test Worker/database or a
 local test environment (`ENVIRONMENT=test`). A preview event only accepts
 sandbox, even if the Worker is configured for live SeevPlus payments.
 
+## Signing-secret rotation
+
+When Seev supplies `X-Seev-Signature-Current`, Tickets verifies that header
+against its configured secret; it does not retry a failed signature against
+`X-Seev-Signature`. If the current header is absent, Tickets uses the legacy
+header with the same configured secret. It never holds or checks a second key.
+
+Coordinate activation of the updated verifier with replacing
+`SEEV_WEBHOOK_SECRET` in the active host. Do not activate either change on its
+own when the provider is signing the two headers with different keys. Use a
+provider test delivery or approved replay of an existing event to verify the
+cutover without a charge. Check that the old key is rejected without logging
+any secret or signature. Do not restore the exposed key as a rollback.
+
 ## Verification before activation
+
+### Per-event MoMo and VIP table deposits
+
+1. Stage and independently verify the signing verifier against current production.
+   Verify the existing endpoint's replacement key privately. If a key install is
+   needed, use **Reveal** on that endpoint and the approved hidden server input;
+   do not rotate merely to retrieve the key. Keep Paystack live while staging.
+2. Apply the additive `0074_event_table_payment_settings.sql` migration through
+   the approved VPS schema path before deploying this application. Verify the
+   new table exists and contains no rows; it enables no event by itself. The
+   previous application remains compatible with this empty additive table.
+3. Set `SEEV_MOMO_VERIFIED=true` on the active server only after a current-key
+   callback is verified using a harmless provider-supported delivery, with no
+   real charge. Do not enable global legacy Seev options to enable an event.
+4. In **Box Office → Events → MoMo & table deposits**, choose SeevCash for MoMo
+   and the individual VIP table tiers that may take a deposit. Set the balance
+   deadline, preview, then publish. Check the affected customer screens with
+   no live payment. Cards stay on Paystack. Events not configured here retain
+   existing routing. For Shuko, the approved balance cutoff is December 4 at
+   21:00 Accra time; do not set that date on other events.
+
+The deposit is 40% of the confirmed checkout total rounded to the nearest
+pesewa. The receipt and My Nights link reopen the authorized balance. A
+confirmed deposit reserves inventory without tickets or Room access. A
+confirmed full balance issues the included tickets once. A late or unproven
+balance enters staff review and does not automatically release the table.
+
+To pause new deposits, clear the selected tiers for that event. To revert new
+MoMo routing, choose Paystack for that event. Keep the new signing secret and
+the installment-capable application active after any deposit, so previously
+enrolled buyers can still pay balances and the ledger can reconcile in-flight
+payments. Do not downgrade to a release without the per-event recovery paths
+while those orders are unresolved. Cloudflare standby is a separate decision.
+
+### Existing Seev sandbox checklist
 
 1. Apply `0033_seevplus_checkout.sql` to the isolated test database, build, and
    configure the sandbox secrets. Do not reuse the production customer database.

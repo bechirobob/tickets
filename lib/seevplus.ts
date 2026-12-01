@@ -10,8 +10,12 @@ export function seevEnvironment(config: Config): SeevEnvironment | null {
 }
 
 export function seevAvailable(config: Config, isTestEvent: boolean): boolean {
+  return config.SEEV_ENABLED === "true" && seevCredentialsAvailable(config, isTestEvent);
+}
+
+export function seevCredentialsAvailable(config: Config, isTestEvent: boolean): boolean {
   const environment = seevEnvironment(config);
-  return config.SEEV_ENABLED === "true" && Boolean(config.SEEV_CHECKOUT_API_KEY && environment)
+  return Boolean(config.SEEV_CHECKOUT_API_KEY && environment)
     && (Boolean(config.SEEV_WEBHOOK_SECRET) || (config.ENVIRONMENT === "test" && environment === "sandbox"))
     && (!isTestEvent || environment === "sandbox")
     && (config.ENVIRONMENT !== "production" || isTestEvent || environment === "production");
@@ -34,7 +38,9 @@ export function validSeevCheckoutUrl(value: unknown): value is string {
 
 export async function validSeevSignature(raw: string, headers: Headers, secret: string, now = Date.now()): Promise<boolean> {
   const timestamp = headers.get("x-seev-timestamp") ?? "";
-  const signature = headers.get("x-seev-signature") ?? "";
+  // Seev sends the replacement signature here during rotation. Never retry a
+  // malformed or invalid current signature against the legacy header.
+  const signature = headers.get("x-seev-signature-current") ?? headers.get("x-seev-signature") ?? "";
   if (!/^\d{10}$/u.test(timestamp) || Math.abs(now / 1000 - Number(timestamp)) > 300 || !/^v1=[a-f0-9]{64}$/u.test(signature)) return false;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
   const bytes = Uint8Array.from(signature.slice(3).match(/../gu)!, (pair) => parseInt(pair, 16));

@@ -1,8 +1,15 @@
 'use client';
 import { useEffect,useRef,useState } from 'react';
-export default function InstallmentBalance({orderId,currency,collectedMinor,balanceMinor,stepMinor,canPay}:{orderId:string;currency:string;collectedMinor:number;balanceMinor:number;stepMinor:number;canPay:boolean}) {
+import { formatTableDeadline } from '../../../lib/event-table-payment-policy';
+export default function InstallmentBalance({orderId,currency,collectedMinor,balanceMinor,stepMinor,canPay,balanceDueAt,underReview}:{orderId:string;currency:string;collectedMinor:number;balanceMinor:number;stepMinor:number;canPay:boolean;balanceDueAt?:string;underReview?:boolean}) {
  const paymentAttempts=useRef<Partial<Record<'installment'|'balance',string>>>({});
- const [balance,setBalance]=useState({collectedMinor,balanceMinor,stepMinor});
+ const [balance,setBalance]=useState({collectedMinor,balanceMinor,stepMinor,balanceDueAt,underReview});
+ const [deadlineReached,setDeadlineReached]=useState(false);
+ useEffect(()=>{
+  if (!balanceDueAt) return;
+  const timer=setTimeout(()=>setDeadlineReached(true),Math.max(0,Date.parse(balanceDueAt)-Date.now()));
+  return ()=>clearTimeout(timer);
+ },[balanceDueAt]);
  useEffect(()=>{const controller=new AbortController();let timer:ReturnType<typeof setTimeout>;let attempts=0;async function check(){try{const response=await fetch(`/api/payments/installments?orderId=${encodeURIComponent(orderId)}`,{cache:"no-store",signal:controller.signal});if(!response.ok)return;const data=await response.json() as {balance?:typeof balance;pending?:boolean};if(data.balance){setBalance(data.balance);if(!data.pending){for(const choice of ['installment','balance'] as const){const key=`bct:balance:${orderId}:${choice}`;try{const startedAt=sessionStorage.getItem(`${key}:collected`);if(startedAt!==null&&data.balance.collectedMinor>Number(startedAt)){sessionStorage.removeItem(key);sessionStorage.removeItem(`${key}:collected`);delete paymentAttempts.current[choice];}}catch{/* Storage is optional. */}}}if(data.balance.balanceMinor===0&&balanceMinor>0){window.location.reload();return;}}if(data.pending&&++attempts<24)timer=setTimeout(()=>void check(),5000);}catch{/* Existing balance stays visible offline. */}}void check();return()=>{controller.abort();clearTimeout(timer);};},[orderId,balanceMinor]);
  const [busy,setBusy]=useState(false);const [message,setMessage]=useState('');
  const money=(n:number)=>new Intl.NumberFormat('en-GH',{style:'currency',currency}).format(n/100);
@@ -17,5 +24,19 @@ export default function InstallmentBalance({orderId,currency,collectedMinor,bala
    const url=new URL(result.authorizationUrl);if(url.origin!=='https://pay.seevplus.com'||url.username||url.password)throw new Error('Payment link unavailable.');window.location.assign(url.href);
   }catch(error){setMessage(error instanceof Error?error.message:'Payment is being checked. Do not pay again yet.');setBusy(false);}
  }
- return <section aria-label="Payment balance"><p>Paid {money(balance.collectedMinor)} · Remaining {money(balance.balanceMinor)}</p>{balance.balanceMinor>0 && canPay?<><p>Room access is ready. Pay the balance before entry.</p><button type="button" disabled={busy} onClick={()=>void pay('installment')}>Pay {money(Math.min(balance.stepMinor,balance.balanceMinor))}</button>{balance.balanceMinor>balance.stepMinor?<button type="button" disabled={busy} onClick={()=>void pay('balance')}>Pay full balance</button>:null}</>:null}<p role="status">{message}</p></section>;
+ const deadline = balance.balanceDueAt;
+ const tableReview = deadline && (balance.underReview || deadlineReached);
+ return <section aria-label="Payment balance">
+  <p>Paid {money(balance.collectedMinor)} · Remaining {money(balance.balanceMinor)}</p>
+  {deadline && balance.balanceMinor > 0 ? <>
+   <p>{tableReview ? "Your table remains reserved. Contact BeCore Tickets for staff review before paying again."
+     : `Balance due ${formatTableDeadline(deadline)}. Your tickets are issued after the balance clears.`}</p>
+   {canPay && !tableReview ? <button type="button" disabled={busy} onClick={() => void pay('balance')}>Pay balance · {money(balance.balanceMinor)}</button> : null}
+  </> : balance.balanceMinor > 0 && canPay ? <>
+   <p>Room access is ready. Pay the balance before entry.</p>
+   <button type="button" disabled={busy} onClick={() => void pay('installment')}>Pay {money(Math.min(balance.stepMinor,balance.balanceMinor))}</button>
+   {balance.balanceMinor > balance.stepMinor ? <button type="button" disabled={busy} onClick={() => void pay('balance')}>Pay full balance</button> : null}
+  </> : null}
+  <p role="status">{message}</p>
+ </section>;
 }
