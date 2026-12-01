@@ -4900,6 +4900,7 @@ SHUKO_FLYER_CONTROLS = frozenset({
     'ops/vps/test_yorkeway_release.py',
     'scripts/prepare-shuko-flyer-fixture.mjs',
     'tests/e2e/shuko-checkout-flyer.spec.ts',
+    'tests/repository-boundaries.test.mjs',
     'tests/test_candidate_parallel_workflow.py',
 })
 SHUKO_FLYER_CHANGED = SHUKO_FLYER_CONTROLS | {SHUKO_FLYER_FILE, SHUKO_FLYER_INHERITED}
