@@ -116,6 +116,12 @@ test('privacy follow-up rejects a changed production identity and records both s
 test('ordinary deployment excludes only the finite reviewed tooling paths without changing its guards', () => {
   let currentWorkflow = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
   const gitBlob = bytes => createHash('sha1').update(`blob ${Buffer.byteLength(bytes)}\0`).update(bytes).digest('hex');
+  const releaseToolingOverlay = "      # Release planning and VPS-only browser tooling must not deploy standby.\n      - '.github/workflows/browser-audit.yml'\n      - '.github/workflows/tickets-release-impact.yml'\n      - 'AGENTS.md'\n      - 'docs/reliability/tickets-release-impact.md'\n      - 'ops/vps/release_impact.py'\n      - 'ops/vps/report_release_impact.py'\n      - 'ops/vps/test_release_impact.py'\n";
+  if (currentWorkflow.includes(releaseToolingOverlay)) {
+    assert.equal(currentWorkflow.split(releaseToolingOverlay).length, 2);
+    currentWorkflow = currentWorkflow.replace(releaseToolingOverlay, '');
+    assert.equal(gitBlob(currentWorkflow), 'cd4f7ecf5848b1da6991911b23faf5cc1e00d447');
+  }
   const previousOverlay = '268260bd7642ee1430568aaeeff0a788389535e8';
   const standbyPaths = ['ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py', 'ops/vps/recovery_maintenance_test_support.py', 'ops/vps/test_audit_readiness.py'];
   const standby = gitBlob(currentWorkflow) !== previousOverlay;

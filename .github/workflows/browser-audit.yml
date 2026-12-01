@@ -1,9 +1,7 @@
 name: Production browser audit
 
 on:
-  workflow_run:
-    workflows: ["Deploy to Cloudflare"]
-    types: [completed]
+  # This audit verifies the active VPS, not the Cloudflare standby.
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -15,13 +13,16 @@ on:
         description: Require the successful VPS activation revision
         type: boolean
         default: true
+      flyer_only:
+        description: Authenticated flyer-only activation; check the affected checkout
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   browser-audit:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     # Each job installs only its selected engine. Keep enough headroom for
     # WebKit system dependencies and evidence upload on a slow mirror.
@@ -131,7 +132,13 @@ jobs:
           DEPLOYED_SHA: ${{ steps.deployed.outputs.revision }}
         run: bash "$RUNNER_TEMP/production-browser-audit/verify-deployment.sh" before
       - name: Audit production in desktop Chrome, mobile Chrome and mobile WebKit
+        if: ${{ !inputs.flyer_only }}
         run: npm run test:e2e:production -- --project ${{ matrix.browser }} --workers=1 --retries=0
+      - name: Verify the live Shuko flyer on both checkout steps
+        if: ${{ inputs.flyer_only }}
+        env:
+          E2E_BASE_URL: https://tickets.becoreops.com
+        run: npx playwright test tests/e2e/shuko-checkout-flyer.spec.ts --project ${{ matrix.browser }} --workers=1 --retries=0
       - name: Confirm production stayed on the audited source
         if: ${{ always() && steps.source.outcome == 'success' }}
         env:

@@ -17,3 +17,5 @@ One release lead and checklist. Check for an existing run; build once and test t
 The local classifier is advisory and does not publish, modify credentials, or bypass any gate. Integrate it initially in shadow mode with a trusted independently reviewed file map and independently computed exact diff. A candidate must not choose its lane. Prefer verified one-event data changes over app builds whenever an audited Box Office operation exists.
 
 The PR job prints a recommendation only; the current mandatory checks still run. Static flyer modifications receive an artwork recommendation as a starting point, not as authority to skip required checks. Additions, removals, changes to application code, and mixed or unreviewed scope are never assumed safe from the filename.
+
+The active VPS browser audit runs after a successful guarded VPS activation, or by manual request. Completion of the Cloudflare standby workflow does not start that audit. Cloudflare keeps its own deployment verification. Changes limited to these release tools do not deploy the standby.
