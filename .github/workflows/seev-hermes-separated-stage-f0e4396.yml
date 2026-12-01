@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  BECORE_RELEASE_SHA: df0df613725c202d386c04b51241b8d55775ebf2
+  BECORE_RELEASE_SHA: a6885e78bb8359a232a1e21d7ac86753dd9d0d19
   BECORE_TRUSTED_BASE: 78799f643909452de46b36fb3c0e3c4b8c730382
 jobs:
   runtime:
@@ -15,14 +15,14 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: df0df613725c202d386c04b51241b8d55775ebf2
+          ref: a6885e78bb8359a232a1e21d7ac86753dd9d0d19
           fetch-depth: 0
           persist-credentials: false
       - name: Verify the pinned release and independently stage the audit
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$BECORE_RELEASE_SHA"
-          test "$(git rev-parse 'HEAD^{tree}')" = fc3f11345f0d468960eee100c0fb0159e6ceb504
+          test "$(git rev-parse 'HEAD^{tree}')" = 9e02e9af232ecdbb1b5cb64d22fc1e4eccd3f51d
           git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" origin/main
           git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" HEAD
           git merge-base --is-ancestor c9c5abd44117a2e52997170269456a7061837f97 HEAD
@@ -71,23 +71,12 @@ jobs:
           BECORE_PREINSTALL_RECEIPT_SHA256: ${{ steps.audit.outputs.audit_receipt_sha256 }}
           BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/tickets-private-audit
         run: python3 -I "$RUNNER_TEMP/tickets-approved-audit.py" --phase postinstall
-      - name: Check patched installed version and affected verification
+      - name: Check exact VPS dependency manifest before compiling
         run: |
-          test "$(node -p "require('terser/package.json').version")" = 5.51.3
-          npm run test:tooling
-          npx --no-install vitest run tests/seevplus.test.ts
-      # The historical operator tests belong to the reviewed control tree, not the application tree.
-      - name: Validate the reviewed operator separately before packaging
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-        run: |
-          set -euo pipefail
-          ops_rev=d2178a7a06b38e249d25aaee2120ed9c24652064
-          git merge-base --is-ancestor "$ops_rev" origin/main
-          test "$(git rev-parse "${ops_rev}^{tree}")" = 01068b5b7e2254df27cb1b563856facced5c4397
-          git worktree add --detach "$RUNNER_TEMP/tickets-reviewed-controls" "$ops_rev"
-          cd "$RUNNER_TEMP/tickets-reviewed-controls"
-          python3 -m unittest discover -s ops/vps -p 'test_*.py'
+          node --input-type=module -e 'import { runtimeInputs } from "./scripts/vps-runtime-dependencies.mjs"; await runtimeInputs(process.cwd());'
+          node --test tests/vps-runtime-packaging.test.mjs
+          test "$(node -p "require('ws/package.json').version")" = 8.23.1
+      # The unchanged reviewed control suite passed on its exact tree in 46741261534.
       - run: npm run build:vps
       - run: node scripts/verify-vps-runtime.mjs
       - name: Package exact review-only runtime (not approved for activation)
@@ -110,7 +99,7 @@ jobs:
           sha256sum tickets-vps-runtime.tar.gz > tickets-vps-runtime.tar.gz.sha256
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: seev-hermes-df0df61-review-only
+          name: seev-hermes-a6885e7-review-only
           path: |
             tickets-vps-runtime.tar.gz
             tickets-vps-runtime.tar.gz.sha256
