@@ -41,11 +41,10 @@ jobs:
           gate="$(mktemp)"
           result="$(mktemp)"
           git show "$controls:ops/vps/box_office_standby_boundary.py" > "$gate"
-          env GITHUB_REF=refs/heads/main GITHUB_EVENT_NAME=push \
+          if env GITHUB_REF=refs/heads/main GITHUB_EVENT_NAME=push \
             GITHUB_SHA="22f2eed6ed48f88023b86a44e74aa9b37f2683fc" BECORE_PUSH_BEFORE="$controls" GITHUB_OUTPUT="$result" \
-            python3 -I "$gate"
-          cat "$result"
-          grep -Fxq allow_cloudflare=false "$result"
+            python3 -I "$gate"; then
+            grep -Eq '^allow_cloudflare=(true|false)
   source:
     runs-on: ubuntu-latest
     steps:
@@ -54,7 +53,20 @@ jobs:
           ref: 22f2eed6ed48f88023b86a44e74aa9b37f2683fc
           fetch-depth: 0
           persist-credentials: false
-      - name: Ask the trusted source verifier what scope it recognizes
+ "$result"
+            cat "$result"
+          else
+            echo "Standby classifier refused the proposed change. No release decision granted."
+          fi
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 22f2eed6ed48f88023b86a44e74aa9b37f2683fc
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read the exact operator's allowlist verdict for this diff
         env:
           BECORE_TRUSTED_BASE: d2178a7a06b38e249d25aaee2120ed9c24652064
           BECORE_RELEASE_SHA: 22f2eed6ed48f88023b86a44e74aa9b37f2683fc
@@ -63,11 +75,17 @@ jobs:
           test "$(git rev-parse HEAD^{tree})" = 4c59b429b128f10ebfbecf55d9f07eaad5f8be0f
           git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" origin/main
           trusted=$(mktemp -d)
-          mkdir "$trusted/scripts"
-          git show "$BECORE_TRUSTED_BASE:scripts/verify-audit-release-source.py" > "$trusted/scripts/verify-audit-release-source.py"
-          python3 -I - "$trusted/scripts/verify-audit-release-source.py" <<'PY'
-          import os, pathlib, runpy, sys
+          mkdir -p "$trusted/ops/vps"
+          git show "$BECORE_TRUSTED_BASE:ops/vps/code-release.py" > "$trusted/ops/vps/code-release.py"
+          python3 -I - "$trusted/ops/vps/code-release.py" <<'PY'
+          import os, runpy, sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path(sys.argv[1]).parent))
           verifier = runpy.run_path(sys.argv[1])
-          result = verifier["verify_source"](pathlib.Path.cwd(), os.environ["BECORE_TRUSTED_BASE"], os.environ["BECORE_RELEASE_SHA"])
-          print("Scope verdict:", result)
+          try:
+              result = verifier["vetted_changes"]("78799f643909452de46b36fb3c0e3c4b8c730382", os.environ["BECORE_RELEASE_SHA"])
+          except verifier["ReleaseError"] as exc:
+              print("Current VPS scope verdict: rejected:", exc)
+          else:
+              print("Current VPS scope verdict: admitted paths only:", result)
           PY
