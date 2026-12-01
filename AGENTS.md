@@ -31,3 +31,5 @@ from missing Cloudflare access.
 6. Verify what buyers actually see. A green build or a merge isn’t a live release. Check the affected screens on production, and don’t make a real charge just to verify a change.
 
 Read [Tickets release impact rules](docs/reliability/tickets-release-impact.md) before selecting and running release checks. Treat the impact report as advisory until the appropriate focused production lane is exercised and independently admitted.
+
+When a change can be verified with a focused check but none exists, create and validate one during that release. Keep the checks that still apply. Don’t restart the full suite just because a focused check is missing. Broaden testing only when the impact is unclear or a required safeguard calls for it.
