@@ -92,7 +92,8 @@
     "zod": "4.6.6",
     "@vercel/og": "1.0.3",
     "minimatch": "$minimatch",
-    "ws": "$ws"
+    "ws": "$ws",
+    "terser": "5.51.3"
   },
   "type": "module"
 }
