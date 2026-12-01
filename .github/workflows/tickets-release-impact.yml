@@ -1,0 +1,26 @@
+name: Tickets release impact (advisory)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  advise:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify planning rules and record their advisory result
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MERGE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s ops/vps -p 'test_release_impact.py'
+          python3 ops/vps/report_release_impact.py "$BASE_SHA" "$MERGE_SHA" | tee "$RUNNER_TEMP/tickets-release-impact.json"
