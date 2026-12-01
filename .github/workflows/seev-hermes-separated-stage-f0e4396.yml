@@ -39,6 +39,32 @@ jobs:
         env:
           BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/tickets-private-audit
         run: python3 -I "$RUNNER_TEMP/tickets-approved-audit.py" --phase preinstall
+      - name: Summarize rejected audit without exposing raw evidence
+        if: ${{ failure() && steps.audit.outcome == 'failure' }}
+        env:
+          BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/tickets-private-audit
+        run: |
+          python3 -I - <<'PY'
+          import json, os, pathlib, re
+          p = pathlib.Path(os.environ["BECORE_AUDIT_DIRECTORY"])
+          receipt = json.loads((p / "preinstall-receipt.json").read_text())
+          print("npm audit exit code:", receipt["npmExitCode"])
+          report = json.loads((p / "npm-audit.json").read_text())
+          counts = report.get("metadata", {}).get("vulnerabilities", {})
+          print("Nonnegative audit counts:", {k: counts[k] for k in ("info","low","moderate","high","critical","total") if type(counts.get(k)) is int and counts[k] >= 0})
+          for name, item in report.get("vulnerabilities", {}).items():
+              if not re.fullmatch(r"[a-z0-9_@./-]{1,120}", name) or not isinstance(item, dict):
+                  continue
+              ids = set()
+              for advisory in item.get("via", []):
+                  if isinstance(advisory, dict):
+                      ids.update(re.findall(r"GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}", str(advisory.get("url", ""))))
+              print(name, item.get("severity") if item.get("severity") in {"info","low","moderate","high","critical"} else "unknown", ",".join(sorted(ids)))
+          error = report.get("error", {})
+          code = error.get("code", "") if isinstance(error, dict) else ""
+          if isinstance(code, str) and re.fullmatch(r"[A-Z0-9_]{1,32}", code):
+              print("npm registry error code:", code)
+          PY
       - run: npm ci --no-audit
       - name: Verify installed dependencies
         env:
