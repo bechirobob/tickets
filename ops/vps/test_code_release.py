@@ -4081,6 +4081,15 @@ SHUKO_TEST_CONTROLS = {
 }
 
 
+SEEV_POLICY_FIXTURE = {
+    '.github/seev-hermes/admit.py': ('100644', 'c976b9e8b4a33a939e9f3a22f77e1aff77e9f1f1'),
+    '.github/seev-hermes/test_admit.py': ('100644', 'd5f4d07b4a231ff9716b01a810fef3e1e6401f82'),
+    '.github/workflows/deploy.yml': ('100644', 'cd4f7ecf5848b1da6991911b23faf5cc1e00d447'),
+    '.github/workflows/seev-hermes-admission.yml': ('100644', 'a3b339d14b78c2780f0ccb927874f30bbd037302'),
+    '.github/workflows/vps-runtime.yml': ('100644', '5451d4327770551a8c02d71dd4ecd4fcef5c7da0'),
+    'ops/vps/recovery_maintenance_test_support.py': ('100644', '8bfefce5279a56f5696dfcad474be6df2a52da96'),
+}
+
 SHUKO_PAID_TEST_CONTROLS = {**SHUKO_TEST_CONTROLS, **{'ops/vps/code-release.py': ('100644', '33fb5aedbede4ec109fe7e01a16f95c1ae020c3f'), 'ops/vps/box_office_standby_boundary.py': ('100644', '8a0987009059a9fbd92f3cabe7535684e4835da3'), 'ops/vps/test_shuko_release.py': ('100644', 'acaa6727000df9961991c6e8d96fdffe736873be'), 'tests/e2e/shuko-announcement.spec.ts': ('100644', '7797c3944fb5c806984a17bf15db503d305fb687')}}
 SHUKO_PAID_OPERATOR_BLOB = SHUKO_PAID_TEST_CONTROLS['ops/vps/code-release.py'][1]
 
@@ -4128,6 +4137,9 @@ def box_office_source_family(root):
     controls = {**pins, 'ops/vps/test_code_release.py': ('100644', digest(BOX_OFFICE_TEST_FILE.read_bytes()))}
     if set(controls) != control_paths:
         raise AssertionError('Box Office controls inventory differs')
+    runtime_path = '.github/workflows/vps-runtime.yml'
+    policy = (shuko and (root/runtime_path).is_file() and
+              digest((root/runtime_path).read_bytes()) == SEEV_POLICY_FIXTURE[runtime_path][1])
     if os.path.lexists(root/'package.json') or os.path.lexists(root/'app'):
         def pinned_tree(revision, expected_tree):
             if checkout_git(root, 'rev-parse', revision + '^{tree}').decode().strip() != expected_tree:
@@ -4164,7 +4176,14 @@ def box_office_source_family(root):
             if stage != '0':
                 raise AssertionError('Box Office test source has unmerged index')
             manifest[os.fsdecode(name)] = (mode, blob)
-        if manifest not in ({**base, **controls}, {**composed, **controls}) or checkout_git(
+        expected = ({**base, **controls}, {**composed, **controls})
+        if policy:
+            # Full current main tree (including the prior read-only diagnostic), plus this exact overlay only.
+            prior = pinned_tree('a8e8ddfa76cb5ba85c96012d047315d057465fae',
+                                '08b8192e8893cd807c030ca0c92ebeb233fadb86')
+            expected = ({**prior, **SEEV_POLICY_FIXTURE,
+                         'ops/vps/test_code_release.py': controls['ops/vps/test_code_release.py']},)
+        if manifest not in expected or checkout_git(
                 root, 'ls-files', '--others', '--exclude-standard', '-z'):
             raise AssertionError('Box Office test source complete index inventory differs')
     else:
@@ -4183,6 +4202,10 @@ def box_office_source_family(root):
                             **DROP_HOME_TEST_CONTROLS, **controls}
         manifest = {**INSTALLMENT_STAGED_PINS,
                     **{name: pin for name, pin in archive_pins.items() if name not in outside_archive}}
+        if policy:
+            # The standard archive includes both historic workflows and test support, but no admission tool.
+            for name in (runtime_path, '.github/workflows/deploy.yml', 'ops/vps/recovery_maintenance_test_support.py'):
+                manifest[name] = SEEV_POLICY_FIXTURE[name]
         validate_staged_inventory(root, manifest)
     for name, (mode, blob) in manifest.items():
         path = root/name
