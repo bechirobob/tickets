@@ -1,0 +1,81 @@
+name: Table package VIP badge checks
+on:
+  push:
+    branches: [checks/table-package-vip-badges]
+permissions:
+  contents: read
+env:
+  BECORE_RELEASE_SHA: '39f64fe13b18fcbc4a63f054fc68b2aca54294d3'
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      archive_id: ${{ steps.artifact.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '39f64fe13b18fcbc4a63f054fc68b2aca54294d3'
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.1
+      - run: test "$(git rev-parse HEAD)" = "$BECORE_RELEASE_SHA"
+      - run: python3 -B tests/test_table_package_badges.py -v
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Exercise organizer, Box Office and Room routes in isolated SQLite
+        run: node node_modules/vitest/vitest.mjs run --config vitest.vps.config.ts --maxWorkers=1 tests/organizer-business.test.ts tests/operations-audit.test.ts tests/vip-concierge.test.ts tests/room-access-boundaries.test.ts
+      - name: Compile the checkout for all browser jobs
+        run: |
+          npm run build
+          node scripts/prepare-deploy.mjs
+          tar -czf "$RUNNER_TEMP/table-badge-ui.tgz" dist
+          cd "$RUNNER_TEMP"
+          sha256sum table-badge-ui.tgz > table-badge-ui.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        id: artifact
+        with:
+          name: table-badge-ui-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/table-badge-ui.tgz
+            ${{ runner.temp }}/table-badge-ui.sha256
+          retention-days: 2
+  browser:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      options: --shm-size=1g
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [mobile-webkit, desktop-chromium, mobile-chromium]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '39f64fe13b18fcbc4a63f054fc68b2aca54294d3'
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.1
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.build.outputs.archive_id }}
+          path: ${{ runner.temp }}/table-badge-ui
+          merge-multiple: true
+      - name: Restore the shared build
+        run: |
+          cd "$RUNNER_TEMP/table-badge-ui"
+          sha256sum -c table-badge-ui.sha256
+          tar -xzf table-badge-ui.tgz -C "$GITHUB_WORKSPACE"
+      - name: Prepare the isolated catalogue and table fixture
+        run: |
+          npx --no-install wrangler d1 migrations apply DB --local --persist-to .wrangler/state
+          node scripts/prepare-table-badge-fixture.mjs
+      - name: Verify ordinary and Shuko checkout badges
+        env:
+          E2E_TABLE_BADGES: '1'
+        run: npx --no-install playwright test tests/e2e/table-vip-badges.spec.ts --project "${{ matrix.project }}" --workers=1 --retries=0
