@@ -272,14 +272,19 @@ def allow_shuko_flyer_cloudflare(root, *, repository, ref, event, before, head):
     changed = changed_paths(prior, current)
     controls_land = before == SHUKO_FLYER_MAIN and 'ops/vps/test_shuko_flyer_scope.py' in changed
     correction = before == '4a52f1fca1daa6ff5b1b544002f37e293cb7f695'
-    if not (controls_land or controls_pending or correction):
+    url_correction = before == '62bfaaee34c0fc053d871157640ffb872bb61482'
+    if not (controls_land or controls_pending or correction or url_correction):
         return True
     require((repository, ref, event) == (REPOSITORY, MAIN, 'push')
             and ancestor(root, before, head)
             and git(root, 'rev-parse', 'HEAD').stdout.decode().strip() == head
             and not git(root, 'status', '--porcelain', '--untracked-files=all').stdout,
             'Flyer-only standby boundary requires a clean canonical main push.')
-    if correction:
+    if url_correction:
+        require(changed == {'tests/e2e/shuko-checkout-flyer.spec.ts', 'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_code_release.py'}
+                and all(current[p][:2] == ('100644', 'blob') for p in changed),
+                'The flyer URL assertion correction must not affect application or standby.')
+    elif correction:
         require(changed == {'tests/repository-boundaries.test.mjs', 'ops/vps/code-release.py', 'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_code_release.py'}
                 and all(current[p][:2] == ('100644', 'blob') for p in changed),
                 'The flyer contract correction must not affect application or standby.')
