@@ -170,7 +170,7 @@ SHUKO_VISUAL_APP = frozenset({
 SHUKO_VISUAL_CONTROLS = frozenset({
     'ops/vps/code-release.py', 'ops/vps/test_code_release.py',
     'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py',
-    'tests/browser-environment.test.mjs',
+    'tests/browser-environment.test.mjs', 'tests/d1-recovery-privacy.test.mjs',
 })
 SHUKO_VISUAL_RUNNING_OVERLAY = frozenset()
 
