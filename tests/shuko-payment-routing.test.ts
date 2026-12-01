@@ -18,20 +18,25 @@ const afterDeadline = new Date("2026-12-04T21:01:00Z");
 const secret = "synthetic-shuko-signing-key";
 const checkoutSessions = new Map<string, { reference: string; amount: number; redirect_url: string; channels: string[]; meta: { reference: string } }>();
 const pendingProviderLookups = new Set<string>();
+const publishedTiers = [
+  ["single", 20_000, 1, 200], ["pair", 30_000, 2, 50], ["table-for-3", 400_000, 3, 8],
+  ["table-for-4", 500_000, 4, 6], ["table-for-5", 700_000, 5, 4],
+] as const;
 
 beforeAll(async () => {
   for (const slug of [SHUKO_EVENT, "routing-control-event"]) {
     await env.DB.prepare(`INSERT INTO curated_event_records
       (id,submission_id,slug,title,venue,area,starts_at,ends_at,vibe,price_from_minor,capacity,
        event_state,image_url,curation_note,status,published_at,created_at,updated_at,schedule_status)
-      VALUES (?,?,?,'Payment Test','Test Venue','Accra','2026-12-10T21:00:00.000Z','2026-12-11T03:00:00.000Z',
-        'Test',20000,100,'on_sale','https://example.com/test.jpg','Payment test event','published',?,?,?,'confirmed')`)
-      .bind(slug, slug, slug, beforeDeadline.toISOString(), beforeDeadline.toISOString(), beforeDeadline.toISOString()).run();
-    for (const [code, price, admissions] of [["single", 20_000, 1], ["pair", 35_000, 2], ["table-for-3", 400_000, 3]] as const) {
+      VALUES (?,?,?,'Payment Test','Test Venue','Accra','2026-12-05T21:00:00.000Z','2026-12-05T21:00:00.000Z',
+        'Test',20000,400,'on_sale','https://example.com/test.jpg','Payment test event','published',?,?,?,?)`)
+      .bind(slug, slug, slug, beforeDeadline.toISOString(), beforeDeadline.toISOString(), beforeDeadline.toISOString(), slug === SHUKO_EVENT ? "end_pending" : "confirmed").run();
+    for (const [code, price, admissions, units] of publishedTiers) {
       await env.DB.prepare(`INSERT INTO event_ticket_tiers
         (id,event_slug,code,name,description,price_minor,admissions_per_unit,capacity_admissions,max_units_per_order,status,sort_order,created_at,updated_at)
-        VALUES (?,?,?,?,?,?,?,30,2,'available',0,?,?)`)
-        .bind(`${slug}:${code}`, slug, code, code, "Test tier", price, admissions, beforeDeadline.toISOString(), beforeDeadline.toISOString()).run();
+        VALUES (?,?,?,?,?,?,?,?,?,'available',0,?,?)`)
+        .bind(`${slug}:${code}`, slug, code, code, "Test tier", price, admissions, admissions * units, admissions <= 2 ? 10 : 1,
+          beforeDeadline.toISOString(), beforeDeadline.toISOString()).run();
     }
   }
 });
@@ -142,20 +147,20 @@ it("routes new Shuko singles, pairs and full tables to SeevCash, keeps cards and
   expect(replay.headers.get("idempotency-replayed")).toBe("true");
   expect((await verifyOrderPayment(runtime, reference)).result).toBe("paid");
   expect(await env.DB.prepare("SELECT status,payment_provider FROM orders WHERE reference=?").bind(reference).first()).toEqual({status:"paid",payment_provider:"paystack"});
-  for (const tier of ["single", "pair", "table-for-3"]) {
+  for (const [tier, price, admissions] of publishedTiers) {
     const momo = await checkout(initialize(tier, { paymentProvider: "seevplus" }));
     const payment = await momo.json<{ authorizationUrl: string; reference: string }>();
     expect(payment.authorizationUrl).toMatch(/^https:\/\/pay\.seevplus\.com\//);
     const providerReference = new URL(payment.authorizationUrl).pathname.slice(1);
     expect((await signedCallback(providerReference, beforeDeadline.toISOString())).status).toBe(200);
-    expect(await env.DB.prepare("SELECT status,payment_provider FROM orders WHERE reference=?").bind(payment.reference).first())
-      .toEqual({status:"paid",payment_provider:"seevplus"});
+    expect(await env.DB.prepare("SELECT status,payment_provider,face_amount_minor,booking_fee_minor,quantity FROM orders WHERE reference=?").bind(payment.reference).first())
+      .toEqual({status:"paid",payment_provider:"seevplus",face_amount_minor:price,booking_fee_minor:Math.round(price * 0.075),quantity:admissions});
   }
   expect((await checkout(initialize("pair", { paymentProvider: "paystack" }))).status).toBe(400);
   expect((await checkout(initialize("table-for-3", { paymentProvider: "seevplus", paymentMethod: "card" }))).status).toBe(400);
   expect((await checkout(initialize("table-for-3", { paymentProvider: "paystack", paymentMethod: "card" }))).status).toBe(200);
   expect((await checkout(initialize("single", { eventSlug: "routing-control-event", paymentProvider: "paystack" }))).status).toBe(200);
-  expect(checkoutSessions.size).toBe(3);
+  expect(checkoutSessions.size).toBe(publishedTiers.length);
   expect([...checkoutSessions.values()].every(item => item.channels.join() === "mobile_money")).toBe(true);
 });
 
