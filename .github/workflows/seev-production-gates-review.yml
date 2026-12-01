@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 4f1d26ec233ce090541507847ca936808c2a387d
+          ref: 9c52f92f22da13fdca29e84de694a4056a2e2f7b
           fetch-depth: 0
           persist-credentials: false
       - name: Rehearse the exact controls-first history, drift, and disabled host flags
@@ -43,17 +43,34 @@ jobs:
           
           base = "d2178a7a06b38e249d25aaee2120ed9c24652064"
           app = "22f2eed6ed48f88023b86a44e74aa9b37f2683fc"
-          control = "4f1d26ec233ce090541507847ca936808c2a387d"
+          control = "9c52f92f22da13fdca29e84de694a4056a2e2f7b"
           live = "78799f643909452de46b36fb3c0e3c4b8c730382"
           assert git("rev-parse","origin/main") == base
-          assert git("rev-parse","origin/release/seev-vps-controls-20261201") == control
+          assert git("rev-parse","origin/review/seev-vps-verifier-guards-20261201") == control
           assert git("rev-parse","origin/release/seev-hermes-verifier-20261201") == app
-          assert git("rev-parse",control+"^") == git("rev-parse",app+"^") == base
+          assert git("rev-parse",control+"^^") == git("rev-parse",app+"^") == base
+          def focused():
+              # Exact six failures from #481, plus the new browser and standby checks.
+              sys.path.insert(0,str(Path.cwd()/"ops/vps"))
+              import unittest
+              names = [
+                  "test_code_release.FirstHostConfigurationTests.test_workflow_activation_is_default_off_step_local_stdin_only",
+                  "test_code_release.RuntimeTransportWorkflowTests.test_complete_reviewed_application_manifest_matches_candidate_source",
+                  "test_code_release.RuntimeTransportWorkflowTests.test_reviewed_transport_source_pins_match_the_staged_bytes",
+                  "test_code_release.RuntimeTransportWorkflowTests.test_workspace_checkout_keeps_one_complete_application_family",
+                  "test_yorkeway_release.OwnerPushStagedInventoryTests.test_complete_archive_and_missing_extra_mode_or_operator_mutations",
+                  "test_yorkeway_release.YorkewayStagedInventoryTests.test_complete_archive_and_missing_extra_mode_or_operator_mutations",
+                  "test_box_office_standby_boundary.SeevBrowserAdmissionTests",
+              ]
+              suite=unittest.defaultTestLoader.loadTestsFromNames(names)
+              outcome=unittest.TextTestRunner(verbosity=2).run(suite)
+              assert outcome.wasSuccessful()
+          focused()
           git("config","user.email","rehearsal@example.invalid")
           git("config","user.name","Isolated release rehearsal")
           trust = git("commit-tree",control+"^{tree}","-p",base,"-p",control,"-m","Prospective controls merge")
           tree = git("merge-tree","--write-tree",trust,app)
-          assert tree == "53987ab78a7e68860b56e8933f490633975e4144"
+          assert tree == "1d9db673f0c07b09884ec58e20dd5651dbd55c45"
           exact = git("commit-tree",tree,"-p",trust,"-p",app,"-m","Prospective verifier merge")
           # This runner has no push credentials. Only its local tracking ref changes.
           git("update-ref","refs/remotes/origin/main",trust,base)
@@ -72,11 +89,12 @@ jobs:
                        BECORE_PUSH_BEFORE=trust, GITHUB_OUTPUT=str(out))
               result=subprocess.run([sys.executable,"-IB",str(standby)],env=env,capture_output=True,text=True,timeout=90)
               return result.returncode, out.read_text().strip(), result.stdout.strip()
+          focused()
           status, output, message=classify(exact)
           assert (status,output)==(0,"allow_cloudflare=false"), (status,output,message)
           changes=m["vetted_changes"](live,exact)
-          assert len(changes)==25 and not m["migration_plan"](changes)
-          print("Exact tree",tree,"admitted by the VPS source gate. 25 paths, zero migrations, allow_cloudflare=false.",flush=True)
+          assert len(changes)==26 and not m["migration_plan"](changes)
+          print("Exact tree",tree,"admitted by the VPS source gate. 26 paths, zero migrations, allow_cloudflare=false.",flush=True)
           
           def digest(path):
               return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -87,6 +105,16 @@ jobs:
           proof.write_text(json.dumps(dict(version=1,source=exact,expectedActive=live,archiveSha256=digest(archive),
               ancestryVerified=True,sourceTree=tree,candidateTree=tree,changedFiles=sorted(changes),
               dependencyAudit=dict(reportSha256=digest(report),size=2,npmExitCode=0,status="clean"))))
+          fixtures=runpy.run_path(str(Path.cwd()/"ops/vps/test_parallel_admission.py"))
+          sample=fixtures["proof_fixture"]()
+          sample.update(head_branch="release/seev-hermes-verifier-20261201", event="workflow_dispatch",
+                        source_tree=tree, workflow_blob="9437b186644e1b44820fd7ae02bd4a129b97269a")
+          for receipt in sample["receipts"]:
+              receipt["source_tree"]=tree
+          outer=json.loads(proof.read_text())
+          outer.update(candidateVerification=sample, repository="bechirobob/tickets",
+                       candidateRun="456", candidateAttempt=2, candidateSha=fixtures["CANDIDATE"])
+          proof.write_text(json.dumps(outer))
           for flag in [dict(enable_crypto=True),dict(enable_first_host=True,first_host_account_id="00000000-0000-0000-0000-000000000000"),dict(recover_prepared="99-1")]:
               dep=m["Deployment"](root=tmp/"synthetic-host",source=exact,expected=live,run_id="42",attempt="1",
                   archive=archive,provenance=proof,archive_digest=digest(archive),provenance_digest=digest(proof),audit_report=report,**flag)
