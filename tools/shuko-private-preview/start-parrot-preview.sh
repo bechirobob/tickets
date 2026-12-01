@@ -36,7 +36,7 @@ test "$(git -C "$preview_repository" rev-parse FETCH_HEAD)" = "$fixture_revision
 git -C "$preview_repository" show "$fixture_revision:ops/vps/publish-shuko-20261205.py" > "$preview_workspace/original-fixture.py"
 
 cd "$preview_app"
-npm ci --no-audit --no-fund
+npm ci --cache "$preview_workspace/npm-cache" --no-audit --no-fund --loglevel error
 npm run build:vps
 python3 -IB "$preview_tools/seed-checkout.py" "$preview_app" "$preview_workspace/original-fixture.py" "$preview_workspace/tickets.sqlite"
 node "$preview_tools/serve-preview.mjs" "$preview_app/dist-vps" "$preview_workspace/tickets.sqlite" "$app_revision" "${1:-33411}"
