@@ -4117,15 +4117,15 @@ SHUKO_DISCOVERY_TEST_CONTROLS = {
 
 # Normalize this one exact successor only; corrupted or unrelated bytes never
 # receive historical test treatment. The flyer admission has its own tests.
-SHUKO_FLYER_OPERATOR_BLOB = 'd547c15b06fd577f238cd92fd831164a5663ccdb'
+SHUKO_FLYER_OPERATOR_BLOB = '1d09281bc07662267fc7675dc02afe780f4372c5'
 SHUKO_FLYER_TEST_PINS = {
     'ops/vps/test_yorkeway_release.py': ('100644', '4fcac16bfdc80eac554964acff52ff887fab4b5a'),
     'ops/vps/test_operator_evidence.py': ('100644', 'cdb509f39340f49d295c9503e1756940fbf9e48a'),
     '.github/workflows/browser-audit.yml': ('100644', 'e6232bed90d2ef82469deff76c11243de060bd2f'),
     '.github/workflows/candidate-parallel-checks.yml': ('100644', '9437b186644e1b44820fd7ae02bd4a129b97269a'),
     '.github/workflows/tickets-code-release.yml': ('100644', '2bd7a90faa0be58d3ee492c417beb7ba906d8287'),
-    'ops/vps/box_office_standby_boundary.py': ('100644', 'ebd923afdc5bf70af63d264d993e348a04d29640'),
-    'ops/vps/code-release.py': ('100644', 'd547c15b06fd577f238cd92fd831164a5663ccdb'),
+    'ops/vps/box_office_standby_boundary.py': ('100644', 'ace795087c0e34774976d2affc7ad0379704eada'),
+    'ops/vps/code-release.py': ('100644', '1d09281bc07662267fc7675dc02afe780f4372c5'),
     'ops/vps/parallel_candidate.py': ('100644', 'f363b06d80a60fa24e9468032e87ac1d29c6fbd6'),
     'ops/vps/test_parallel_candidate.py': ('100644', 'fa9ea63d1e1c2a134b9c979b97b4b7b0f8f301b1'),
     'ops/vps/test_shuko_flyer_scope.py': ('100644', 'a853c9d3fcd4ce779a11c2232326f077ad161794'),
@@ -4148,10 +4148,10 @@ SHUKO_FLYER_ARCHIVE_PINS = {
     'ops/vps/becore-tickets-preview.service': ('100644', '889233505917ae749ee276050d7f9060c975ed4a'),
     'ops/vps/becore-tickets-retention.service': ('100644', '68f4ab992f05742a086f23af7983f9c5561b1b13'),
     'ops/vps/becore-tickets-retention.timer': ('100644', '7d77baf5059b0fc725976e8d4eceeb53a53ed2ff'),
-    'ops/vps/box_office_standby_boundary.py': ('100644', 'ebd923afdc5bf70af63d264d993e348a04d29640'),
+    'ops/vps/box_office_standby_boundary.py': ('100644', 'ace795087c0e34774976d2affc7ad0379704eada'),
     'ops/vps/candidate_build.py': ('100644', '5207b85c785f8dff938af5ce32c4a5c38abb7b1c'),
     'ops/vps/candidate_evidence.py': ('100644', 'd65fcd4941bf8b2b5eb7eadae1e92fcd13d0b3ba'),
-    'ops/vps/code-release.py': ('100644', 'd547c15b06fd577f238cd92fd831164a5663ccdb'),
+    'ops/vps/code-release.py': ('100644', '1d09281bc07662267fc7675dc02afe780f4372c5'),
     'ops/vps/initialize-preview.mjs': ('100644', '6171616a2d73ed536aad0896d3016d2d41a6ba95'),
     'ops/vps/inspect-bounce-codes-readonly.py': ('100644', '6e344e7047c9897047c9dffda27e0f699d25e893'),
     'ops/vps/inspect-mail-service-readonly.py': ('100644', '819baa97ef82c687c52ed288daf49db6486f0a21'),
