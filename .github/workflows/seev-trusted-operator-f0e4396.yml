@@ -1,0 +1,50 @@
+name: Isolate the Seev VPS operator verification
+on:
+  push:
+    branches: [checks/seev-trusted-operator-f0e4396]
+    paths: [.github/workflows/seev-trusted-operator-f0e4396.yml]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: d2178a7a06b38e249d25aaee2120ed9c24652064
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the isolated payment source, without running its code or accessing the live host
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "d2178a7a06b38e249d25aaee2120ed9c24652064"
+          test "$(git rev-parse 'HEAD^{tree}')" = "01068b5b7e2254df27cb1b563856facced5c4397"
+          live=78799f643909452de46b36fb3c0e3c4b8c730382
+          candidate=f0e4396b88ca4960a9c0919821a721efe03cee21
+          test "$(git rev-parse "${candidate}^{tree}")" = c72b6a87a0888611b2091e5487b692b5781e2d28
+          git merge-base --is-ancestor "$live" HEAD
+          git merge-base --is-ancestor "$live" "$candidate"
+          git merge-base --is-ancestor HEAD origin/main
+          expected="$(mktemp)"
+          actual="$(mktemp)"
+          cat > "$expected" <<'PINS'
+          100644 blob 02c12e0864270c5c6fec18cbc0a3343adaafaee2	tests/e2e/my-nights-studio.spec.ts
+          100644 blob 2a3fe52826992d50a2f71b9c0474c759550dfada	package.json
+          100644 blob 585246236e15e4ca242e11faf728a486fd3f9d00	lib/seevplus.ts
+          100644 blob 91aa23d64eaa01a9a5ee5f2cf0816d7556fdf908	package-lock.json
+          100644 blob c893c86ee26e9e2b5b7ff66c84fb851c63fc09c8	tests/seevplus.test.ts
+          100644 blob c9ead826c0fd1beb2fd42140a9664a2c6e0f1582	docs/runbooks/seevplus.md
+          100644 blob de9243d2114914673a5b657e8b5d4ff758419b98	tests/e2e/shuko-checkout-flyer.spec.ts
+          100644 blob e209fe840eb0f55a084a9cbb1721954fb08fb70c	vendor/minimatch-compat/package.json
+          100644 blob e21b0fab7e25ee630e5c369fb0457e851c1aa7dc	tests/tooling-glob.test.mjs
+          PINS
+          git diff --name-only --no-renames -z "$live" "$candidate" | xargs -0 git ls-tree "$candidate" -- | LC_ALL=C sort > "$actual"
+          diff -u "$expected" "$actual"
+          test "$(git diff --name-only --no-renames "$live" "$candidate" | wc -l)" -eq 9
+      - name: Run the workflow and first-host coverage on the exact reviewed control checkout
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: PYTHONPATH=ops/vps python3 -m unittest -v test_code_release.RuntimeTransportWorkflowTests test_code_release.FirstHostConfigurationTests
