@@ -87,6 +87,38 @@ class StandbyBoundaryTests(unittest.TestCase):
                                     text=True, capture_output=True, timeout=15)
             return result.returncode, output.read_text() if output.exists() else ''
 
+    def test_seev_verifier_defers_only_exact_reviewed_app_and_controls(self):
+        self.git('checkout', '-q', '--detach', self.base)
+        for path in boundary.SEEV_RELEASE_CONTROLS:
+            self.put(path, 'reviewed VPS-only control')
+        control = self.commit('independent control changes')
+        self.git('merge', '--no-ff', '-m', 'reviewed app and trusted controls', self.snapshot)
+        exact_head = self.git('rev-parse', 'HEAD')
+        ctx = dict(repository=boundary.REPOSITORY, ref=boundary.MAIN, event='push',
+                   before=control, head=exact_head)
+        with patch.multiple(boundary, SEEV_RELEASE_MAIN=self.base, SEEV_RELEASE_MAIN_TREE=self.rev_tree(self.base),
+                            SEEV_RELEASE_SNAPSHOT=self.snapshot, SEEV_RELEASE_TREE=self.rev_tree(self.snapshot),
+                            SEEV_RELEASE_APP=frozenset({'app/page.tsx', 'package.json'})):
+            self.assertFalse(boundary.allow_seev_verifier_cloudflare(self.root, **ctx))
+            for file, content in (('app/page.tsx', 'wrong application bytes'),
+                                  ('app/unrelated.tsx', 'out of scope'),
+                                  ('ops/vps/code-release.py', 'wrong control bytes')):
+                self.git('reset', '--hard', exact_head)
+                self.put(file, content)
+                with self.assertRaises(boundary.BoundaryError):
+                    boundary.allow_seev_verifier_cloudflare(self.root, **(ctx | {'head': self.commit('drift')}))
+            self.git('reset', '--hard', exact_head)
+            (self.root / 'app/page.tsx').chmod(0o755)
+            with self.assertRaises(boundary.BoundaryError):
+                boundary.allow_seev_verifier_cloudflare(self.root, **(ctx | {'head': self.commit('mode drift')}))
+            self.git('checkout', '-q', '--detach', self.snapshot)
+            with self.assertRaises(boundary.BoundaryError):
+                boundary.allow_seev_verifier_cloudflare(self.root, **(ctx | {'before': self.base, 'head': self.snapshot}))
+            self.git('checkout', '-q', '--detach', control)
+            self.put('app/ordinary.tsx', 'ordinary unrelated change')
+            self.assertTrue(boundary.allow_seev_verifier_cloudflare(
+                self.root, **(ctx | {'head': self.commit('unrelated change')})))
+
     def test_exact_box_office_only_defers_cloudflare(self):
         self.assertFalse(self.outcome())
 
