@@ -1,0 +1,80 @@
+name: Prepare isolated Seev VPS package
+on:
+  push:
+    branches: [checks/seev-hermes-package-f0e4396]
+    paths: [.github/workflows/seev-runtime-package-f0e4396.yml]
+permissions:
+  contents: read
+env:
+  BECORE_RELEASE_SHA: f0e4396b88ca4960a9c0919821a721efe03cee21
+  BECORE_TRUSTED_BASE: 78799f643909452de46b36fb3c0e3c4b8c730382
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: f0e4396b88ca4960a9c0919821a721efe03cee21
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the pinned release and independently stage the audit
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BECORE_RELEASE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = c72b6a87a0888611b2091e5487b692b5781e2d28
+          git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" origin/main
+          git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" HEAD
+          git merge-base --is-ancestor c9c5abd44117a2e52997170269456a7061837f97 HEAD
+
+          test "$(git rev-parse HEAD:lib/seevplus.ts)" = 585246236e15e4ca242e11faf728a486fd3f9d00
+          git diff --exit-code HEAD --
+          test -z "$(git ls-files --others --exclude-standard)"
+          git show "$BECORE_TRUSTED_BASE:scripts/audit-release-dependencies.py" > "$RUNNER_TEMP/tickets-approved-audit.py"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.1
+      - name: Check locked dependencies before installation
+        id: audit
+        env:
+          BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/tickets-private-audit
+        run: python3 -I "$RUNNER_TEMP/tickets-approved-audit.py" --phase preinstall
+      - run: npm ci --no-audit
+      - name: Verify installed dependencies
+        env:
+          BECORE_PREINSTALL_RECEIPT_SHA256: ${{ steps.audit.outputs.audit_receipt_sha256 }}
+          BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/tickets-private-audit
+        run: python3 -I "$RUNNER_TEMP/tickets-approved-audit.py" --phase postinstall
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:vps
+      - run: python3 -m unittest discover -s ops/vps -p 'test_*.py'
+      - run: npm run build:vps
+      - run: node scripts/verify-vps-runtime.mjs
+      - name: Package exact verified runtime
+        run: |
+          git diff --exit-code --stat HEAD --
+          # Copy only the reviewed runtime closure from the audited installation.
+          # The preparation step verifies native code and the packaged server
+          # outside the checkout, preventing build-tree module fallback.
+          node scripts/prepare-vps-runtime.mjs
+          git diff --exit-code --stat HEAD --
+          cp -a drizzle dist-vps/migrations
+          # Copy reviewed tracked operator source only; test caches never ship.
+          mkdir -p dist-vps/operations
+          git ls-files -z ops/vps | while IFS= read -r -d '' source; do
+            target="dist-vps/operations/${source#ops/vps/}"
+            mkdir -p "$(dirname "$target")"
+            cp -- "$source" "$target"
+          done
+          tar -C dist-vps -czf tickets-vps-runtime.tar.gz .
+          sha256sum tickets-vps-runtime.tar.gz > tickets-vps-runtime.tar.gz.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: seev-hermes-f0e4396
+          path: |
+            tickets-vps-runtime.tar.gz
+            tickets-vps-runtime.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 5
