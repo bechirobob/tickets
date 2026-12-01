@@ -13,7 +13,7 @@
 .discovery-selects select { width: 100%; min-width: 0; min-height: 44px; padding: 8px 24px 8px 0; border: 0; border-bottom: 1px solid #87758c; border-radius: 0; background: transparent; color: #f4f1ea; font: inherit; font-size: 16px; }
 .discovery-selects option { background: #281b2b; color: #f4f1ea; }
 .discovery-selects select:focus-visible { outline: 2px solid #eee; outline-offset: 3px; }
-.discovery-directory .discovery-grid[data-count="1"] { grid-template-columns: minmax(0, 360px); justify-content: start; }
+.discovery-directory .discovery-grid[data-count="1"] { grid-template-columns: minmax(0, 280px); justify-content: start; }
 .event-section-links { width: min(1040px, calc(100% - 80px)); margin: 0 auto 20px; display: flex; flex-wrap: wrap; gap: 4px 24px; border-block: 1px solid var(--line); }
 .event-section-links a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--ink); font-size: 14px; text-decoration: underline; text-underline-offset: 4px; }
 .poster-event-page #register, .poster-event-page #event-story { scroll-margin-top: 20px; }
