@@ -115,3 +115,32 @@
   .checkout-box-office .payment-method-choice { column-gap:7px; }
   .checkout-box-office .checkout-method-marks img { max-width:23px; }
 }
+
+/* The Shuko selection screen follows the approved poster palette. */
+@font-face { font-family:"Shuko Display"; src:url("/announcements/shuko-display.woff") format("woff"); font-display:swap; }
+.checkout-box-office.shuko-checkout {
+  --booking-accent:#ffe37c; --event-accent:#ffe37c; --ink:#fff3d9; --muted:#cebea9; --line:#655b4e;
+  color:var(--ink); background:#232120; background-image:linear-gradient(#0007,#0007),url("/announcements/shuko-paper.webp");
+}
+.shuko-checkout .checkout-header { background:#211f1e; border-color:var(--line); }
+.shuko-checkout .shuko-edit-pick { border:0; background:none; color:inherit; font:inherit; cursor:pointer; }
+.shuko-checkout.shuko-pick .checkout-step h1 { color:var(--booking-accent); font:800 clamp(2.6rem,6vw,4.8rem)/.9 "Shuko Display",system-ui,sans-serif; text-transform:uppercase; max-width:670px; margin-bottom:.14em; }
+.shuko-checkout .shuko-pick-intro { margin:12px 0; }
+.shuko-checkout .ticket-tier-list { margin-top:12px; border:0; }
+.shuko-checkout .shuko-section-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; border-bottom:1px solid var(--line); padding-bottom:12px; }
+.shuko-checkout .shuko-section-head h2 { margin:0; font-size:clamp(1.18rem,4vw,1.5rem); }
+.shuko-checkout .shuko-section-head > span { color:var(--muted); font-size:.82rem; }
+.shuko-checkout .shuko-table-group { margin-top:28px; }
+.shuko-checkout .shuko-pick-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:10px; align-items:center; min-height:69px; padding:7px 0; border-bottom:1px solid var(--line); }
+.shuko-checkout .shuko-pick-row strong, .shuko-checkout .shuko-pick-row small { display:block; }
+.shuko-checkout .shuko-pick-row small { color:var(--muted); font-size:.82rem; margin-top:4px; }
+.shuko-checkout .shuko-pick-row.is-picked strong, .shuko-checkout .shuko-pick-row.is-picked .shuko-pick-price > b { color:var(--booking-accent); }
+.shuko-checkout .shuko-pick-price { white-space:nowrap; text-align:end; font-variant-numeric:tabular-nums; }
+.shuko-checkout .shuko-pick-row.is-table { grid-template-columns:minmax(0,1fr); }
+.shuko-checkout .shuko-table-choice { width:100%; min-height:52px; display:grid; grid-template-columns:minmax(0,1fr) auto 16px; gap:12px; align-items:center; padding:0; border:0; background:none; color:inherit; text-align:start; font:inherit; cursor:pointer; }
+.shuko-checkout .shuko-table-choice > svg { color:var(--booking-accent); }
+.shuko-checkout .shuko-quantity { display:inline-grid; grid-template-columns:36px 20px 36px; align-items:center; justify-self:end; font-variant-numeric:tabular-nums; text-align:center; }
+.shuko-checkout .shuko-quantity button { display:grid; place-items:center; min-height:44px; border:0; background:none; color:var(--booking-accent); cursor:pointer; }
+.shuko-checkout .shuko-quantity button:disabled { opacity:.5; cursor:default; }
+.shuko-checkout .shuko-quantity output { color:var(--ink); }
+.shuko-checkout .shuko-selection-summary .summary-lines { margin:12px 0 16px; }
