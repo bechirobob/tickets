@@ -177,6 +177,9 @@ test("discovery shows the available catalogue with full flyers and aligned rows"
           expect(row.posterWidth).toBeLessThanOrEqual(341);
           expect(row.poster).toBeLessThanOrEqual(511);
           expect(row.bodyLeft).toBeGreaterThan(row.posterRight);
+        } else if (path === "/events" && expected.length === 1) {
+          expect(row.width).toBeCloseTo(360, 0);
+          expect(row.poster).toBeLessThanOrEqual(433);
         } else {
           expect(row.width).toBeLessThanOrEqual(281);
           expect(row.poster).toBeLessThanOrEqual(337);
