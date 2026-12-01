@@ -1,5 +1,8 @@
 name: Tickets controlled live handover
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/tickets-handover.yml]
   workflow_dispatch:
     inputs:
       mode:
@@ -19,6 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   handover:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -111,3 +115,432 @@ jobs:
           p.chmod(0o600)
           print('Encrypted frozen state preserved off-host; full restore verified.')
           PY
+
+  publish_shuko_checkout_terms:
+    if: >-
+      github.event_name == 'push' && github.repository == 'bechirobob/tickets' &&
+      github.ref == 'refs/heads/main' && github.actor == 'bechirobob' &&
+      github.triggering_actor == 'bechirobob' &&
+      !github.event.forced && !github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      SHUKO_DEPLOYED_SHA: '0123541cbed6a9192e8bee409364f5b290300bc3'
+      SHUKO_CODE_RELEASE_RUN: '46625137430'
+      SHUKO_CODE_RELEASE_ATTEMPT: '1'
+      SHUKO_OPERATOR_SHA256: 8bb4edcb26ab3a88143f52b4f6eed6084e45d6a50ebb572cc4de157095117e51
+    outputs:
+      revision: ${{ steps.shuko_release.outputs.revision }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the one-file activation merge and successful Shuko release
+        id: shuko_release
+        shell: bash
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          [[ "$SHUKO_DEPLOYED_SHA" =~ ^[a-f0-9]{40}$ && "$SHUKO_CODE_RELEASE_RUN" =~ ^[1-9][0-9]{0,19}$ ]]
+          [[ "$SHUKO_CODE_RELEASE_ATTEMPT" =~ ^[1-9][0-9]{0,3}$ && "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]{0,3}$ ]]
+          test "$GITHUB_REPOSITORY_ID" = 1330037012
+          test "$GITHUB_ACTOR_ID" = 85619137
+          test "$PUSH_BEFORE" = "$SHUKO_DEPLOYED_SHA"
+          read -r -a merge < <(git rev-list --parents -1 HEAD)
+          test "${#merge[@]}" -eq 3
+          test "${merge[0]}" = "$GITHUB_SHA"
+          test "${merge[1]}" = "$SHUKO_DEPLOYED_SHA"
+          test "$(git diff --name-only --no-renames "$SHUKO_DEPLOYED_SHA" "$GITHUB_SHA")" = .github/workflows/tickets-handover.yml
+          python3 -I - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          revision = os.environ['SHUKO_DEPLOYED_SHA']
+          run_id = int(os.environ['SHUKO_CODE_RELEASE_RUN'])
+          attempt = int(os.environ['SHUKO_CODE_RELEASE_ATTEMPT'])
+          run_url = f'https://api.github.com/repos/bechirobob/tickets/actions/runs/{run_id}'
+
+          def get_json(url):
+              return json.loads(subprocess.check_output([
+                  'curl', '--fail', '--silent', '--show-error', '--proto', '=https', '--tlsv1.2',
+                  '--connect-timeout', '5', '--max-time', '20', '--max-filesize', '2097152',
+                  '-H', 'Cache-Control: no-cache', '-H', 'Accept: application/json', url,
+              ], timeout=25))
+
+          def require(matches, message):
+              if not matches:
+                  raise SystemExit(message)
+
+          run = get_json(run_url)
+          expected_run = {
+              'id': run_id, 'run_attempt': attempt, 'workflow_id': 371254565,
+              'path': '.github/workflows/tickets-code-release.yml', 'head_branch': 'main',
+              'head_sha': revision, 'event': 'workflow_dispatch', 'status': 'completed', 'conclusion': 'success',
+          }
+          require(all(run.get(key) == value for key, value in expected_run.items()),
+                  'The pinned run and attempt must be the successful canonical activation of the exact release.')
+          require(all(run[key]['id'] == 1330037012 and run[key]['full_name'] == 'bechirobob/tickets'
+                      for key in ('repository', 'head_repository')),
+                  'The release run must belong to the Tickets repository.')
+          require(all(run[key]['id'] == 85619137 and run[key]['login'] == 'bechirobob'
+                      for key in ('actor', 'triggering_actor')),
+                  'The repository owner must have dispatched the canonical release.')
+          browser_path = f'bechirobob/tickets/.github/workflows/browser-audit.yml@{revision}'
+          require(any(item.get('path') == browser_path and item.get('sha') == revision
+                      for item in run['referenced_workflows']),
+                  'The release must reference the exact production browser workflow.')
+
+          inventory = get_json(f'{run_url}/attempts/{attempt}/jobs?per_page=100')
+          jobs = inventory['jobs']
+          require(0 < inventory['total_count'] == len(jobs) <= 100,
+                  'The exact release attempt must have a complete job inventory.')
+
+          def require_job(name, required_steps):
+              matched = [job for job in jobs if job['name'] == name]
+              require(len(matched) == 1, f'The release must contain exactly one {name} job.')
+              job = matched[0]
+              require(job['run_id'] == run_id and job['run_attempt'] == attempt and job['head_sha'] == revision
+                      and job['status'] == 'completed' and job['conclusion'] == 'success',
+                      f'The exact {name} job did not complete successfully.')
+              for step_name in required_steps:
+                  steps = [step for step in job['steps'] if step['name'] == step_name]
+                  require(len(steps) == 1 and steps[0]['conclusion'] == 'success',
+                          f'The exact step {step_name} did not complete successfully.')
+
+          require_job('release', ['Apply reversible Tickets-only code transaction'])
+          for browser in ('desktop-chromium', 'mobile-chromium', 'mobile-webkit'):
+              require_job(f'production_browser_audit / browser-audit ({browser})', [
+                  'Resolve and verify the active production revision',
+                  'Audit production in desktop Chrome, mobile Chrome and mobile WebKit',
+                  'Confirm production stayed on the audited source',
+              ])
+          health = get_json('https://tickets.becoreops.com/healthz')
+          require(health.get('service') == 'becore-tickets' and health.get('revision') == revision
+                  and health.get('runtime') == 'vps' and health.get('active') is True,
+                  'Hermes must be actively serving the exact approved release.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write(f'revision={revision}\n')
+          PY
+      - name: Download the exact reviewed Shuko terms operator
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          operator="$RUNNER_TEMP/shuko-checkout-terms.py"
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 --connect-timeout 5 --max-time 20 --max-filesize 65536 \
+            --output "$operator" \
+            https://raw.githubusercontent.com/bechirobob/tickets/dd28b33742d239191be81eb109fcffb900a41d9a/ops/vps/shuko_checkout_terms.py
+          printf '%s  %s\n' "$SHUKO_OPERATOR_SHA256" "$operator" | sha256sum --check --strict
+      - name: Connect dedicated Tickets identity for Shuko terms
+        uses: tailscale/github-action@306e68a486fd2350f2bfc3b19fcd143891a4a2d8
+        with:
+          oauth-client-id: TQyYk1uNME11CNTRL-kCerQyAvJU11CNTRL
+          audience: api.tailscale.com/TQyYk1uNME11CNTRL-kCerQyAvJU11CNTRL
+          tags: tag:tickets-ci
+          ping: hermes
+      - name: Apply and verify only the approved Shuko terms
+        shell: bash
+        run: |
+          set -euo pipefail
+          operator="$RUNNER_TEMP/shuko-checkout-terms.py"
+          printf '%s  %s\n' "$SHUKO_OPERATOR_SHA256" "$operator" | sha256sum --check --strict
+          timeout 180s tailscale ssh root@hermes "python3 -IB - --revision $SHUKO_DEPLOYED_SHA" < "$operator"
+
+  verify_live_shuko_checkout:
+    name: Verify live Shuko checkout (${{ matrix.view }})
+    needs: publish_shuko_checkout_terms
+    if: github.repository == 'bechirobob/tickets' && needs.publish_shuko_checkout_terms.result == 'success'
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      options: --user 1001 --shm-size=1g
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [desktop, mobile]
+    env:
+      EXPECTED_SOURCE: ${{ needs.publish_shuko_checkout_terms.outputs.revision }}
+      CAPTURE_VIEW: ${{ matrix.view }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Confirm the handover supplied an exact revision
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SOURCE" =~ ^[a-f0-9]{40}$ ]]
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.EXPECTED_SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+      - name: Install the exact browser client without lifecycle scripts
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/verify-browser-environment.mjs chromium
+      - name: Verify the live listing and browse-only checkout
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'SHUKO_BROWSER'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { mkdirSync, writeFileSync } from 'node:fs';
+          import { createRequire } from 'node:module';
+          import path from 'node:path';
+
+          const revision = process.env.EXPECTED_SOURCE;
+          assert.match(revision ?? '', /^[a-f0-9]{40}$/, 'The handover must supply the exact active revision');
+          const view = process.env.CAPTURE_VIEW;
+          const viewport = { desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } }[view];
+          assert(viewport, 'Use an approved screenshot viewport');
+          const origin = 'https://tickets.becoreops.com';
+          const listingPath = '/event/shuko-clubhouse';
+          const checkoutPath = '/checkout/shuko-clubhouse';
+          const sections = {
+            'General admission': [
+              ['single', 'Single', 200], ['pair', 'Pair', 300],
+              ['bundle-for-3', '3-ticket bundle', 500], ['bundle-for-5', '5-ticket bundle', 900],
+            ],
+            'Tables': [
+              ['table-for-3', 'Table for 3', 4000], ['table-for-4', 'Table for 4', 5000],
+              ['table-for-5', 'Table for 5', 7000],
+            ],
+          };
+          const tiers = Object.values(sections).flat();
+          const money = text => [...text.matchAll(/GH₵\s*([\d,]+(?:\.\d{1,2})?)/gu)].map(([, amount]) => Number(amount.replaceAll(',', '')));
+          const require = createRequire(path.join(process.cwd(), 'package.json'));
+          const { chromium, expect, request } = require('@playwright/test');
+          const publicApi = await request.newContext({ baseURL: origin, timeout: 15_000 });
+
+          async function verifyRevision() {
+            for (const endpoint of ['/healthz', '/api/version']) {
+              const response = await publicApi.get(endpoint, {
+                maxRedirects: 0,
+                headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+              });
+              assert.equal(response.status(), 200, `Public identity endpoint ${endpoint}`);
+              const data = await response.json();
+              assert.equal(data.service, 'becore-tickets');
+              assert.equal(data.revision, revision, `Revision mismatch at ${endpoint}`);
+              if (endpoint === '/healthz') {
+                assert.equal(data.runtime, 'vps');
+                assert.equal(data.active, true);
+              }
+            }
+          }
+
+          async function verifyWidth(page) {
+            const width = await page.evaluate(() => ({ viewport: innerWidth, content: document.documentElement.scrollWidth }));
+            assert.equal(width.viewport, viewport.width);
+            assert(width.content <= width.viewport, `Horizontal overflow: ${width.content}px at ${width.viewport}px`);
+          }
+
+          async function offerAvailability(page) {
+            const offers = await page.locator('script[type="application/ld+json"]').evaluateAll(nodes => {
+              for (const node of nodes) {
+                const data = JSON.parse(node.textContent);
+                if (data['@type'] === 'Event' && data.name === 'Shuko Clubhouse') return data.offers;
+              }
+              return null;
+            });
+            assert(Array.isArray(offers), 'Shuko public event terms are missing');
+            assert.equal(offers.length, tiers.length, 'Unexpected public tier count');
+            const byCode = new Map(offers.map(offer => {
+              const url = new URL(offer.url);
+              assert.equal(url.origin, origin);
+              assert.equal(url.pathname, checkoutPath);
+              return [url.searchParams.get('tier'), offer];
+            }));
+            assert.equal(byCode.size, tiers.length, 'Duplicate public tier code');
+            for (const [code, name, price] of tiers) {
+              const offer = byCode.get(code);
+              assert(offer, `Public offer missing for ${name}`);
+              assert.equal(offer.name, name);
+              assert.equal(offer.priceCurrency, 'GHS');
+              assert.equal(offer.price, price.toFixed(2));
+              assert(['InStock', 'SoldOut', 'PreOrder'].some(state => offer.availability === `https://schema.org/${state}`), `Unexpected availability for ${name}`);
+            }
+            return [...byCode.values()].some(offer => offer.availability === 'https://schema.org/InStock');
+          }
+
+          async function captureListing(page) {
+            const response = await page.goto(`${origin}${listingPath}`);
+            assert.equal(response?.status(), 200, 'Shuko listing did not load');
+            const listing = page.locator('.shuko-listing');
+            await expect(listing.getByRole('heading', { level: 1, name: 'Shuko Clubhouse', exact: true })).toBeVisible();
+            await page.getByTestId('brand-arrival').waitFor({ state: 'hidden' });
+            const flyer = listing.locator('.shuko-listing__flyer > img');
+            const assets = [
+              [listing.getByRole('img', { name: 'Clubhouse Inc', exact: true }), '/announcements/clubhouse-flyer-mark.webp'],
+              [listing.getByRole('img', { name: 'The Yorke Way', exact: true }), '/announcements/yorke-way-flyer-mark.webp'],
+              [flyer, '/announcements/shuko-clubhouse.webp'],
+            ];
+            await page.evaluate(() => document.fonts.ready);
+            for (const [image, source] of assets) {
+              await expect(image).toBeVisible();
+              await expect(image).toHaveAttribute('src', source);
+              assert(await image.evaluate(async element => {
+                await element.decode();
+                return element.complete && element.naturalWidth > 0 && element.naturalHeight > 0;
+              }), `Image did not decode: ${source}`);
+            }
+            for (const text of ['Shuko Bar & Lounge', 'Labone, Accra', 'BigBadSound', 'MOONC4KE', 'Master Bruce', 'DJ OJ', 'DREDW', 'Kofi Billz']) {
+              await expect(listing.getByText(text, { exact: true })).toBeVisible();
+            }
+            await expect(listing.locator('time')).toHaveAttribute('datetime', '2026-12-05T21:00:00.000Z');
+            await verifyWidth(page);
+            const hasStock = await offerAvailability(page);
+            const caption = listing.locator('.shuko-listing__flyer > img + figcaption');
+            const link = caption.getByRole('link', { name: 'Tickets & Tables', exact: true });
+            if (hasStock) {
+              await expect(link).toBeVisible();
+              await expect(link).toHaveAttribute('href', checkoutPath);
+              const flyerBox = await flyer.boundingBox();
+              const linkBox = await link.boundingBox();
+              assert(flyerBox && linkBox, 'Flyer or checkout link has no layout box');
+              const spacing = linkBox.y - flyerBox.y - flyerBox.height;
+              assert(spacing >= 0 && spacing <= 16, `Checkout link must be directly below the flyer, got ${spacing}px`);
+            } else {
+              await expect(link).toHaveCount(0);
+              await expect(caption.locator('.shuko-listing__availability')).toBeVisible();
+            }
+            const screenshot = await page.screenshot({ animations: 'disabled', fullPage: true, type: 'png' });
+            assert(screenshot.length > 10_000, 'Unexpected screenshot size');
+            assert.equal(screenshot.readUInt32BE(16), viewport.width);
+            assert(screenshot.readUInt32BE(20) >= viewport.height);
+            return { screenshot, assets: assets.map(([, src]) => src), link: hasStock ? link : null };
+          }
+
+          async function verifyCheckout(page, link) {
+            if (!link) return { status: 'no-ticket-tier-available', checkoutOpened: false, bundleJourneyVerified: false };
+            await link.click();
+            await page.waitForURL(`${origin}${checkoutPath}`);
+            const checkout = page.locator('main.shuko-checkout');
+            const selectionTitle = checkout.getByRole('heading', { level: 1, name: 'Your night starts here.', exact: true });
+            await expect(selectionTitle).toBeVisible();
+            await verifyWidth(page);
+            const rowsByCode = new Map();
+            for (const [section, options] of Object.entries(sections)) {
+              const rows = checkout.getByRole('region', { name: section, exact: true }).locator('.shuko-pick-row');
+              await expect(rows).toHaveCount(options.length);
+              for (const [code, name, price] of options) {
+                const row = rows.filter({ has: page.getByText(name, { exact: true }) });
+                await expect(row).toHaveCount(1);
+                const shownPrice = await row.locator('.shuko-pick-price b, b.shuko-pick-price').innerText();
+                const unavailable = /^(Sold out|Sales soon|Sales closed)$/u.test(shownPrice);
+                if (unavailable) await expect(row).toHaveClass(/\bsold-out\b/u);
+                else assert.deepEqual(money(shownPrice), [price], `Incorrect price for ${name}`);
+                rowsByCode.set(code, { row, unavailable });
+              }
+            }
+            const { row, unavailable } = rowsByCode.get('bundle-for-5');
+            const quantity = row.getByRole('group', { name: '5-ticket bundle quantity', exact: true });
+            if (unavailable) {
+              await expect(quantity).toHaveCount(0);
+              return { status: 'bundle-for-5-unavailable', checkoutOpened: true, bundleJourneyVerified: false };
+            }
+            const subtotal = checkout.getByRole('complementary', { name: 'Ticket subtotal', exact: true });
+            const continueButton = subtotal.getByRole('button', { name: 'Continue to checkout', exact: true });
+            await expect(quantity.locator('output')).toHaveText('0');
+            await expect(continueButton).toBeDisabled();
+            await quantity.getByRole('button', { name: 'Add one 5-ticket bundle', exact: true }).click();
+            await expect(quantity.locator('output')).toHaveText('1');
+            assert.deepEqual(money(await subtotal.innerText()), [900]);
+            await continueButton.click();
+            await page.waitForURL(url => url.origin === origin && url.pathname === checkoutPath
+              && url.searchParams.get('step') === 'payment' && url.searchParams.get('tier') === 'bundle-for-5'
+              && url.searchParams.get('quantity') === '1');
+            const paymentTitle = checkout.getByRole('heading', { level: 1, name: 'Checkout', exact: true });
+            await expect(paymentTitle).toBeVisible();
+            await verifyWidth(page);
+            const summary = checkout.getByRole('complementary', { name: 'Shuko Clubhouse', exact: true });
+            const fee = summary.locator('.summary-lines > span').filter({ hasText: /^Booking fee\b/u });
+            const total = summary.locator('.checkout-final-total');
+            await expect(fee).toHaveCount(1);
+            assert.match(await fee.innerText(), /^Booking fee\s+GH₵54(?:\.00)?$/u);
+            assert.deepEqual(money(await summary.innerText()), [900, 54, 954]);
+            assert.deepEqual(money(await total.innerText()), [954]);
+
+            const momo = checkout.getByRole('radio', { name: /Mobile Money/u });
+            const card = checkout.getByRole('radio', { name: /Cards.*Paystack/u });
+            await expect(momo).toBeVisible();
+            await expect(card).toBeVisible();
+            await momo.check();
+            await expect(checkout.getByRole('radiogroup', { name: 'Choose mobile money service', exact: true })).toBeVisible();
+            await expect(summary.getByText('Paystack handles the money. We handle the night.', { exact: true })).toBeVisible();
+            await expect(checkout.getByRole('group', { name: 'Pay through', exact: true })).toHaveCount(0);
+            await card.check();
+            await expect(checkout.getByText('Secure card checkout', { exact: true })).toBeVisible();
+            await expect(checkout.getByText(/Continue to Paystack to enter your card details/u)).toBeVisible();
+            await expect(checkout.locator('input[name="paymentChoice"]')).toHaveCount(0);
+
+            await checkout.getByRole('button', { name: 'Back to tickets', exact: true }).click();
+            await expect(selectionTitle).toBeVisible();
+            await expect(quantity.locator('output')).toHaveText('1');
+            assert.deepEqual(money(await subtotal.innerText()), [900]);
+            await continueButton.click();
+            await expect(paymentTitle).toBeVisible();
+            assert.deepEqual(money(await total.innerText()), [954]);
+            return { status: 'verified', checkoutOpened: true, bundleJourneyVerified: true,
+              subtotalGHS: 900, bookingFeeGHS: 54, totalGHS: 954, backPreservedSelection: true, paymentMethods: ['paystack_momo', 'paystack_card'] };
+          }
+
+          const browser = await chromium.launch();
+          try {
+            await verifyRevision();
+            const context = await browser.newContext({ viewport, deviceScaleFactor: 1,
+              isMobile: view === 'mobile', hasTouch: view === 'mobile', serviceWorkers: 'block', reducedMotion: 'reduce' });
+            let blockedWrites = 0;
+            let paymentRequests = 0;
+            await context.route('**/*', route => {
+              const req = route.request();
+              const url = new URL(req.url());
+              const safeMethod = ['GET', 'HEAD'].includes(req.method());
+              if (!safeMethod) blockedWrites += 1;
+              const sensitivePath = /^\/api\/(?:payments|orders)(?:\/|$)/u.test(url.pathname);
+              if (url.origin === origin && sensitivePath) paymentRequests += 1;
+              return url.origin === origin && safeMethod && !sensitivePath ? route.continue() : route.abort();
+            });
+            await context.routeWebSocket('**/*', socket => socket.close());
+            const page = await context.newPage();
+            page.setDefaultTimeout(15_000);
+            const { screenshot, assets, link } = await captureListing(page);
+            const checkout = await verifyCheckout(page, link);
+            assert.equal(blockedWrites, 0, 'The browse-only journey attempted a non-read request');
+            assert.equal(paymentRequests, 0, 'The browse-only journey attempted a payment or order request');
+            await verifyRevision();
+
+            const directory = path.join(process.env.RUNNER_TEMP, 'shuko-live-evidence');
+            mkdirSync(directory, { recursive: true });
+            const metadata = {
+              revision, runtime: 'vps', active: true, view, viewport, fullPage: true, assets,
+              screenshot: { width: screenshot.readUInt32BE(16), height: screenshot.readUInt32BE(20),
+                bytes: screenshot.length, sha256: createHash('sha256').update(screenshot).digest('hex') },
+              publicTiers: tiers.length, paymentRequests, blockedWrites, checkout, verifiedAt: new Date().toISOString(),
+            };
+            writeFileSync(path.join(directory, `shuko-live-${view}.png`), screenshot);
+            writeFileSync(path.join(directory, `shuko-live-${view}.json`), `${JSON.stringify(metadata, null, 2)}\n`);
+            process.stdout.write(`${JSON.stringify(metadata)}\n`);
+          } finally {
+            await browser.close();
+            await publicApi.dispose();
+          }
+          SHUKO_BROWSER
+      - name: Upload the full-page screenshot and checkout verification receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: live-shuko-${{ env.EXPECTED_SOURCE }}-${{ matrix.view }}
+          path: ${{ runner.temp }}/shuko-live-evidence
+          if-no-files-found: error
+          retention-days: 7
