@@ -19,7 +19,10 @@ test("SeevPlus stays compact and sends the selected provider without exposing cr
   try {
     await page.goto("/checkout/after-dark-osu", { waitUntil: "commit" });
     await expect(page.getByLabel("Full name")).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Preparing checkout…", exact: true })).toBeDisabled();
+    const pendingPayment = page.locator(".order-summary button.pay-button");
+    await expect(pendingPayment).toBeVisible();
+    await expect(pendingPayment).toBeDisabled();
+    await expect(pendingPayment).toHaveText("Preparing checkout…");
   } finally { releaseScripts(); }
   await expect(page.getByLabel("Full name")).toBeEnabled();
   await expect(page.getByRole("radio", { name: /Crypto USDC/ })).toHaveCount(0);

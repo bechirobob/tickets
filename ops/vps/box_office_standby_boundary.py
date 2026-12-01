@@ -160,14 +160,14 @@ SHUKO_VISUAL_APP_BASE = 'a8e8ddfa76cb5ba85c96012d047315d057465fae'
 SHUKO_VISUAL_APP_BASE_TREE = '08b8192e8893cd807c030ca0c92ebeb233fadb86'
 SHUKO_VISUAL_LIVE = 'a8e8ddfa76cb5ba85c96012d047315d057465fae'
 SHUKO_VISUAL_LIVE_TREE = '08b8192e8893cd807c030ca0c92ebeb233fadb86'
-SHUKO_VISUAL_SNAPSHOT = '1dfd8285a83e21fe53a817b2337942c0b7a78154'
-SHUKO_VISUAL_SNAPSHOT_TREE = '261aca937cf5473ceb02b59f1a06792bdcea40ed'
+SHUKO_VISUAL_SNAPSHOT = '47f6e517c0a6f5fe47906adb4914dce9744c38e8'
+SHUKO_VISUAL_SNAPSHOT_TREE = 'a1ff6f2ada98622bef0871f7d54c5d952df0b9af'
 SHUKO_VISUAL_SELECTOR = 'app/event/[slug]/shuko-listing.tsx'
 SHUKO_VISUAL_APP = frozenset({
     'app/checkout/[slug]/checkout-form.tsx', 'app/checkout/[slug]/checkout-panels.css',
     'app/event/[slug]/event-screen.tsx', SHUKO_VISUAL_SELECTOR, 'app/event/[slug]/shuko-listing.css',
     'tests/e2e/public-runtime-evidence.spec.ts', 'tests/e2e/published-catalogue.spec.ts',
-    'tests/e2e/room-identity.spec.ts',
+    'tests/e2e/room-identity.spec.ts', 'tests/e2e/seevplus-checkout.spec.ts',
     'tests/mobile-ui.test.mjs',
 })
 SHUKO_VISUAL_CONTROLS = frozenset({
