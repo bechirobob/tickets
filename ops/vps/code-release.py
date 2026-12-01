@@ -4820,8 +4820,68 @@ def verify_shuko_visual_host_scope(expected, changes, proof, *, enable_crypto, e
                 'Shuko listing and checkout release must preserve credentials, data and payment routing.')
 
 
+SHUKO_DISCOVERY_LIVE = '0123541cbed6a9192e8bee409364f5b290300bc3'
+SHUKO_DISCOVERY_LIVE_TREE = '5eca8f0bf4dd03e63b4e8e63be5be4ce2f6538c7'
+SHUKO_DISCOVERY_SNAPSHOT = '59501e45eee8baa86201b5f9e28b36b52894526d'
+SHUKO_DISCOVERY_SNAPSHOT_TREE = '0479bf9cde8f4f46072251ab741f9601ea1cdb7c'
+SHUKO_DISCOVERY_BRANCH = 'fix/shuko-discovery-release-audit'
+SHUKO_DISCOVERY_WORKFLOW_BLOB = '940e94dc091851d70818c162ac7d47d8de8dbfe9'
+SHUKO_DISCOVERY_APP = frozenset({
+    'app/event-explorer.tsx', 'tests/e2e/published-catalogue.spec.ts',
+})
+SHUKO_DISCOVERY_CONTROLS = frozenset({
+    'ops/vps/code-release.py', 'ops/vps/test_code_release.py',
+    'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py',
+})
+SHUKO_DISCOVERY_CHANGED = SHUKO_DISCOVERY_APP | SHUKO_DISCOVERY_CONTROLS
+
+
+def reviewed_shuko_discovery_blobs(expected, source):
+    require(expected == SHUKO_DISCOVERY_LIVE, 'Shuko discovery requires the reviewed active release.')
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', expected + '^{tree}') == SHUKO_DISCOVERY_LIVE_TREE
+            and git('rev-parse', SHUKO_DISCOVERY_SNAPSHOT + '^{tree}') == SHUKO_DISCOVERY_SNAPSHOT_TREE
+            and all(git('merge-base', ancestor, child) == ancestor for ancestor, child in (
+                (expected, trusted), (expected, SHUKO_DISCOVERY_SNAPSHOT),
+                (SHUKO_DISCOVERY_SNAPSHOT, source),
+            )), 'Shuko discovery pinned tree or ancestry differs.')
+    live, controls, application, candidate = map(
+        rsc_patch_tree_entries, (expected, trusted, SHUKO_DISCOVERY_SNAPSHOT, source)
+    )
+
+    def delta(entries):
+        return {path for path in entries.keys() | live.keys() if entries.get(path) != live.get(path)}
+
+    require(delta(controls) == SHUKO_DISCOVERY_CONTROLS and delta(application) == SHUKO_DISCOVERY_APP
+            and all(controls.get(path, ('',))[0] == '100644' for path in SHUKO_DISCOVERY_CONTROLS)
+            and all(application.get(path, ('',))[0] == '100644' for path in SHUKO_DISCOVERY_APP),
+            'Shuko discovery exceeds the reviewed application or control inventory.')
+    require(candidate == {**controls, **{path: application[path] for path in SHUKO_DISCOVERY_APP}}
+            and delta(candidate) == SHUKO_DISCOVERY_CHANGED,
+            'Shuko discovery candidate differs from the exact reviewed trees.')
+    return {path: candidate[path][1] for path in SHUKO_DISCOVERY_CHANGED}
+
+
+def verify_shuko_discovery_host_scope(expected, changes, proof, *, enable_crypto, enable_first_host, recover_prepared):
+    candidate = proof.get('candidateVerification') or {}
+    if expected != SHUKO_DISCOVERY_LIVE and candidate.get('head_branch') != SHUKO_DISCOVERY_BRANCH:
+        return
+    require(expected == SHUKO_DISCOVERY_LIVE and candidate.get('head_branch') == SHUKO_DISCOVERY_BRANCH
+            and candidate.get('event') == 'workflow_dispatch'
+            and candidate.get('schema') == 'tickets-parallel-candidate/v2'
+            and candidate.get('workflow_blob') == SHUKO_DISCOVERY_WORKFLOW_BLOB,
+            'Shuko discovery requires exact independently verified browser evidence.')
+    require(not enable_crypto and not enable_first_host and not recover_prepared
+            and len(changes) == len(set(changes)) and set(changes) == SHUKO_DISCOVERY_CHANGED
+            and not migration_plan(changes),
+            'Shuko discovery must preserve credentials, data and payment routing.')
+
+
 def reviewed_application_blobs(expected, source):
     """Select each exact application tree only from its approved live baseline."""
+    if expected == SHUKO_DISCOVERY_LIVE:
+        return reviewed_shuko_discovery_blobs(expected, source)
     if expected == SHUKO_VISUAL_LIVE:
         return reviewed_shuko_visual_blobs(expected, source)
     if expected == SHUKO_LIVE:
@@ -5268,7 +5328,7 @@ def admitted_parallel_ref(event, branch):
     # Preserve historical admission; only this reviewed release gains a manual ref.
     return (branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
-                branch in (SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
+                branch in (SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
 
 
 def verify_combined_parallel_scope(candidate, expected, source):
@@ -5657,6 +5717,12 @@ def verify_ci(args):
     verify_box_iphone_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_box_unified_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_drop_art_parallel_scope(candidate, args.expected, args.source, candidate_mode)
+    if args.expected == SHUKO_DISCOVERY_LIVE or candidate.get('head_branch') == SHUKO_DISCOVERY_BRANCH:
+        require(args.expected == SHUKO_DISCOVERY_LIVE and candidate_mode == 'parallel-v1'
+                and candidate.get('head_branch') == SHUKO_DISCOVERY_BRANCH
+                and candidate.get('event') == 'workflow_dispatch'
+                and git('rev-parse', args.source + ':.github/workflows/candidate-parallel-checks.yml')
+                == SHUKO_DISCOVERY_WORKFLOW_BLOB, 'Shuko discovery requires the exact standard browser workflow.')
     if args.expected == SHUKO_VISUAL_LIVE or candidate.get('head_branch') == SHUKO_VISUAL_BRANCH:
         require(candidate_mode == 'parallel-v1' and candidate.get('head_branch') == SHUKO_VISUAL_BRANCH
                 and candidate.get('event') == 'workflow_dispatch'
@@ -6706,6 +6772,10 @@ class Deployment:
         verify_shuko_host_scope(self.expected, changes, self.proof,
                                enable_crypto=self.enable_crypto, enable_first_host=self.enable_first_host,
                                recover_prepared=self.recover_prepared)
+        verify_shuko_discovery_host_scope(
+            self.expected, changes, self.proof, enable_crypto=self.enable_crypto,
+            enable_first_host=self.enable_first_host, recover_prepared=self.recover_prepared
+        )
         verify_shuko_visual_host_scope(self.expected, changes, self.proof,
                                       enable_crypto=self.enable_crypto, enable_first_host=self.enable_first_host,
                                       recover_prepared=self.recover_prepared)

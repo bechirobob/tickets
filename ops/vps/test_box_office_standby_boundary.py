@@ -214,6 +214,31 @@ class StandbyBoundaryTests(unittest.TestCase):
                     self.put(path, 'unreviewed checkout change')
                     boundary.allow_shuko_visual_cloudflare(self.root, head=self.commit('drift'), **context)
 
+    def test_exact_discovery_repair_skips_standby_and_rejects_drift(self):
+        live = self.head
+        for path in ('app/event-explorer.tsx', 'tests/e2e/published-catalogue.spec.ts'):
+            self.put(path, 'reviewed discovery source')
+        snapshot = self.commit('two-file discovery repair')
+        self.git('checkout', '-q', '--detach', live)
+        for path in boundary.SHUKO_DISCOVERY_CONTROLS:
+            self.put(path, 'independently reviewed discovery controls')
+        trusted = self.commit('discovery controls only')
+        self.git('merge', '--no-ff', '-m', 'exact discovery repair with scoped controls', snapshot)
+        head = self.git('rev-parse', 'HEAD')
+        context = dict(repository=boundary.REPOSITORY, ref=boundary.MAIN, event='push', before=trusted)
+        with patch.multiple(boundary, SHUKO_DISCOVERY_LIVE=live, SHUKO_DISCOVERY_LIVE_TREE=self.rev_tree(live),
+                            SHUKO_DISCOVERY_SNAPSHOT=snapshot, SHUKO_DISCOVERY_SNAPSHOT_TREE=self.rev_tree(snapshot)):
+            self.assertFalse(boundary.allow_shuko_discovery_cloudflare(self.root, head=head, **context))
+            self.put('app/checkout/[slug]/checkout-form.tsx', 'unreviewed checkout change')
+            drift = self.commit('repair containing an unreviewed change')
+            with self.assertRaisesRegex(boundary.BoundaryError, 'merge tree differs'):
+                boundary.allow_shuko_discovery_cloudflare(self.root, head=drift, **context)
+            self.git('checkout', '-q', '--detach', head)
+            self.put('app/other.tsx', 'normal subsequent release')
+            later = self.commit('ordinary subsequent push')
+            self.assertTrue(boundary.allow_shuko_discovery_cloudflare(
+                self.root, **(context | {'before': head, 'head': later})))
+
     def test_unrelated_push_without_pending_controls_still_allows(self):
         self.git('checkout', '-q', '--detach', self.base)
         self.put('app/earlier.tsx', 'ordinary unrelated app work')
