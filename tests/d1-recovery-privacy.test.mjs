@@ -244,8 +244,20 @@ const reviewedStandbyBlob = 'ffc2efacd307da66d64e55d3af524011819da3f8';
 const priorRecoveryBlob = '268260bd7642ee1430568aaeeff0a788389535e8';
 const gitBlob = raw => createHash('sha1').update(`blob ${Buffer.byteLength(raw)}\0`).update(raw).digest('hex');
 
+function restoreReviewedSeevPolicy(raw, reviewedBlob, priorBlob) {
+  if (gitBlob(raw) !== reviewedBlob) return raw;
+  const [before, ...policyAndRest] = raw.split('          # Begin the one-release Seev policy merge check.\n');
+  assert.equal(policyAndRest.length, 1);
+  const after = policyAndRest[0].split('          # End the one-release Seev policy merge check.\n');
+  assert.equal(after.length, 2);
+  const restored = before + after[1];
+  assert.equal(gitBlob(restored), priorBlob, 'Earlier workflow must be recovered byte-for-byte');
+  return restored;
+}
+
 function restoreReviewedStandbyOverlay(raw) {
   if (gitBlob(raw) === priorRecoveryBlob) return raw;
+  raw = restoreReviewedSeevPolicy(raw, 'cd4f7ecf5848b1da6991911b23faf5cc1e00d447', '4de9bb14777c0d418def63d9aafacda63fb987be');
   if (gitBlob(raw) === '4de9bb14777c0d418def63d9aafacda63fb987be') {
     const shukoPaths = "      - 'tests/e2e/shuko-announcement.spec.ts'\n      - 'ops/vps/test_shuko_release.py'\n";
     assert.equal(raw.split(shukoPaths).length, 2);
@@ -296,7 +308,9 @@ function restoreReviewedStandbyOverlay(raw) {
 
 const releaseWorkflows = await Promise.all(['deploy', 'vps-runtime'].map(async name => {
   const raw = await readFile(new URL(`../.github/workflows/${name}.yml`, import.meta.url), 'utf8');
-  return [name, load(raw), load(name === 'deploy' ? restoreReviewedStandbyOverlay(raw) : raw), raw];
+  const restored = name === 'deploy' ? restoreReviewedStandbyOverlay(raw)
+    : restoreReviewedSeevPolicy(raw, '5451d4327770551a8c02d71dd4ecd4fcef5c7da0', '1828a8f0a00aa407a3f5bd9fa1f8c650e70b3a08');
+  return [name, load(raw), load(restored), raw];
 }));
 
 test('recovery history will not normalize a changed standby workflow', () => {
