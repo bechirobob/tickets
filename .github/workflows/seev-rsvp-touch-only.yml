@@ -1,0 +1,117 @@
+name: Diagnose Safari RSVP touch on saved verifier build
+on:
+  push:
+    branches: ['checks/seev-safari-rsvp-touch']
+permissions:
+  contents: read
+  actions: read
+env:
+  SOURCE: b0977cbc83e136fec6ee515ca14b763593fa9bd4
+  TREE: 1b0adeee87544aa9e2d5b4a5a523269bda509eab
+  TRUSTED: 78799f643909452de46b36fb3c0e3c4b8c730382
+jobs:
+  verify:
+    name: Focused diagnostics (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      options: --user 1001 --shm-size=1g
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [mobile-webkit]
+    steps:
+      - name: Checkout immutable application source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: b0977cbc83e136fec6ee515ca14b763593fa9bd4
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up exact Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+      - name: Validate scope and install locked dependencies
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$TREE"
+          git merge-base --is-ancestor "$TRUSTED" origin/main
+          git merge-base --is-ancestor "$TRUSTED" "$SOURCE"
+          git diff --exit-code HEAD --
+          npm ci --no-audit
+          node scripts/verify-browser-environment.mjs chromium webkit
+      - name: Download the existing build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: '15521469353'
+          path: ${{ runner.temp }}/candidate-build
+          merge-multiple: true
+          run-id: '46714495633'
+          github-token: ${{ github.token }}
+      - name: Authenticate and restore the saved build
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, sys, subprocess
+          from pathlib import Path
+          sys.path.insert(0, 'ops/vps')
+          import candidate_build as verifier
+          expected = verifier.validate_identity(dict(
+            repository='bechirobob/tickets', source_sha=os.environ['SOURCE'], source_tree=os.environ['TREE'],
+            workflow_sha=os.environ['SOURCE'], audit_trusted_base=os.environ['TRUSTED'],
+            run_id='46714495633', run_attempt='1', lock_sha256=verifier.digest('package-lock.json'),
+            node=subprocess.check_output(['node','--version'],text=True).strip(), browsers=list(verifier.BROWSERS)))
+          verifier.restore(Path(os.environ['RUNNER_TEMP']) / 'candidate-build', expected,
+            '27d2d99685f486d9f79c96ce97312e80acafa3de296df0df1efaddadd647a291',
+            '70bbfdc29099b8a71f7c28ce9e71f91aa96348effa702dec55a4c2331f716931')
+          print('Restored authenticated browser build from run 46714495633. Diagnostic only.')
+          PY
+      - name: Prepare an isolated RSVP browser fixture
+        run: npx --no-install wrangler d1 migrations apply DB --local --persist-to .wrangler/state
+      - name: Make the focused test use the iPhone touch input and assert the disclosure state
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('tests/e2e/my-nights-studio.spec.ts')
+          original = p.read_text()
+          before = '  await page.locator(".registration-manage summary").click();'
+          assert original.count(before) == 1
+          after = """
+            const manage = page.locator(".registration-manage");
+            const summary = manage.locator("summary");
+            await expect(summary).toBeVisible();
+            await expect(manage).not.toHaveAttribute("open", "");
+            await page.evaluate(() => {
+              for (const type of ["pointerdown", "pointerup", "touchstart", "touchend", "click", "toggle"]) {
+                document.addEventListener(type, event => {
+                  const el = event.target;
+                  if (!(el instanceof Element)) return;
+                  const details = document.querySelector<HTMLDetailsElement>(".registration-manage");
+                  const pointer = event instanceof PointerEvent ? event.pointerType : "";
+                  console.log("RSVP_TOUCH", type, el.tagName, Boolean(el.closest(".registration-manage summary")), details?.open, pointer);
+                }, { capture: true });
+              }
+            });
+            page.on("console", msg => {
+              if (msg.text().startsWith("RSVP_TOUCH ")) console.log(msg.text());
+            });
+            await summary.tap();
+            await expect(manage).toHaveAttribute("open", "");
+          """.strip()
+          p.write_text(original.replace(before, "  " + after))
+          PY
+      - name: Exercise genuine touchscreen RSVP management without retry
+        run: npx --no-install playwright test tests/e2e/my-nights-studio.spec.ts --grep 'registration-only guests keep access' --project mobile-webkit --workers=1 --retries=0 --repeat-each=5 --output test-results/rsvp-touch
+      - name: Preserve focused evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: focused-diagnostics-${{ matrix.browser }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 3
