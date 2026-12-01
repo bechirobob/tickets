@@ -376,7 +376,17 @@ test("production audit covers the deployed main revision while candidate CI cove
   assert.equal(caller.needs, 'release');
   assert.equal(caller.uses, './.github/workflows/browser-audit.yml');
   assert.deepEqual(caller.permissions, { contents: 'read' });
-  assert.deepEqual(caller.with, { expected_source: '${{ inputs.source_sha }}', activation_required: true });
+  assert.deepEqual(caller.with, {
+    expected_source: '${{ inputs.source_sha }}', activation_required: true,
+    flyer_only: "${{ needs.release.outputs.flyer_only == 'true' }}",
+  });
+  assert.deepEqual(workflow.on.workflow_call.inputs.flyer_only, {
+    description: 'Authenticated flyer-only activation; check the affected checkout', type: 'boolean', default: false,
+  });
+  assert.equal(release.on.workflow_dispatch.inputs.flyer_only, undefined);
+  assert.equal(release.jobs.release.outputs.flyer_only, '${{ steps.verified_scope.outputs.flyer_only }}');
+  const scope = release.jobs.release.steps.find((step) => step.id === 'verified_scope');
+  assert.match(scope.run, /verify-ci[\s\S]+provenance\.json[\s\S]+\.candidateVerification\.head_branch[\s\S]+\.candidateVerification\.workflow_blob/u);
   assert.equal(workflow.on.workflow_call.inputs.activation_required.default, true);
   assert.equal(caller.secrets, undefined);
   const expression = caller.if.replace(/^\$\{\{\s*|\s*\}\}$/gu, '');
@@ -413,11 +423,16 @@ test("production audit covers the deployed main revision while candidate CI cove
   assert.match(source.run, /git merge-base --is-ancestor "\$DEPLOYED_SHA" refs\/remotes\/origin\/main/u);
   const audit = candidateStep(job, "Audit production in desktop Chrome, mobile Chrome and mobile WebKit");
   assert.equal(audit.run, "npm run test:e2e:production -- --project ${{ matrix.browser }} --workers=1 --retries=0");
-  assert.equal(audit.if, undefined);
+  assert.equal(audit.if, "${{ !inputs.flyer_only }}");
+  const focused = candidateStep(job, "Verify the live Shuko flyer on both checkout steps");
+  assert.equal(focused.if, "${{ inputs.flyer_only }}");
+  assert.equal(focused.env.E2E_BASE_URL, "https://tickets.becoreops.com");
+  assert.equal(focused.run, "npx playwright test tests/e2e/shuko-checkout-flyer.spec.ts --project ${{ matrix.browser }} --workers=1 --retries=0");
   const before = candidateStep(job, "Confirm production still matches the audited source");
   const after = candidateStep(job, "Confirm production stayed on the audited source");
   assert.ok(job.steps.indexOf(before) < job.steps.indexOf(audit));
-  assert.ok(job.steps.indexOf(after) > job.steps.indexOf(audit));
+  assert.ok(job.steps.indexOf(audit) < job.steps.indexOf(focused));
+  assert.ok(job.steps.indexOf(after) > job.steps.indexOf(focused));
   assert.equal(after.if, "${{ always() && steps.source.outcome == 'success' }}");
   for (const step of [source, before, after]) assert.equal(step.env.DEPLOYED_SHA, "${{ steps.deployed.outputs.revision }}");
   const evidence = candidateStep(job, "Preserve browser results and isolated Room renders");
