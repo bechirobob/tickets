@@ -137,6 +137,7 @@ async function openBalance(orderId: string, cookie: string) {
 }
 
 it("routes new Shuko singles, pairs and full tables to SeevCash, keeps cards and other events on Paystack, and replays an older Paystack MoMo attempt", async () => {
+  runtime.SEEV_ENABLED = "false";
   runtime.SHUKO_SEEV_MOMO = "false";
   const old = initialize("single", { paymentProvider: "paystack" });
   const started = await checkout(old.clone() as Request);
@@ -160,6 +161,7 @@ it("routes new Shuko singles, pairs and full tables to SeevCash, keeps cards and
   expect((await checkout(initialize("table-for-3", { paymentProvider: "seevplus", paymentMethod: "card" }))).status).toBe(400);
   expect((await checkout(initialize("table-for-3", { paymentProvider: "paystack", paymentMethod: "card" }))).status).toBe(200);
   expect((await checkout(initialize("single", { eventSlug: "routing-control-event", paymentProvider: "paystack" }))).status).toBe(200);
+  expect((await checkout(initialize("single", { eventSlug: "routing-control-event", paymentProvider: "seevplus" }))).status).toBe(503);
   expect(checkoutSessions.size).toBe(publishedTiers.length);
   expect([...checkoutSessions.values()].every(item => item.channels.join() === "mobile_money")).toBe(true);
 });
@@ -174,6 +176,7 @@ it("reserves a table without issuing tickets, queues one receipt, and accepts an
   expect(receipts.results[0].payload).toContain("reservation receipt");
   runtime.SHUKO_SEEV_MOMO = "false";
   runtime.SHUKO_TABLE_DEPOSITS = "false";
+  runtime.SEEV_ENABLED = "false";
   expect((await checkout(initialize("table-for-3", { paymentProvider: "paystack", paymentChoice: "installment" }))).status).toBe(400);
   expect((await checkout(initialize("single", { paymentProvider: "paystack" }))).status).toBe(200);
   const balance = await openBalance(order.id, cookie);

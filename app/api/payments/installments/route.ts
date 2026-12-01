@@ -1,12 +1,12 @@
 import { canManageInstallmentOrder } from "../../../../lib/installment-access";
-import { seevAvailable } from "../../../../lib/seevplus";
+import { seevAvailable, seevCredentialsAvailable } from "../../../../lib/seevplus";
 import { mutationHasValidOrigin, requestMetadata } from '../../../../lib/admin-session';
 import { readAttendeeIdentity, hashToken } from '../../../../lib/attendee-auth';
 import { limitRequestBody } from '../../../../lib/request-body';
 import { enforceRateLimit } from '../../../../lib/security-controls';
 import { installmentBalanceForBuyer,readInstallmentBalance,reserveInstallmentCharge } from '../../../../lib/installment-ledger';
 import { prepareInstallmentCheckout,createInstallmentCheckout,recoverInstallmentPayment } from '../../../../lib/seev-installments';
-import { SHUKO_BALANCE_PATH } from '../../../../lib/shuko-launch';
+import { SHUKO_BALANCE_PATH, SHUKO_EVENT } from '../../../../lib/shuko-launch';
 const headers={'cache-control':'no-store'};
 export async function POST(request:Request) {
  if(!mutationHasValidOrigin(request))return Response.json({error:'Payment request not accepted.'},{status:403,headers});
@@ -32,7 +32,9 @@ export async function POST(request:Request) {
   return Response.json({error:'This balance needs staff review. Your table remains reserved.'},{status:409,headers});
  }
  if (balance.balanceDueAt && body.choice !== 'balance') return Response.json({error:'Choose Pay balance for this table.'},{status:400,headers});
- if(!existing&&!seevAvailable(env,Boolean(order.isTestEvent)))return Response.json({error:'SeevCash payments are temporarily unavailable.'},{status:503,headers});
+ const shukoBalance = order.eventSlug === SHUKO_EVENT && balance.balanceDueAt;
+ const seevReady = shukoBalance ? seevCredentialsAvailable(env, Boolean(order.isTestEvent)) : seevAvailable(env, Boolean(order.isTestEvent));
+ if(!existing&&!seevReady)return Response.json({error:'SeevCash payments are temporarily unavailable.'},{status:503,headers});
  const returnPath = balance.balanceDueAt ? SHUKO_BALANCE_PATH : `/my-nights/${encodeURIComponent(order.eventSlug)}?payment=1`;
  try {
   const charge=await reserveInstallmentCharge(env.DB,{orderId:body.orderId,buyerEmail:identity.normalizedEmail,id:crypto.randomUUID(),idempotencyHash:await hashToken(key),requestHash:await hashToken(JSON.stringify([body.orderId,body.choice,identity.attendeeId])),choice:body.choice,checkout:{origin:new URL(request.url).origin,returnPath}});

@@ -6,7 +6,7 @@ import { limitRequestBody } from '../../../../lib/request-body';
 import { couponQuote, couponUsage } from '../../../../lib/organizer-promotions';
 import { paystackAvailable, paystackEnvironment } from "../../../../lib/paystack-environment";
 import { registrationSettings, registrationsOpen } from "../../../../lib/registrations";
-import { createSeevCheckout, seevAvailable, seevCryptoAvailable, seevEnvironment } from "../../../../lib/seevplus";
+import { createSeevCheckout, seevAvailable, seevCredentialsAvailable, seevCryptoAvailable, seevEnvironment } from "../../../../lib/seevplus";
 import { createSecureToken, hashToken, readAttendeeIdentity } from "../../../../lib/attendee-auth";
 import { resolveTicketSelection } from "../../../../lib/ticket-selection";
 import { findCuratedEvent } from "../../../events";
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   const { env } = await import("cloudflare:workers");
   const isShuko = eventSlug === SHUKO_EVENT;
   const paymentMethod = body.paymentMethod ?? "mobile_money";
-  const shuko = isShuko ? shukoPaymentOptions(env, seevAvailable(env, false)) : null;
+  const shuko = isShuko ? shukoPaymentOptions(env, seevCredentialsAvailable(env, false)) : null;
   const shukoProvider = paymentMethod === "mobile_money" ? shuko?.momoProvider : shuko ? "paystack" : undefined;
   const shukoRouteChanged = shuko && (paymentMethod === "crypto" || (body.paymentProvider != null && body.paymentProvider !== shukoProvider));
   const shukoRouteError = () => Response.json({
@@ -101,7 +101,8 @@ export async function POST(request: Request) {
   if (installment && (body.paymentProvider !== "seevplus" || (body.paymentMethod ?? "mobile_money") !== "mobile_money")) return Response.json({error:"Use SeevCash MoMo for this event."},{status:400});
   const paymentProvider = shukoProvider ?? body.paymentProvider ?? "paystack";
   if (!["paystack", "seevplus"].includes(paymentProvider)) return Response.json({ error: "Choose an available payment provider." }, { status: 400 });
-  if (paymentProvider === "seevplus" && !seevAvailable(env, event.isTestEvent)) return Response.json({ error: "SeevPlus is not available for this event yet." }, { status: 503 });
+  const seevReady = shuko ? seevCredentialsAvailable(env, event.isTestEvent) : seevAvailable(env, event.isTestEvent);
+  if (paymentProvider === "seevplus" && !seevReady) return Response.json({ error: "SeevPlus is not available for this event yet." }, { status: 503 });
   if (paymentProvider === "seevplus" && !body.fullName?.trim()) return Response.json({ error: "Enter your full name before payment." }, { status: 400 });
   if (!["mobile_money", "card", "crypto"].includes(paymentMethod)) return Response.json({ error: "Choose an available payment method." }, { status: 400 });
   if (paymentProvider === "seevplus" && paymentMethod === "card") return Response.json({ error: "Choose Paystack for card payment." }, { status: 400 });

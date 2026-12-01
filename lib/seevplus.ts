@@ -10,8 +10,12 @@ export function seevEnvironment(config: Config): SeevEnvironment | null {
 }
 
 export function seevAvailable(config: Config, isTestEvent: boolean): boolean {
+  return config.SEEV_ENABLED === "true" && seevCredentialsAvailable(config, isTestEvent);
+}
+
+export function seevCredentialsAvailable(config: Config, isTestEvent: boolean): boolean {
   const environment = seevEnvironment(config);
-  return config.SEEV_ENABLED === "true" && Boolean(config.SEEV_CHECKOUT_API_KEY && environment)
+  return Boolean(config.SEEV_CHECKOUT_API_KEY && environment)
     && (Boolean(config.SEEV_WEBHOOK_SECRET) || (config.ENVIRONMENT === "test" && environment === "sandbox"))
     && (!isTestEvent || environment === "sandbox")
     && (config.ENVIRONMENT !== "production" || isTestEvent || environment === "production");
