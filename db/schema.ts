@@ -1403,3 +1403,12 @@ export const eventInstallmentSettings = sqliteTable('event_installment_settings'
   provider: text('provider').notNull().default('seevplus'),
   updatedAt: text('updated_at').notNull(),
 });
+
+export const eventTablePaymentSettings = sqliteTable('event_table_payment_settings', {
+  eventSlug: text('event_slug').primaryKey().notNull().references(() => curatedEventRecords.slug),
+  momoProvider: text('momo_provider', { enum: ['paystack', 'seevplus'] }).notNull(),
+  depositTierIdsJson: text('deposit_tier_ids_json').notNull().default('[]'),
+  balanceDueAt: text('balance_due_at'),
+  revision: text('revision').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});

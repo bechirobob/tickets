@@ -35,6 +35,7 @@ declare namespace Cloudflare {
     SEEV_ENVIRONMENT?: string;
     SEEV_CHECKOUT_API_KEY?: string;
     SEEV_WEBHOOK_SECRET?: string;
+    SEEV_MOMO_VERIFIED?: string;
     RESEND_API_KEY?: string;
     TRANSACTIONAL_EMAIL_PROVIDER?: string;
     VPS_EMAIL_SIGNING_KEY?: string;
