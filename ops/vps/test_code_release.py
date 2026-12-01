@@ -4092,11 +4092,11 @@ SEEV_POLICY_FIXTURE = {
 
 SHUKO_PAID_TEST_CONTROLS = {**SHUKO_TEST_CONTROLS, **{'ops/vps/code-release.py': ('100644', '33fb5aedbede4ec109fe7e01a16f95c1ae020c3f'), 'ops/vps/box_office_standby_boundary.py': ('100644', '8a0987009059a9fbd92f3cabe7535684e4835da3'), 'ops/vps/test_shuko_release.py': ('100644', 'acaa6727000df9961991c6e8d96fdffe736873be'), 'tests/e2e/shuko-announcement.spec.ts': ('100644', '7797c3944fb5c806984a17bf15db503d305fb687')}}
 SHUKO_PAID_OPERATOR_BLOB = SHUKO_PAID_TEST_CONTROLS['ops/vps/code-release.py'][1]
-SHUKO_VISUAL_OPERATOR_BLOB = '151f53ef794d88a86fd1eeed6ff3d43ca2871ee2'
+SHUKO_VISUAL_OPERATOR_BLOB = '3c8a618b79b9ddcd98546e3a2b7adb9c6a4d0ff7'
 SHUKO_VISUAL_TEST_CONTROLS = {
     **SHUKO_PAID_TEST_CONTROLS,
     'ops/vps/code-release.py': ('100644', SHUKO_VISUAL_OPERATOR_BLOB),
-    'ops/vps/box_office_standby_boundary.py': ('100644', '6f730aa969198f7f7b93cce70f070d89372331ca'),
+    'ops/vps/box_office_standby_boundary.py': ('100644', '7db5dbad6a95c80fffe486d0d44ccc11fcbbf9be'),
     'ops/vps/test_box_office_standby_boundary.py': ('100644', 'ff90788824bda1d245ad624bda58990485e5ed31'),
     'tests/browser-environment.test.mjs': ('100644', '592691109aff19ff14cb8d429e2051c0e98eb5ee'),
     'tests/d1-recovery-privacy.test.mjs': ('100644', '0be234eea7b8ea93895c066cbdeae05837400c89'),

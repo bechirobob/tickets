@@ -4725,8 +4725,8 @@ SHUKO_VISUAL_MAIN = '05362cabf69839f6d0f11fab96e5db2aa824c196'
 SHUKO_VISUAL_MAIN_TREE = 'bbce29543fc9f5cd73383887fffb5325b620aa29'
 SHUKO_VISUAL_APP_BASE = 'a8e8ddfa76cb5ba85c96012d047315d057465fae'
 SHUKO_VISUAL_APP_BASE_TREE = '08b8192e8893cd807c030ca0c92ebeb233fadb86'
-SHUKO_VISUAL_SNAPSHOT = '7bba7639f3cf554c90bcf1506375b97e4e94d096'
-SHUKO_VISUAL_SNAPSHOT_TREE = 'caa922753c7a2cac5e09fb6ef331ba513ebb89de'
+SHUKO_VISUAL_SNAPSHOT = 'bb63fbb4751d516d76763e3181324b58e1680063'
+SHUKO_VISUAL_SNAPSHOT_TREE = '98d9a39cb0c8b24316d64e126e295a4848504a58'
 SHUKO_VISUAL_BRANCH = 'release/tickets-shuko-visual-20261201'
 SHUKO_VISUAL_WORKFLOW_BLOB = '940e94dc091851d70818c162ac7d47d8de8dbfe9'
 SHUKO_VISUAL_APP = frozenset({
@@ -4735,7 +4735,9 @@ SHUKO_VISUAL_APP = frozenset({
     'app/event/[slug]/event-screen.tsx',
     'app/event/[slug]/shuko-listing.tsx',
     'app/event/[slug]/shuko-listing.css',
+    'tests/e2e/public-runtime-evidence.spec.ts',
     'tests/e2e/published-catalogue.spec.ts',
+    'tests/e2e/room-identity.spec.ts',
 })
 SHUKO_VISUAL_CONTROLS = frozenset({
     'ops/vps/code-release.py', 'ops/vps/test_code_release.py',
