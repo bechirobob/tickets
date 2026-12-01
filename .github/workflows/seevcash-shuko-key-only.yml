@@ -1,0 +1,23 @@
+name: SeevCash current signing key tests
+on:
+  push:
+    branches: [checks/seevcash-shuko-key-only-20261201]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 230ea8af545b8619a8de831c13945579e72f827f
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.1
+      - run: npm ci --no-audit --no-fund
+      - name: Verify Seev signatures and mock provider transport on isolated SQLite
+        run: |
+          test "$(git rev-parse HEAD)" = "230ea8af545b8619a8de831c13945579e72f827f"
+          node node_modules/vitest/vitest.mjs run --config vitest.vps.config.ts tests/seevplus.test.ts tests/seev-transport.test.ts
