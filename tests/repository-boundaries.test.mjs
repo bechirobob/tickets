@@ -365,9 +365,8 @@ test("candidate local archive preserves hidden files, isolates browsers, and fai
 test("production audit covers the deployed main revision while candidate CI covers the entire PR", async () => {
   const workflow = load(await readFile(new URL("browser-audit.yml", workflowsDirectory), "utf8"));
   assert.deepEqual(workflow.permissions, { contents: "read" });
-  assert.deepEqual(workflow.on.workflow_run, {
-    workflows: ["Deploy to Cloudflare"], types: ["completed"],
-  });
+  assert.deepEqual(Object.keys(workflow.on).sort(), ["workflow_call", "workflow_dispatch"]);
+  assert.equal(workflow.on.workflow_run, undefined, "A standby deploy must not audit the live VPS");
   assert.deepEqual(workflow.on.workflow_call.inputs.expected_source, {
     description: 'Exact source just activated by the guarded VPS release', required: true, type: 'string',
   });
@@ -397,7 +396,7 @@ test("production audit covers the deployed main revision while candidate CI cove
     }
   }
   const job = workflow.jobs["browser-audit"];
-  assert.equal(job.if, "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'");
+  assert.equal(job.if, undefined, "Run the audit for its explicit authorized triggers");
   assert.deepEqual(job.strategy.matrix.browser, ["desktop-chromium", "mobile-chromium", "mobile-webkit"]);
   assert.deepEqual(job.strategy.matrix.include, [
     { browser: "desktop-chromium", engine: "chromium" },
