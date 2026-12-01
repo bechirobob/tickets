@@ -15,6 +15,10 @@ on:
         description: Require the successful VPS activation revision
         type: boolean
         default: true
+      flyer_only:
+        description: Authenticated flyer-only activation; check the affected checkout
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -131,7 +135,13 @@ jobs:
           DEPLOYED_SHA: ${{ steps.deployed.outputs.revision }}
         run: bash "$RUNNER_TEMP/production-browser-audit/verify-deployment.sh" before
       - name: Audit production in desktop Chrome, mobile Chrome and mobile WebKit
+        if: ${{ !inputs.flyer_only }}
         run: npm run test:e2e:production -- --project ${{ matrix.browser }} --workers=1 --retries=0
+      - name: Verify the live Shuko flyer on both checkout steps
+        if: ${{ inputs.flyer_only }}
+        env:
+          E2E_BASE_URL: https://tickets.becoreops.com
+        run: npx playwright test tests/e2e/shuko-checkout-flyer.spec.ts --project ${{ matrix.browser }} --workers=1 --retries=0
       - name: Confirm production stayed on the audited source
         if: ${{ always() && steps.source.outcome == 'success' }}
         env:

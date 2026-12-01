@@ -4878,8 +4878,69 @@ def verify_shuko_discovery_host_scope(expected, changes, proof, *, enable_crypto
             'Shuko discovery must preserve credentials, data and payment routing.')
 
 
+SHUKO_FLYER_LIVE = 'a3da482e0072161c5447701066191a8d4edf8f3d'
+SHUKO_FLYER_MAIN = '85e31bfa3a1fc80142fa0646c7f75182318b7811'
+SHUKO_FLYER_BRANCH = 'fix/shuko-checkout-flyer-thumbnail'
+SHUKO_FLYER_WORKFLOW = '9437b186644e1b44820fd7ae02bd4a129b97269a'
+SHUKO_FLYER_FILE = 'app/checkout/[slug]/checkout-form.tsx'
+SHUKO_FLYER_BLOB = '28602a5b894c79271577ab4647351f3a80b000e1'
+SHUKO_FLYER_INHERITED = '.github/workflows/tickets-handover.yml'
+SHUKO_FLYER_CONTROLS = frozenset({
+    '.github/workflows/browser-audit.yml',
+    '.github/workflows/candidate-parallel-checks.yml',
+    '.github/workflows/tickets-code-release.yml',
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/code-release.py',
+    'ops/vps/parallel_candidate.py',
+    'ops/vps/test_shuko_flyer_scope.py',
+    'scripts/prepare-shuko-flyer-fixture.mjs',
+    'tests/e2e/shuko-checkout-flyer.spec.ts',
+    'tests/test_candidate_parallel_workflow.py',
+})
+SHUKO_FLYER_CHANGED = SHUKO_FLYER_CONTROLS | {SHUKO_FLYER_FILE, SHUKO_FLYER_INHERITED}
+
+
+def reviewed_shuko_flyer_blobs(expected, source):
+    """Accept one reviewed presentation blob, never an arbitrary checkout edit."""
+    require(expected == SHUKO_FLYER_LIVE, 'Shuko flyer requires its verified live baseline.')
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('merge-base', SHUKO_FLYER_MAIN, trusted) == SHUKO_FLYER_MAIN,
+            'Shuko flyer controls must follow the completed handover.')
+    live, main, control, candidate = map(rsc_patch_tree_entries,
+                                        (expected, SHUKO_FLYER_MAIN, trusted, source))
+    def delta(x, y):
+        return {p for p in x.keys() | y.keys() if x.get(p) != y.get(p)}
+    require(delta(live, main) == {SHUKO_FLYER_INHERITED}
+            and delta(main, control) == SHUKO_FLYER_CONTROLS
+            and all(control.get(p, ('',))[0] == '100644' for p in SHUKO_FLYER_CONTROLS)
+            and control['.github/workflows/candidate-parallel-checks.yml'] == ('100644', SHUKO_FLYER_WORKFLOW),
+            'The independently merged flyer controls must have exact scope.')
+    require(candidate == {**control, SHUKO_FLYER_FILE: ('100644', SHUKO_FLYER_BLOB)}
+            and delta(live, candidate) == SHUKO_FLYER_CHANGED,
+            'Shuko flyer candidate changes more than the reviewed presentation.')
+    return {name: candidate[name][1] for name in SHUKO_FLYER_CHANGED}
+
+
+def verify_shuko_flyer_host_scope(expected, changes, proof, *, enable_crypto, enable_first_host, recover_prepared):
+    lane = proof.get('candidateVerification') or {}
+    if lane.get('head_branch') != SHUKO_FLYER_BRANCH and expected != SHUKO_FLYER_LIVE:
+        return
+    require(expected == SHUKO_FLYER_LIVE
+            and lane.get('head_branch') == SHUKO_FLYER_BRANCH
+            and lane.get('event') == 'workflow_dispatch'
+            and lane.get('schema') == 'tickets-parallel-candidate/v2'
+            and lane.get('workflow_blob') == SHUKO_FLYER_WORKFLOW
+            and len(changes) == len(set(changes)) and set(changes) == SHUKO_FLYER_CHANGED
+            and not migration_plan(changes)
+            and not enable_crypto and not enable_first_host and not recover_prepared,
+            'A flyer-only activation cannot modify payment settings, data, or recovery state.')
+
+
 def reviewed_application_blobs(expected, source):
     """Select each exact application tree only from its approved live baseline."""
+    if expected == SHUKO_FLYER_LIVE:
+        return reviewed_shuko_flyer_blobs(expected, source)
     if expected == SHUKO_DISCOVERY_LIVE:
         return reviewed_shuko_discovery_blobs(expected, source)
     if expected == SHUKO_VISUAL_LIVE:
@@ -5022,6 +5083,9 @@ def vetted_changes(expected, source):
         require(before.count(original) == 1 and after == before.replace(
             original, "'SEEV_ENABLED', 'SEEV_CRYPTO_ENABLED', 'SEEV_ENVIRONMENT',"),
             "Only the vetted crypto configuration-name addition is permitted.")
+    if expected == SHUKO_FLYER_LIVE:
+        require(not migration_plan(changed), 'The Shuko flyer cannot introduce migrations.')
+        return changed
     if expected == SHUKO_VISUAL_LIVE:
         require(not migration_plan(changed), 'Shuko visual release cannot introduce migrations.')
         return changed
@@ -5328,7 +5392,7 @@ def admitted_parallel_ref(event, branch):
     # Preserve historical admission; only this reviewed release gains a manual ref.
     return (branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
-                branch in (SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
+                branch in (SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
 
 
 def verify_combined_parallel_scope(candidate, expected, source):
@@ -5717,6 +5781,12 @@ def verify_ci(args):
     verify_box_iphone_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_box_unified_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_drop_art_parallel_scope(candidate, args.expected, args.source, candidate_mode)
+    if args.expected == SHUKO_FLYER_LIVE or candidate.get('head_branch') == SHUKO_FLYER_BRANCH:
+        require(args.expected == SHUKO_FLYER_LIVE and candidate_mode == 'parallel-v1'
+                and candidate.get('head_branch') == SHUKO_FLYER_BRANCH
+                and candidate.get('event') == 'workflow_dispatch',
+                'Flyer releases require the exact focused three-browser lane.')
+        reviewed_shuko_flyer_blobs(args.expected, args.source)
     if args.expected == SHUKO_DISCOVERY_LIVE or candidate.get('head_branch') == SHUKO_DISCOVERY_BRANCH:
         require(args.expected == SHUKO_DISCOVERY_LIVE and candidate_mode == 'parallel-v1'
                 and candidate.get('head_branch') == SHUKO_DISCOVERY_BRANCH
@@ -6772,6 +6842,10 @@ class Deployment:
         verify_shuko_host_scope(self.expected, changes, self.proof,
                                enable_crypto=self.enable_crypto, enable_first_host=self.enable_first_host,
                                recover_prepared=self.recover_prepared)
+        verify_shuko_flyer_host_scope(
+            self.expected, changes, self.proof, enable_crypto=self.enable_crypto,
+            enable_first_host=self.enable_first_host, recover_prepared=self.recover_prepared
+        )
         verify_shuko_discovery_host_scope(
             self.expected, changes, self.proof, enable_crypto=self.enable_crypto,
             enable_first_host=self.enable_first_host, recover_prepared=self.recover_prepared
