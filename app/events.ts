@@ -49,6 +49,7 @@ type TierRecord = {
   configuredStatus: "available" | "sold_out" | "hidden";
   salesOpenAt: string | null;
   salesCloseAt: string | null;
+  isTable: number;
   roomBadge: "VIP" | null;
   reservedAdmissions: number;
 };
@@ -170,7 +171,7 @@ async function loadTiers(eventSlugs: string[], now: string): Promise<TierRecord[
            tier.max_units_per_order AS maxUnitsPerOrder,
            tier.status AS configuredStatus,
            tier.sales_open_at AS salesOpenAt, tier.sales_close_at AS salesCloseAt,
-           tier.room_badge AS roomBadge,
+           tier.is_table AS isTable, tier.room_badge AS roomBadge,
            COALESCE(SUM(CASE
              WHEN reservation.status = 'consumed' THEN reservation.admission_count
              WHEN reservation.status = 'held' AND reservation.expires_at > ? THEN reservation.admission_count
@@ -202,6 +203,7 @@ export async function getPublicEvents(options: { throwOnError?: boolean } = {}):
         capacityAdmissions: tier.capacityAdmissions,
         remainingAdmissions: Math.max(0, tier.capacityAdmissions - tier.reservedAdmissions),
         status: resolveTierStatus(record, tier, now),
+        isTable: tier.isTable === 1,
         roomBadge: tier.roomBadge === "VIP" ? "VIP" : null,
       })),
       index,
@@ -232,6 +234,7 @@ export async function findCuratedEvent(slug: string): Promise<CuratedEvent | nul
       capacityAdmissions: tier.capacityAdmissions,
       remainingAdmissions: Math.max(0, tier.capacityAdmissions - tier.reservedAdmissions),
       status: resolveTierStatus(record, tier, now),
+      isTable: tier.isTable === 1,
       roomBadge: tier.roomBadge === "VIP" ? "VIP" : null,
     })), 0);
   } catch (error) {

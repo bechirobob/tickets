@@ -91,7 +91,7 @@ export async function POST(request: Request) {
   const installment = fixedMomoProvider ? null : await installmentSettings(env.DB, eventSlug);
   if (body.paymentChoice !== undefined && !["installment","balance"].includes(body.paymentChoice)) return Response.json({error:"Choose a payment option."},{status:400});
   const wantsTableDeposit = body.paymentChoice === "installment" && !installment;
-  if (wantsTableDeposit && (paymentMethod !== "mobile_money" || selection.tier.roomBadge !== "VIP" || !tableOptions?.balanceDueAt
+  if (wantsTableDeposit && (paymentMethod !== "mobile_money" || selection.tier.isTable !== true || !tableOptions?.balanceDueAt
     || !tableOptions.tableDepositTierIds.includes(selection.tier.recordId))) {
     return Response.json({ error: "A deposit is unavailable for this booking. Choose pay in full." }, { status: 400 });
   }
@@ -170,7 +170,7 @@ export async function POST(request: Request) {
         AND (event.schedule_status = 'confirmed' OR (event.slug = 'shuko-clubhouse' AND event.schedule_status = 'end_pending'))
         AND (event.event_state IN ('on_sale', 'rescheduled') OR (event.event_state = 'sold_out' AND ? IS NOT NULL))
         AND (tier.status = 'available' OR ? IS NOT NULL)
-        AND (? = 0 OR (tier.room_badge='VIP' AND EXISTS (SELECT 1 FROM event_table_payment_settings payment
+        AND (? = 0 OR (tier.is_table=1 AND EXISTS (SELECT 1 FROM event_table_payment_settings payment
           JOIN json_each(payment.deposit_tier_ids_json) eligible ON eligible.value=tier.id
           WHERE payment.event_slug=event.slug AND payment.momo_provider='seevplus' AND payment.balance_due_at=?
             AND payment.balance_due_at>? AND payment.balance_due_at<event.starts_at)))

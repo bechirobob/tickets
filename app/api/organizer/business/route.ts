@@ -45,7 +45,16 @@ export async function GET(request:Request){
         const coupons=await db.prepare(`SELECT c.id,c.code,c.kind,c.value,c.max_uses AS maxUses,c.status,c.starts_at AS startsAt,c.expires_at AS expiresAt,c.ticket_tier_id AS tierId,${couponUsage} AS used FROM event_coupons c WHERE c.event_slug=? ORDER BY c.created_at DESC LIMIT 250`).bind(new Date().toISOString(),slug).all();
         result={coupons:coupons.results,promoters:await listPromoterReports(db,slug)};
       }else if(section==='questions')result={questions:(await db.prepare(`SELECT id,prompt,kind,options_json AS optionsJson,required,sort_order AS sortOrder,status,(SELECT COUNT(*) FROM attendee_question_answers a WHERE a.question_id=q.id) AS answerCount FROM event_questions q WHERE event_slug=? ORDER BY sort_order,created_at`).bind(slug).all()).results};
-      else if(section==='tickets')result={tiers:(await db.prepare(`SELECT t.id,t.code,t.name,t.description,t.max_units_per_order AS maxUnitsPerOrder,t.room_badge AS roomBadge,t.updated_at AS updatedAt,EXISTS(SELECT 1 FROM inventory_reservations history WHERE history.ticket_tier_id=t.id) AS hasHistory,t.price_minor AS priceMinor,t.capacity_admissions AS capacity,t.admissions_per_unit AS admissionsPerUnit,t.status,COALESCE((SELECT SUM(r.admission_count) FROM inventory_reservations r WHERE r.ticket_tier_id=t.id AND (r.status='consumed' OR (r.status='held' AND r.expires_at>?))),0) AS allocated FROM event_ticket_tiers t WHERE t.event_slug=? ORDER BY t.sort_order`).bind(new Date().toISOString(),slug).all()).results};
+      else if(section==='tickets'){
+        const tiers=await db.prepare(`SELECT t.id,t.code,t.name,t.description,t.max_units_per_order AS maxUnitsPerOrder,
+          t.room_badge AS roomBadge,t.is_table AS isTable,t.updated_at AS updatedAt,
+          EXISTS(SELECT 1 FROM inventory_reservations history WHERE history.ticket_tier_id=t.id) AS hasHistory,
+          t.price_minor AS priceMinor,t.capacity_admissions AS capacity,t.admissions_per_unit AS admissionsPerUnit,t.status,
+          COALESCE((SELECT SUM(r.admission_count) FROM inventory_reservations r WHERE r.ticket_tier_id=t.id
+            AND (r.status='consumed' OR (r.status='held' AND r.expires_at>?))),0) AS allocated
+          FROM event_ticket_tiers t WHERE t.event_slug=? ORDER BY t.sort_order`).bind(new Date().toISOString(),slug).all();
+        result={tiers:tiers.results.map(tier=>({...tier,isTable:Boolean(tier.isTable)}))};
+      }
       else if(section==='draft')result={draft:await db.prepare('SELECT title,venue,lineup,tagline,starts_at AS startsAt,ends_at AS endsAt FROM curated_event_records WHERE slug=?').bind(slug).first()};
       else throw new OrganizerError('Page not found.',404);
     }

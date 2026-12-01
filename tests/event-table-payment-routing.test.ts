@@ -26,11 +26,16 @@ const secret = "synthetic-shuko-signing-key";
 const checkoutSessions = new Map<string, { reference: string; amount: number; redirect_url: string; channels: string[]; meta: { reference: string } }>();
 const pendingProviderLookups = new Set<string>();
 const publishedTiers = [
-  ["single", 20_000, 1, 200], ["pair", 30_000, 2, 50], ["table-for-3", 400_000, 3, 8],
+  ["single", 20_000, 1, 200], ["pair", 30_000, 2, 50], ["bundle-for-3", 50_000, 3, 3], ["bundle-for-5", 90_000, 5, 2],
+  ["table-for-3", 400_000, 3, 8],
   ["table-for-4", 500_000, 4, 6], ["table-for-5", 700_000, 5, 4],
 ] as const;
 
 beforeAll(async () => {
+  await env.DB.prepare(`INSERT INTO booking_fee_rules
+    (id,percentage_basis_points,scope,scope_id,effective_at,created_at,created_by)
+    VALUES ('shuko-six-percent-fixture',600,'event',?,?,?,'test')`)
+    .bind(SHUKO_EVENT, "2026-12-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z").run();
   for (const slug of [SHUKO_EVENT, TEST_EVENT, "routing-control-event"]) {
     await env.DB.prepare(`INSERT INTO curated_event_records
       (id,submission_id,slug,title,venue,area,starts_at,ends_at,vibe,price_from_minor,capacity,
@@ -40,10 +45,10 @@ beforeAll(async () => {
       .bind(slug, slug, slug, beforeDeadline.toISOString(), beforeDeadline.toISOString(), beforeDeadline.toISOString(), slug === SHUKO_EVENT ? "end_pending" : "confirmed").run();
     for (const [code, price, admissions, units] of publishedTiers) {
       await env.DB.prepare(`INSERT INTO event_ticket_tiers
-        (id,event_slug,code,name,description,price_minor,admissions_per_unit,capacity_admissions,max_units_per_order,status,sort_order,created_at,updated_at,room_badge)
-        VALUES (?,?,?,?,?,?,?,?,?,'available',0,?,?,?)`)
+        (id,event_slug,code,name,description,price_minor,admissions_per_unit,capacity_admissions,max_units_per_order,status,sort_order,created_at,updated_at,room_badge,is_table)
+        VALUES (?,?,?,?,?,?,?,?,?,'available',0,?,?,?,?)`)
         .bind(`${slug}:${code}`, slug, code, code, "Test tier", price, admissions, admissions * units, admissions <= 2 ? 10 : 1,
-          beforeDeadline.toISOString(), beforeDeadline.toISOString(), code.startsWith("table-") ? "VIP" : null).run();
+          beforeDeadline.toISOString(), beforeDeadline.toISOString(), code.startsWith("table-") || code === "pair" ? "VIP" : null, Number(code.startsWith("table-"))).run();
     }
   }
 });
@@ -118,8 +123,8 @@ async function signedCallback(reference: string, completedAt: string, eventId = 
   }));
 }
 
-async function deposit(eventSlug = SHUKO_EVENT) {
-  const response = await checkout(initialize("table-for-3", { eventSlug, paymentProvider: "seevplus", paymentChoice: "installment" }));
+async function deposit(eventSlug = SHUKO_EVENT, tier = "table-for-3") {
+  const response = await checkout(initialize(tier, { eventSlug, paymentProvider: "seevplus", paymentChoice: "installment" }));
   expect(response.status).toBe(200);
   const result = await response.json<{ reference: string; amountDueMinor: number; totalAmountMinor: number }>();
   expect(result.amountDueMinor).toBe(tableDepositMinor(result.totalAmountMinor));
@@ -168,7 +173,7 @@ it("routes new Shuko singles, pairs and full tables to SeevCash, keeps cards and
     const providerReference = new URL(payment.authorizationUrl).pathname.slice(1);
     expect((await signedCallback(providerReference, beforeDeadline.toISOString())).status).toBe(200);
     expect(await env.DB.prepare("SELECT status,payment_provider,face_amount_minor,booking_fee_minor,quantity FROM orders WHERE reference=?").bind(payment.reference).first())
-      .toEqual({status:"paid",payment_provider:"seevplus",face_amount_minor:price,booking_fee_minor:Math.round(price * 0.075),quantity:admissions});
+      .toEqual({status:"paid",payment_provider:"seevplus",face_amount_minor:price,booking_fee_minor:Math.round(price * 0.06),quantity:admissions});
   }
   expect((await checkout(initialize("pair", { paymentProvider: "paystack" }))).status).toBe(409);
   expect((await checkout(initialize("table-for-3", { paymentProvider: "seevplus", paymentMethod: "card" }))).status).toBe(409);
@@ -212,7 +217,7 @@ it("reserves a table without issuing tickets, queues one receipt, and accepts an
 });
 
 it("rejects non-table deposits and sends a late verified balance to staff review without releasing the table or issuing tickets", async () => {
-  for (const tier of ["single", "pair"]) {
+  for (const tier of ["single", "pair", "bundle-for-3", "bundle-for-5"]) {
     expect((await checkout(initialize(tier, { paymentProvider: "seevplus", paymentChoice: "installment" }))).status).toBe(400);
   }
   const { order } = await deposit();
@@ -260,7 +265,7 @@ async function staffCookie(role: StaffRole) {
   return `bct_staff=${await createStaffSession(env.DB, { id })}`;
 }
 
-it("limits Box Office publishing to authorized staff and current, same-event VIP tiers", async () => {
+it("limits Box Office publishing to authorized staff and current, same-event table tiers even when other tiers have VIP badges", async () => {
   const endpoint = origin + "/api/admin/events/table-payments?event=" + TEST_EVENT;
   const owner = await staffCookie("owner");
   const curator = await staffCookie("curator");
@@ -282,4 +287,20 @@ it("limits Box Office publishing to authorized staff and current, same-event VIP
   const audits = await env.DB.prepare("SELECT action,target_id FROM operational_audit_events WHERE action='events.table_payments_published' AND target_id=?")
     .bind(TEST_EVENT).all();
   expect(audits.results).toHaveLength(1);
+});
+
+it("accepts an explicit custom table, rejects new deposits after removing table status, and honors the saved balance", async () => {
+  await env.DB.prepare("UPDATE event_ticket_tiers SET code='back-booth',name='Back Booth' WHERE id=?").bind(`${TEST_EVENT}:table-for-3`).run();
+  try {
+    const { order, cookie } = await deposit(TEST_EVENT, "back-booth");
+    await env.DB.prepare("UPDATE event_ticket_tiers SET is_table=0 WHERE id=?").bind(`${TEST_EVENT}:table-for-3`).run();
+    expect((await checkout(initialize("back-booth", { eventSlug: TEST_EVENT, paymentProvider: "seevplus", paymentChoice: "installment" }))).status).toBe(400);
+    expect((await checkout(initialize("back-booth", { eventSlug: TEST_EVENT, paymentProvider: "seevplus" }))).status).toBe(200);
+    expect(await tickets(order.id)).toEqual([]);
+    const balance = await openBalance(order.id, cookie);
+    expect((await signedCallback(balance.reference, beforeDeadline.toISOString())).status).toBe(200);
+    expect(await tickets(order.id)).toHaveLength(3);
+  } finally {
+    await env.DB.prepare("UPDATE event_ticket_tiers SET code='table-for-3', name='table-for-3', is_table=1 WHERE id=?").bind(`${TEST_EVENT}:table-for-3`).run();
+  }
 });
