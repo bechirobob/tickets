@@ -160,10 +160,11 @@ SHUKO_VISUAL_APP_BASE = 'a8e8ddfa76cb5ba85c96012d047315d057465fae'
 SHUKO_VISUAL_APP_BASE_TREE = '08b8192e8893cd807c030ca0c92ebeb233fadb86'
 SHUKO_VISUAL_LIVE = 'a8e8ddfa76cb5ba85c96012d047315d057465fae'
 SHUKO_VISUAL_LIVE_TREE = '08b8192e8893cd807c030ca0c92ebeb233fadb86'
-SHUKO_VISUAL_SNAPSHOT = 'ac22e93772d8d2acc730fc2148c302c93c86d7d6'
-SHUKO_VISUAL_SNAPSHOT_TREE = 'd2d5a217f3390077dbc310c2f6a4d1f73b355b0b'
+SHUKO_VISUAL_SNAPSHOT = '7bba7639f3cf554c90bcf1506375b97e4e94d096'
+SHUKO_VISUAL_SNAPSHOT_TREE = 'caa922753c7a2cac5e09fb6ef331ba513ebb89de'
 SHUKO_VISUAL_SELECTOR = 'app/event/[slug]/shuko-listing.tsx'
 SHUKO_VISUAL_APP = frozenset({
+    'app/checkout/[slug]/checkout-form.tsx', 'app/checkout/[slug]/checkout-panels.css',
     'app/event/[slug]/event-screen.tsx', SHUKO_VISUAL_SELECTOR, 'app/event/[slug]/shuko-listing.css',
     'tests/e2e/published-catalogue.spec.ts',
 })

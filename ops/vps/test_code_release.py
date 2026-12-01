@@ -4092,12 +4092,12 @@ SEEV_POLICY_FIXTURE = {
 
 SHUKO_PAID_TEST_CONTROLS = {**SHUKO_TEST_CONTROLS, **{'ops/vps/code-release.py': ('100644', '33fb5aedbede4ec109fe7e01a16f95c1ae020c3f'), 'ops/vps/box_office_standby_boundary.py': ('100644', '8a0987009059a9fbd92f3cabe7535684e4835da3'), 'ops/vps/test_shuko_release.py': ('100644', 'acaa6727000df9961991c6e8d96fdffe736873be'), 'tests/e2e/shuko-announcement.spec.ts': ('100644', '7797c3944fb5c806984a17bf15db503d305fb687')}}
 SHUKO_PAID_OPERATOR_BLOB = SHUKO_PAID_TEST_CONTROLS['ops/vps/code-release.py'][1]
-SHUKO_VISUAL_OPERATOR_BLOB = '643f57eaf96e8a03b5f2722fd63326da7453ba22'
+SHUKO_VISUAL_OPERATOR_BLOB = '151f53ef794d88a86fd1eeed6ff3d43ca2871ee2'
 SHUKO_VISUAL_TEST_CONTROLS = {
     **SHUKO_PAID_TEST_CONTROLS,
     'ops/vps/code-release.py': ('100644', SHUKO_VISUAL_OPERATOR_BLOB),
-    'ops/vps/box_office_standby_boundary.py': ('100644', '1943cb803c92ecbc5541f3c48caf65570b605791'),
-    'ops/vps/test_box_office_standby_boundary.py': ('100644', 'cc51290c81820851d2d510a45ecba8596a2772dd'),
+    'ops/vps/box_office_standby_boundary.py': ('100644', '6f730aa969198f7f7b93cce70f070d89372331ca'),
+    'ops/vps/test_box_office_standby_boundary.py': ('100644', 'ff90788824bda1d245ad624bda58990485e5ed31'),
     'tests/browser-environment.test.mjs': ('100644', '592691109aff19ff14cb8d429e2051c0e98eb5ee'),
     'tests/d1-recovery-privacy.test.mjs': ('100644', '0be234eea7b8ea93895c066cbdeae05837400c89'),
 }
@@ -18255,7 +18255,8 @@ class ShukoVisualScopeTests(unittest.TestCase):
         for name in flags:
             with self.subTest(name=name), self.assertRaisesRegex(release.ReleaseError, 'preserve credentials'):
                 release.verify_shuko_visual_host_scope(release.SHUKO_VISUAL_LIVE, changes, proof, **(flags | {name: True}))
-        for path in ('app/checkout/[slug]/page.tsx', 'lib/seevplus.ts', 'drizzle/9999_unapproved.sql', changes[0]):
+        for path in ('app/checkout/[slug]/page.tsx', 'app/api/payments/initialize/route.ts', 'lib/seevplus.ts',
+                     'drizzle/9999_unapproved.sql', changes[0]):
             with self.subTest(path=path), self.assertRaisesRegex(release.ReleaseError, 'preserve credentials'):
                 release.verify_shuko_visual_host_scope(release.SHUKO_VISUAL_LIVE, changes + [path], proof, **flags)
         with self.assertRaisesRegex(release.ReleaseError, 'exact independently verified browser evidence'):

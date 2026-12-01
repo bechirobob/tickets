@@ -4725,11 +4725,13 @@ SHUKO_VISUAL_MAIN = '05362cabf69839f6d0f11fab96e5db2aa824c196'
 SHUKO_VISUAL_MAIN_TREE = 'bbce29543fc9f5cd73383887fffb5325b620aa29'
 SHUKO_VISUAL_APP_BASE = 'a8e8ddfa76cb5ba85c96012d047315d057465fae'
 SHUKO_VISUAL_APP_BASE_TREE = '08b8192e8893cd807c030ca0c92ebeb233fadb86'
-SHUKO_VISUAL_SNAPSHOT = 'ac22e93772d8d2acc730fc2148c302c93c86d7d6'
-SHUKO_VISUAL_SNAPSHOT_TREE = 'd2d5a217f3390077dbc310c2f6a4d1f73b355b0b'
+SHUKO_VISUAL_SNAPSHOT = '7bba7639f3cf554c90bcf1506375b97e4e94d096'
+SHUKO_VISUAL_SNAPSHOT_TREE = 'caa922753c7a2cac5e09fb6ef331ba513ebb89de'
 SHUKO_VISUAL_BRANCH = 'release/tickets-shuko-visual-20261201'
 SHUKO_VISUAL_WORKFLOW_BLOB = '940e94dc091851d70818c162ac7d47d8de8dbfe9'
 SHUKO_VISUAL_APP = frozenset({
+    'app/checkout/[slug]/checkout-form.tsx',
+    'app/checkout/[slug]/checkout-panels.css',
     'app/event/[slug]/event-screen.tsx',
     'app/event/[slug]/shuko-listing.tsx',
     'app/event/[slug]/shuko-listing.css',
@@ -4804,7 +4806,7 @@ def verify_shuko_visual_host_scope(expected, changes, proof, *, enable_crypto, e
         require(not enable_crypto and not enable_first_host and not recover_prepared
                 and len(changes) == len(set(changes)) and set(changes) == SHUKO_VISUAL_CHANGED
                 and not migration_plan(changes),
-                'Shuko visual host transaction must preserve credentials, data and checkout.')
+                'Shuko listing and checkout release must preserve credentials, data and payment routing.')
 
 
 def reviewed_application_blobs(expected, source):
