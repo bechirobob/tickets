@@ -143,9 +143,22 @@ class StagingWorkflowTests(unittest.TestCase):
 
         self.assertEqual(self.shell(self.emit).returncode, 0)
         sealed = self.receipt.with_name("private-inputs.cms")
-        self.assertEqual(encrypt["env"], {"STAGE_RECIPIENT_BLOB": "", "STAGE_RECIPIENT_CERT_SHA256": ""})
-        self.assertNotEqual(self.shell(encrypt["run"], **encrypt["env"]).returncode, 0)
+        missing_pins = {"STAGE_RECIPIENT_BLOB": "", "STAGE_RECIPIENT_CERT_SHA256": ""}
+        self.assertNotEqual(self.shell(encrypt["run"], **missing_pins).returncode, 0)
         self.assertFalse(sealed.exists())
+
+        candidate = HERE / "recipient-20261202.pem"
+        self.assertEqual(encrypt["env"], {
+            "STAGE_RECIPIENT_BLOB": self.git("hash-object", "-w", str(candidate)),
+            "STAGE_RECIPIENT_CERT_SHA256": hashlib.sha256(ssl.PEM_cert_to_DER_cert(candidate.read_text())).hexdigest(),
+        })
+        pinned = self.shell(encrypt["run"], **encrypt["env"])
+        self.assertEqual(pinned.returncode, 0, pinned.stderr)
+        raw = sealed.read_bytes()
+        self.assertEqual(raw[:1], b"\x30")
+        for name in ("provenance.json", "npm-audit.json"):
+            self.assertNotIn(self.files[name].read_bytes(), raw)
+        sealed.unlink()
 
         # Build a throwaway public test certificate. Only the PEM is placed in Git;
         # OpenSSL discards the throwaway private material before the runner step.

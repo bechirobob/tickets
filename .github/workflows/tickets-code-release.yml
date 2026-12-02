@@ -326,9 +326,9 @@ jobs:
       - name: Encrypt verified private Seev inputs
         if: ${{ inputs.verify_only && steps.stage_boundary.outputs.seev_stage_only == 'true' }}
         env:
-          # Owner-reviewed public recipient pins are deliberately unconfigured in rehearsal.
-          STAGE_RECIPIENT_BLOB: ''
-          STAGE_RECIPIENT_CERT_SHA256: ''
+          # Public recipient for this release's provenance and npm audit reports.
+          STAGE_RECIPIENT_BLOB: '446d62412be4fc754c3ef66315e4d443e3dd312d'
+          STAGE_RECIPIENT_CERT_SHA256: '951dd64f6cee46c94290bc50fe219e999ceb1229cd325b4073df8acf904fe3e3'
         shell: bash
         run: |
           set -euo pipefail
