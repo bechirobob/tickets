@@ -162,6 +162,40 @@ describe("SeevPlus checkout and payment safety", () => {
     expect(await env.DB.prepare("SELECT request_json FROM seev_checkout_sessions WHERE order_id = ?").bind(createBody.meta.orderId).first()).toMatchObject({ request_json: null });
   });
 
+  it.each(["false", undefined, "invalid"])("non-enabled SeevCash (%s) never replays a cached checkout", async (flag) => {
+    const req = request();
+    const first = await initialize(req.clone() as Request);
+    expect(first.status).toBe(200);
+    const data = await first.json() as { reference: string; authorizationUrl: string };
+    expect(data.authorizationUrl).toContain(providerReference);
+    if (flag === undefined) delete runtime.SEEV_ENABLED;
+    else runtime.SEEV_ENABLED = flag;
+    const replay = await initialize(req.clone() as Request);
+    expect(replay.status).toBe(503);
+    expect(await replay.json()).not.toHaveProperty("authorizationUrl");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await order(data.reference)).toMatchObject({ status: "payment_pending" });
+    runtime.SEEV_ENABLED = "true";
+    expect(await (await initialize(req.clone() as Request)).json()).toEqual(data);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("paused SeevCash verifies a known reference without resuming the saved checkout", async () => {
+    const data = await checkout();
+    const callback = new URL(createBody.redirect_url);
+    verifyOverrides = { status: "pending" };
+    runtime.SEEV_ENABLED = "false";
+    const resumed = await claimTickets(new Request(`${origin}/api/customer/session`, {
+      method: "POST", headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ reference: data.reference, claim: callback.searchParams.get("claim"), resumeCheckout: true }),
+    }));
+    expect(resumed.status).toBe(202);
+    expect(await resumed.json()).toEqual({ pending: true });
+    expect(fetchMock.mock.calls.filter(([url]) => String(url) === api)).toHaveLength(1);
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === `${api}/${providerReference}`)).toBe(true);
+    expect(await order(data.reference)).toMatchObject({ status: "payment_pending" });
+  });
+
   it("blocks switching to Paystack while a Seev payment remains pending", async () => {
     await checkout();
     const calls = fetchMock.mock.calls.length;

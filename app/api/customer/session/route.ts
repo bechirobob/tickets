@@ -1,6 +1,6 @@
 import { recoverInstallmentPayment } from "../../../../lib/seev-installments";
 import { limitRequestBody } from '../../../../lib/request-body';
-import { recoverSeevPayment, validSeevCheckoutUrl, verifyOrderPayment } from "../../../../lib/seevplus";
+import { recoverSeevPayment, seevCheckoutEnabled, validSeevCheckoutUrl, verifyOrderPayment } from "../../../../lib/seevplus";
 import {
   attendeeCookieHeader,
   attendeeSessionExpiry,
@@ -97,11 +97,11 @@ export async function POST(request: Request) {
         const verified = installment ? await recoverInstallmentPayment(env,installment.id) : record.paymentProvider === "seevplus"
           ? await recoverSeevPayment(env, reference, new URL(request.url).origin)
           : await verifyOrderPayment(env, reference);
-        if (verified.result === "checkout") return Response.json({ pending: true, authorizationUrl: verified.authorizationUrl }, { status: 202, headers: { "cache-control": "no-store" } });
+        if (verified.result === "checkout") return Response.json({ pending: true, ...(seevCheckoutEnabled(env) ? { authorizationUrl: verified.authorizationUrl } : {}) }, { status: 202, headers: { "cache-control": "no-store" } });
         if (verified.result === "paid") {
           if (record.paymentProvider !== "seevplus" && "order" in verified) await deliverConfirmedOrder(db, verified.order, new URL(request.url).origin);
         }
-        if (record.paymentProvider === "seevplus" && body.resumeCheckout === true && verified.result === "pending") {
+        if (record.paymentProvider === "seevplus" && seevCheckoutEnabled(env) && body.resumeCheckout === true && verified.result === "pending") {
           const session = installment
             ? await db.prepare(`SELECT s.checkout_url AS url FROM installment_checkout_sessions s JOIN installment_charges c ON c.id=s.charge_id WHERE c.id=? AND c.order_id=? AND c.state='pending'`).bind(installment.id,record.orderId).first<{url:string|null}>()
             : await db.prepare("SELECT checkout_url AS url FROM seev_checkout_sessions WHERE order_id = ?").bind(record.orderId).first<{ url: string | null }>();

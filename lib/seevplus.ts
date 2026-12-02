@@ -9,9 +9,13 @@ export function seevEnvironment(config: Config): SeevEnvironment | null {
   return config.SEEV_ENVIRONMENT === "sandbox" || config.SEEV_ENVIRONMENT === "production" ? config.SEEV_ENVIRONMENT : null;
 }
 
+export function seevCheckoutEnabled(config: Pick<Config, "SEEV_ENABLED">): boolean {
+  return config.SEEV_ENABLED === "true";
+}
+
 export function seevAvailable(config: Config, isTestEvent: boolean): boolean {
   const environment = seevEnvironment(config);
-  return config.SEEV_ENABLED === "true" && Boolean(config.SEEV_CHECKOUT_API_KEY && environment)
+  return seevCheckoutEnabled(config) && Boolean(config.SEEV_CHECKOUT_API_KEY && environment)
     && (Boolean(config.SEEV_WEBHOOK_SECRET) || (config.ENVIRONMENT === "test" && environment === "sandbox"))
     && (!isTestEvent || environment === "sandbox")
     && (config.ENVIRONMENT !== "production" || isTestEvent || environment === "production");
@@ -63,7 +67,7 @@ export async function createSeevCheckout(db: D1Database, reference: string, conf
   const order = await readSession(db, reference);
   if (!order || order.environment !== seevEnvironment(config) || !config.SEEV_CHECKOUT_API_KEY) throw new Error("SeevPlus credentials do not match this order.");
   // A disabled checkout must not mint or reissue links through recovery.
-  if (config.SEEV_ENABLED === "false") throw new Error("SeevCash checkout is temporarily unavailable.");
+  if (!seevCheckoutEnabled(config)) throw new Error("SeevCash checkout is temporarily unavailable.");
   if (order.providerReference && validSeevCheckoutUrl(order.checkoutUrl)) return order.checkoutUrl;
   if (!order.requestJson || order.status !== "payment_pending" || Date.parse(order.expiresAt) <= Date.now()) throw new Error("This SeevPlus payment needs a status review before retrying.");
   const request = JSON.parse(order.requestJson) as { channels?: unknown; subaccount?: unknown };

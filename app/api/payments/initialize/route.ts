@@ -6,7 +6,7 @@ import { limitRequestBody } from '../../../../lib/request-body';
 import { couponQuote, couponUsage } from '../../../../lib/organizer-promotions';
 import { paystackAvailable, paystackEnvironment } from "../../../../lib/paystack-environment";
 import { registrationSettings, registrationsOpen } from "../../../../lib/registrations";
-import { createSeevCheckout, seevAvailable, seevCryptoAvailable, seevEnvironment } from "../../../../lib/seevplus";
+import { createSeevCheckout, seevAvailable, seevCheckoutEnabled, seevCryptoAvailable, seevEnvironment } from "../../../../lib/seevplus";
 import { createSecureToken, hashToken, readAttendeeIdentity } from "../../../../lib/attendee-auth";
 import { resolveTicketSelection } from "../../../../lib/ticket-selection";
 import { findCuratedEvent } from "../../../events";
@@ -65,6 +65,10 @@ export async function POST(request: Request) {
   if (attemptKey && !/^[a-f0-9-]{36,80}$/iu.test(attemptKey)) return Response.json({ error: "Invalid payment attempt." }, { status: 400 });
   const attemptHash = attemptKey ? await hashToken(attemptKey) : null;
   const requestHash = await hashToken(JSON.stringify([eventSlug, body.ticketTierId ?? "general", body.quantity, body.email?.trim().toLowerCase(), body.phone?.replace(/[^\d+]/gu, ""), body.paymentMethod ?? "mobile_money", body.network, body.fullName?.trim(), body.offer, body.promoterCode, body.acceptedPolicies, body.expectedTotalMinor, body.paymentProvider ?? "paystack", body.announcementsOptIn === true, body.couponCode?.trim().toUpperCase() ?? "", ...(body.platformAnnouncementsOptIn === true ? ["becore-platform-announcements:v1:true"] : []), ...(body.paymentChoice ? [`payment-choice:v1:${body.paymentChoice}`] : [])]));
+  // Do not reissue a stored Seev checkout during the pause. Paystack may still replay.
+  if (body.paymentProvider === "seevplus" && !seevCheckoutEnabled(env)) {
+    return Response.json({ error: "SeevCash checkout is temporarily unavailable." }, { status: 503, headers: { "cache-control": "no-store" } });
+  }
   if (attemptHash) {
     const replay = await replayPaymentAttempt(env.DB, attemptHash, requestHash);
     if (replay) return replay;
