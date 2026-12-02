@@ -25,6 +25,11 @@ on:
         required: false
         default: false
         type: boolean
+      seev_runner_stage:
+        description: Exact Seev fix only; write verified files privately on Hermes without activating
+        required: false
+        default: false
+        type: boolean
       operator_evidence_run:
         description: Optional successful verify-only run with exact operator test inputs; mismatch runs the suite
         required: false
@@ -79,7 +84,7 @@ concurrency:
 jobs:
   production_browser_audit:
     needs: release
-    if: ${{ needs.release.result == 'success' && !inputs.verify_only && !inputs.inspect_failed_release }}
+    if: ${{ needs.release.result == 'success' && !inputs.verify_only && !inputs.inspect_failed_release && !inputs.seev_runner_stage }}
     permissions:
       contents: read
     uses: ./.github/workflows/browser-audit.yml
@@ -103,6 +108,9 @@ jobs:
       CANDIDATE_RUN: ${{ inputs.candidate_run }}
       CANDIDATE_MODE: ${{ inputs.candidate_mode || 'parallel-v1' }}
       VERIFY_ONLY: ${{ inputs.verify_only && 'true' || 'false' }}
+      SEEV_RUNNER_STAGE: ${{ inputs.seev_runner_stage && 'true' || 'false' }}
+      # The owner-specific custody fallback was proposed, not approved for use.
+      SEEV_PRIVATE_CUSTODY_ENABLED: 'false'
       OPERATOR_EVIDENCE_RUN: ${{ inputs.operator_evidence_run }}
       OPERATOR_EVIDENCE_MODE: ${{ inputs.operator_evidence_mode || 'shadow' }}
       INSPECT_MODE: ${{ inputs.inspect_failed_release && 'true' || 'false' }}
@@ -116,6 +124,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
           if [[ "$VERIFY_ONLY" == true ]]; then test "$INSPECT_MODE" = false; fi
+          if [[ "$SEEV_RUNNER_STAGE" == true ]]; then test "$VERIFY_ONLY" = true; fi
           if [[ "$ENABLE_FIRST_HOST" == true ]]; then test "$ENABLE_CRYPTO" = false; fi
           [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ && "$EXPECTED_ACTIVE" =~ ^[a-f0-9]{40}$ && "$BECORE_TRUSTED_BASE" =~ ^[a-f0-9]{40}$ ]]
           [[ "$RUNTIME_RUN" =~ ^[1-9][0-9]*$ && "$CANDIDATE_RUN" =~ ^[1-9][0-9]*$ ]]
@@ -128,6 +137,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Reject unmerged source before executing checkout code
+        id: stage_boundary
         shell: bash
         run: |
           set -euo pipefail
@@ -139,6 +149,18 @@ jobs:
           git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" origin/main
           git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" "$SOURCE_SHA"
           git merge-base --is-ancestor "$EXPECTED_ACTIVE" "$SOURCE_SHA"
+          # Only this exact combined Seev tree uses the stage-only protocol.
+          if [[ "$(git rev-parse "$SOURCE_SHA^{tree}")" == b9a4112ae37c7fbe90f08ceb2fcf095e2f178aaf ]]; then
+            [[ "$GITHUB_REPOSITORY" == bechirobob/tickets && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+            [[ "$EXPECTED_ACTIVE" == 78799f643909452de46b36fb3c0e3c4b8c730382 ]]
+            [[ "$(git rev-parse "$BECORE_TRUSTED_BASE^{tree}")" == e9c8da86cd642076ae4148d962b49c323b831000 ]]
+            [[ "$VERIFY_ONLY" == true && "$CANDIDATE_MODE" == parallel-v1 && "$INSPECT_MODE" == false ]]
+            [[ "$ENABLE_CRYPTO" == false && "$ENABLE_FIRST_HOST" == false && -z "$RECOVER_PREPARED" ]]
+            echo 'seev_stage_only=true' >> "$GITHUB_OUTPUT"
+          elif [[ "${SEEV_RUNNER_STAGE:-false}" == true ]]; then
+            echo 'Runner staging is restricted to the exact reviewed Seev tree.' >&2
+            exit 1
+          fi
       - name: Stage reviewed trusted operator without changing the verified application tree
         shell: bash
         run: |
@@ -251,6 +273,162 @@ jobs:
             --runtime-run "$RUNTIME_RUN" --candidate-run "$CANDIDATE_RUN" --candidate-mode "$CANDIDATE_MODE" --metadata "$metadata" \
             --archive "$metadata/artifact/tickets-vps-runtime.tar.gz" --output "$metadata/provenance.json" \
             --audit-directory "$RUNNER_TEMP/tickets-final-audit"
+      - name: Prepare exact Seev staging receipt
+        if: ${{ inputs.verify_only && steps.stage_boundary.outputs.seev_stage_only == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          unset "${!GIT_@}"
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+          output="$RUNNER_TEMP/seev-stage-receipt"
+          mkdir -m 700 "$output"
+          # Extract only the helper bytes pinned in this reviewed workflow.
+          helper_blob=cb642c44e58d34bc26908632fea3604af5ed5bb6
+          git cat-file blob "$helper_blob" > "$output/stage_evidence.py"
+          test "$(git hash-object "$output/stage_evidence.py")" = "$helper_blob"
+          python3 -IB - "$output" <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+          import runpy
+          import subprocess
+          import sys
+
+          env = os.environ
+          output = Path(sys.argv[1])
+          helper = runpy.run_path(str(output / "stage_evidence.py"))
+          verify = helper["export_receipt"]
+          archive = helper["ARCHIVE"]
+          temp = Path(env["RUNNER_TEMP"])
+          metadata = temp / "tickets-code-release"
+          operator = temp / "tickets-operator" / "ops/vps"
+          files = {archive: metadata / "artifact" / archive,
+                   "provenance.json": metadata / "provenance.json",
+                   "npm-audit.json": temp / "tickets-final-audit/npm-audit.json",
+                   "code-release.py": operator / "code-release.py",
+                   "inspect-mail-service-readonly.py": operator / "inspect-mail-service-readonly.py"}
+          def rev(spec):
+              return subprocess.check_output(["git", "--no-replace-objects", "rev-parse", "--verify", spec],
+                                             text=True).strip()
+
+          def flag(name):
+              return {"true": True, "false": False}[env[name]]
+
+          runtime = json.loads((metadata / "runtime.json").read_text())
+          candidate = json.loads((metadata / "candidate.json").read_text())
+          if (runtime["id"], candidate["id"]) != (int(env["RUNTIME_RUN"]), int(env["CANDIDATE_RUN"])):
+              raise ValueError("Upstream runs differ from dispatch")
+          expected = {"source": env["SOURCE_SHA"], "tree": rev(env["SOURCE_SHA"] + "^{tree}"),
+                      "operator": env["BECORE_TRUSTED_BASE"], "active": env["EXPECTED_ACTIVE"],
+                      "candidate": candidate["head_sha"], "workflow_sha": env["GITHUB_SHA"],
+                      "workflow_blob": rev(env["GITHUB_SHA"] + ":" + helper["RELEASE"]),
+                      "runtime_run": runtime["id"], "runtime_attempt": runtime["run_attempt"],
+                      "candidate_run": candidate["id"], "candidate_attempt": candidate["run_attempt"]}
+          dispatch = {"repository": env["GITHUB_REPOSITORY"], "workflow_sha": env["GITHUB_SHA"],
+                      "event": env["GITHUB_EVENT_NAME"], "ref": env["GITHUB_REF"],
+                      "verify_only": flag("VERIFY_ONLY"), "candidate_mode": env["CANDIDATE_MODE"],
+                      "enable_crypto": flag("ENABLE_CRYPTO"), "enable_first_host": flag("ENABLE_FIRST_HOST"),
+                      "inspect_failed_release": flag("INSPECT_MODE"), "recover_prepared": env["RECOVER_PREPARED"],
+                      "run": int(env["GITHUB_RUN_ID"]), "attempt": int(env["GITHUB_RUN_ATTEMPT"])}
+          receipt = verify(files, expected, dispatch)
+          with (output / helper["RECEIPT_FILE"]).open("x", encoding="utf-8") as handle:
+              json.dump(receipt, handle, sort_keys=True, separators=(",", ":"))
+          PYTHON
+      - name: Encrypt verified private Seev inputs
+        if: ${{ inputs.verify_only && !inputs.seev_runner_stage && env.SEEV_PRIVATE_CUSTODY_ENABLED == 'true' && steps.stage_boundary.outputs.seev_stage_only == 'true' }}
+        env:
+          # Public recipient for this release's provenance and npm audit reports.
+          STAGE_RECIPIENT_BLOB: ''
+          STAGE_RECIPIENT_CERT_SHA256: ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          unset "${!GIT_@}"
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+          [[ "$STAGE_RECIPIENT_BLOB" =~ ^[0-9a-f]{40}$ && "$STAGE_RECIPIENT_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]] || {
+            echo 'Reviewed public staging recipient is required.' >&2
+            exit 1
+          }
+          output="$RUNNER_TEMP/seev-stage-receipt"
+          custody_blob=9aa1b6886f9c6b8df7bb678282e31f5757dea3a0
+          git cat-file blob "$custody_blob" > "$output/stage_private_inputs.py"
+          test "$(git hash-object "$output/stage_private_inputs.py")" = "$custody_blob"
+          git cat-file blob "$STAGE_RECIPIENT_BLOB" > "$output/public-recipient.pem"
+          test "$(git hash-object "$output/public-recipient.pem")" = "$STAGE_RECIPIENT_BLOB"
+          python3 -IB - "$output" <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+          import sys
+
+          output = Path(sys.argv[1])
+          # This private directory contains the two helpers extracted by pinned blob above.
+          sys.path.insert(0, str(output))
+          from stage_private_inputs import seal_private_inputs
+
+          root = Path(os.environ["RUNNER_TEMP"])
+          files = {"provenance.json": root / "tickets-code-release/provenance.json",
+                   "npm-audit.json": root / "tickets-final-audit/npm-audit.json"}
+          receipt = json.loads((output / "stage-receipt.json").read_text())
+          envelope = seal_private_inputs(files, receipt, output / "public-recipient.pem",
+                                         os.environ["STAGE_RECIPIENT_CERT_SHA256"])
+          with (output / "private-inputs.cms").open("xb") as stream:
+              stream.write(envelope)
+          PYTHON
+      - name: Publish encrypted Seev staging inputs
+        if: ${{ inputs.verify_only && !inputs.seev_runner_stage && env.SEEV_PRIVATE_CUSTODY_ENABLED == 'true' && steps.stage_boundary.outputs.seev_stage_only == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: seev-stage-private-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/seev-stage-receipt/private-inputs.cms
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publish exact Seev staging receipt
+        if: ${{ inputs.verify_only && !inputs.seev_runner_stage && env.SEEV_PRIVATE_CUSTODY_ENABLED == 'true' && steps.stage_boundary.outputs.seev_stage_only == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: seev-stage-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/seev-stage-receipt/stage-receipt.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Connect for exact Seev staging only
+        if: ${{ inputs.verify_only && inputs.seev_runner_stage && steps.stage_boundary.outputs.seev_stage_only == 'true' }}
+        uses: tailscale/github-action@306e68a486fd2350f2bfc3b19fcd143891a4a2d8
+        with:
+          oauth-client-id: TQyYk1uNME11CNTRL-kCerQyAvJU11CNTRL
+          audience: api.tailscale.com/TQyYk1uNME11CNTRL-kCerQyAvJU11CNTRL
+          tags: tag:tickets-ci
+          ping: hermes
+      - name: Stage exact Seev files without activation
+        if: ${{ inputs.verify_only && inputs.seev_runner_stage && steps.stage_boundary.outputs.seev_stage_only == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          unset "${!GIT_@}"
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+          output="$RUNNER_TEMP/seev-stage-receipt"
+          reviewed_file() {
+            local filename="$1" blob="$2"
+            git cat-file blob "$blob" > "$output/$filename"
+            test "$(git hash-object "$output/$filename")" = "$blob"
+          }
+          reviewed_file stage_only.py 69ad8e437810363cdbb56e253bd30a7b22ba910b
+          reviewed_file stage_receiver.py 0837cae18508ce6a98bb9da3bc79908814f6534c
+          reviewed_file stage_runner_entry.py b1fdf9190401c2aa5550385527047a29ef1c068b
+          python3 -IB "$output/stage_runner_entry.py" "$output"
+      - name: Publish exact runner-stage receipt
+        if: ${{ inputs.verify_only && inputs.seev_runner_stage && steps.stage_boundary.outputs.seev_stage_only == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: seev-runner-stage-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/seev-stage-receipt/stage-receipt.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Apply reversible Tickets-only code transaction
         if: ${{ !inputs.verify_only }}
         env:
@@ -281,7 +459,12 @@ jobs:
 
       - name: Record verification-only result
         if: ${{ inputs.verify_only }}
-        run: printf 'Verification only; no deployment, host connection or production browser checks were performed.\n' >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          if [[ "$SEEV_RUNNER_STAGE" == true ]]; then
+            printf 'Verified files staged privately; no activation or production browser checks were performed.\n' >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf 'Verification only; no deployment, host connection or production browser checks were performed.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Publish executed operator test receipt
         if: ${{ inputs.verify_only && steps.operator_tests.outputs.executed == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -293,7 +476,7 @@ jobs:
 
   inspect_failure:
     # This branch is mutually exclusive with release; no application checkout or apply.
-    if: github.ref == 'refs/heads/main' && inputs.inspect_failed_release && !inputs.verify_only
+    if: github.ref == 'refs/heads/main' && inputs.inspect_failed_release && !inputs.verify_only && !inputs.seev_runner_stage
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -581,7 +764,7 @@ jobs:
           PYDIAG
 
   retired_preview:
-    if: ${{ !inputs.verify_only }}
+    if: ${{ !inputs.verify_only && !inputs.seev_runner_stage }}
     name: Verify retired checkout preview (${{ matrix.browser }})
     needs: release
     runs-on: ubuntu-24.04

@@ -1,0 +1,100 @@
+--- a/ops/vps/code-release.py
++++ b/ops/vps/code-release.py
+@@ -7402,8 +7402,18 @@
+         require(self.file(self.handoff, private=True, owner=self.system.application_uid()) == self.before["handoff"], "Handoff state changed.")
+         require(self.file(self.bridge) == self.before["bridge"], "Private credential bridge changed.")
+
+-    def transact(self):
++    def transact(self, *, protected_seev_config=None):
++        # Rehearsal interface only. The production CLI supplies no binding.
++        # A future independently admitted protected entry must establish the
++        # owner's action-time confirmation and validate provider identity.
++        seev_cutover = self.expected == SEEV_RELEASE_LIVE
++        require(callable(protected_seev_config) if seev_cutover else protected_seev_config is None,
++                "This Seev release requires a protected cutover binding.")
+         self.preflight()
++        if seev_cutover:
++            require(self.proof.get("sourceTree") == "b9a4112ae37c7fbe90f08ceb2fcf095e2f178aaf"
++                    and self.proof["candidateVerification"]["head_branch"] == SEEV_RELEASE_BRANCH,
++                    "The cutover requires the reviewed Seev source and lane.")
+         # This data-only correction needs the new opening-time enforcement and
+         # flyer asset. Commit the independently verified compatible runtime
+         # first; never expose these fields to the old application on rollback.
+@@ -7413,6 +7423,8 @@
+             self.quarantine_prepared()
+         self.snapshot.mkdir(mode=0o700)
+         for name, raw in self.before.items():
++            if seev_cutover and name == "config":
++                continue  # Never put a retired signing key in the rollback archive.
+             atomic_write(self.snapshot / (name + ".before"), raw)
+         write_json(self.snapshot / "pointers.before.json", self.links)
+         write_json(self.snapshot / "modes.before.json", self.modes)
+@@ -7432,6 +7444,7 @@
+         if self.approval is not None:
+             self.approval.reserve()
+         journal_after = None
++        confirmed_config = None
+         try:
+             self.evidence("activating")
+             self.preserved()
+@@ -7453,6 +7466,22 @@
+                 self.system.verify_database_binding()
+                 verify_first_host_target(self.root / "var/lib/becore-tickets/tickets.sqlite", self.first_host_account_id,
+                                          self.system.application_uid(), self.system.application_gid())
++            if seev_cutover:
++                before = self.before["config"]
++                prepared = protected_seev_config(before)
++                old_values, new_values = configuration(before), configuration(prepared)
++                key = "SEEV_WEBHOOK_SECRET"
++                require(old_values.get("ENVIRONMENT") == "production"
++                        and old_values.get("SEEV_ENVIRONMENT") == "production"
++                        and old_values.get(key) and new_values.get(key)
++                        and new_values == {**old_values, key: new_values[key]},
++                        "Only the production Seev signing credential may be supplied.")
++                require(self.file(self.config, private=True) == before,
++                        "Private configuration drifted during confirmation.")
++                # A matching, already-installed replacement is valid. Preserve
++                # its original bytes instead of rewriting equivalent JSON.
++                confirmed_config = before if old_values == new_values else prepared
++                self.next_config = confirmed_config
+             if self.next_config != self.before["config"]:
+                 atomic_write(self.config, self.next_config)
+             atomic_write(self.override, self.next_override, self.modes["override"])
+@@ -7497,13 +7526,27 @@
+             if self.approval is not None:
+                 self.approval.consume()
+         except BaseException as failure:
++            if seev_cutover and confirmed_config is None:
++                self.evidence("stopped-before-key-confirmation")
++                if self.approval is not None:
++                    self.approval.failed()
++                raise ReleaseError("Stopped before confirmed credential adoption.") from failure
+             try:
+                 # Restore only bytes/pointers owned by this transaction. An outside
+                 # update must survive even when it is what caused the release to fail.
+                 conflicts = []
++                rollback_config = self.before["config"]
++                if seev_cutover:
++                    rollback_config = confirmed_config
++                    present = self.file(self.config, private=True)
++                    if present != confirmed_config:
++                        require(present == self.before["config"],
++                                "External configuration drift preserved.")
++                        # Recovery from an interrupted first write goes forward.
++                        atomic_write(self.config, confirmed_config)
+                 for path, original, written, mode in (
+                     (self.override, self.before["override"], self.next_override, self.modes["override"]),
+-                    (self.config, self.before["config"], self.next_config, 0o600),
++                    (self.config, rollback_config, self.next_config, 0o600),
+                     (self.journal, self.before["journal"], journal_after, 0o600),
+                 ):
+                     try:
+@@ -7527,7 +7570,7 @@
+                 self.system.restart()
+                 require(self.system.property("WorkingDirectory") == str(self.old_release), "Rollback unit did not load.")
+                 ready(self.system, self.expected)
+-                self.system.verify_effective_config(self.before["config"])
++                self.system.verify_effective_config(rollback_config)
+                 self.preserved()
+                 self.evidence("rolled-back")
+                 if self.approval is not None:
