@@ -365,9 +365,8 @@ test("candidate local archive preserves hidden files, isolates browsers, and fai
 test("production audit covers the deployed main revision while candidate CI covers the entire PR", async () => {
   const workflow = load(await readFile(new URL("browser-audit.yml", workflowsDirectory), "utf8"));
   assert.deepEqual(workflow.permissions, { contents: "read" });
-  assert.deepEqual(workflow.on.workflow_run, {
-    workflows: ["Deploy to Cloudflare"], types: ["completed"],
-  });
+  // The active VPS audit must not be triggered by a standby Cloudflare build.
+  assert.deepEqual(Object.keys(workflow.on).sort(), ["workflow_call", "workflow_dispatch"]);
   assert.deepEqual(workflow.on.workflow_call.inputs.expected_source, {
     description: 'Exact source just activated by the guarded VPS release', required: true, type: 'string',
   });
@@ -397,7 +396,8 @@ test("production audit covers the deployed main revision while candidate CI cove
     }
   }
   const job = workflow.jobs["browser-audit"];
-  assert.equal(job.if, "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'");
+  // Only the audited caller and an explicit operator dispatch select this isolated job.
+  assert.equal(job.if, undefined);
   assert.deepEqual(job.strategy.matrix.browser, ["desktop-chromium", "mobile-chromium", "mobile-webkit"]);
   assert.deepEqual(job.strategy.matrix.include, [
     { browser: "desktop-chromium", engine: "chromium" },
