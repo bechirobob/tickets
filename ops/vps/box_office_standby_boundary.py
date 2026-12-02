@@ -299,6 +299,67 @@ def allow_shuko_flyer_cloudflare(root, *, repository, ref, event, before, head):
     return False
 
 
+# One exact VPS-only SeevCash verifier release. Not a provider routing change.
+SEEV_RELEASE_MAIN = 'd2178a7a06b38e249d25aaee2120ed9c24652064'
+SEEV_RELEASE_MAIN_TREE = '01068b5b7e2254df27cb1b563856facced5c4397'
+SEEV_RELEASE_SNAPSHOT = '22f2eed6ed48f88023b86a44e74aa9b37f2683fc'
+SEEV_RELEASE_TREE = '4c59b429b128f10ebfbecf55d9f07eaad5f8be0f'
+SEEV_RELEASE_CONTROLS = frozenset({
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/code-release.py',
+    'ops/vps/test_box_office_standby_boundary.py',
+    'ops/vps/test_code_release.py',
+    'ops/vps/test_yorkeway_release.py',
+})
+SEEV_RELEASE_APP = frozenset({
+    'docs/runbooks/seevplus.md',
+    'lib/seevplus.ts',
+    'package-lock.json',
+    'package.json',
+    'runtime/vps/package.json',
+    'tests/e2e/my-nights-studio.spec.ts',
+    'tests/e2e/shuko-checkout-flyer.spec.ts',
+    'tests/seevplus.test.ts',
+    'tests/tooling-glob.test.mjs',
+    'vendor/minimatch-compat/package.json',
+})
+
+
+def allow_seev_verifier_cloudflare(root, *, repository, ref, event, before, head):
+    old, current = tree(root, before), tree(root, head)
+    changed = changed_paths(old, current)
+    # Watch the exact control-to-application transition only. Unrelated normal
+    # changes retain the existing rules; a partial/mixed verifier push fails closed.
+    if (not (changed & SEEV_RELEASE_APP)
+            or git(root, 'cat-file', '-e', SEEV_RELEASE_MAIN + '^{commit}', statuses=(0, 128)).returncode != 0
+            or not ancestor(root, SEEV_RELEASE_MAIN, before)):
+        return True
+    base = tree(root, SEEV_RELEASE_MAIN)
+    if changed_paths(base, old) != SEEV_RELEASE_CONTROLS:
+        # A first push carrying the reviewed verifier may not omit trusted controls.
+        available = git(root, 'cat-file', '-e', SEEV_RELEASE_SNAPSHOT + '^{commit}',
+                        statuses=(0, 128)).returncode == 0
+        require(not (available and ancestor(root, SEEV_RELEASE_SNAPSHOT, head)
+                     and not ancestor(root, SEEV_RELEASE_SNAPSHOT, before)),
+                'Seev verifier requires its separately merged VPS controls; standby untouched.')
+        return True
+    require((repository, ref, event) == (REPOSITORY, MAIN, 'push')
+            and ancestor(root, before, head)
+            and git(root, 'rev-parse', 'HEAD').stdout.decode().strip() == head
+            and not git(root, 'status', '--porcelain', '--untracked-files=all').stdout,
+            'Seev verifier requires a clean canonical push; standby untouched.')
+    require(git(root, 'rev-parse', SEEV_RELEASE_MAIN + '^{tree}').stdout.decode().strip() == SEEV_RELEASE_MAIN_TREE
+            and git(root, 'rev-parse', SEEV_RELEASE_SNAPSHOT + '^{tree}').stdout.decode().strip() == SEEV_RELEASE_TREE
+            and ancestor(root, SEEV_RELEASE_SNAPSHOT, head)
+            and changed == SEEV_RELEASE_APP
+            and all(old[p][:2] == ('100644', 'blob') for p in SEEV_RELEASE_CONTROLS),
+            'Seev verifier scope or ancestry changed; standby untouched.')
+    reviewed = tree(root, SEEV_RELEASE_SNAPSHOT)
+    require(current == {**reviewed, **{p: old[p] for p in SEEV_RELEASE_CONTROLS}},
+            'Seev verifier tree differs from independent review; standby untouched.')
+    return False
+
+
 def main():
     try:
         context = dict(repository=os.environ['GITHUB_REPOSITORY'],
@@ -339,9 +400,11 @@ def main():
             allowed = allow_shuko_discovery_cloudflare(Path.cwd(), **context)
         if allowed:
             allowed = allow_shuko_flyer_cloudflare(Path.cwd(), **context)
+        if allowed:
+            allowed = allow_seev_verifier_cloudflare(Path.cwd(), **context)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
-        print('Existing Cloudflare path.' if allowed else 'Exact Box Office VPS-only release; Cloudflare untouched.')
+        print('Existing Cloudflare path.' if allowed else 'Exact VPS-only release; Cloudflare untouched.')
     except (BoundaryError, KeyError, OSError, subprocess.TimeoutExpired, ValueError) as exc:
         print(str(exc) if isinstance(exc, BoundaryError) else 'Box Office standby verification failed; Cloudflare untouched.')
         raise SystemExit(1) from None
