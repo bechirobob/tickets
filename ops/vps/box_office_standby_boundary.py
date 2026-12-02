@@ -305,6 +305,7 @@ SEEV_RELEASE_MAIN_TREE = '01068b5b7e2254df27cb1b563856facced5c4397'
 SEEV_RELEASE_SNAPSHOT = '22f2eed6ed48f88023b86a44e74aa9b37f2683fc'
 SEEV_RELEASE_TREE = '4c59b429b128f10ebfbecf55d9f07eaad5f8be0f'
 SEEV_RELEASE_CONTROLS = frozenset({
+    'tests/d1-recovery-privacy.test.mjs',
     'ops/vps/box_office_standby_boundary.py',
     'ops/vps/code-release.py',
     'ops/vps/test_box_office_standby_boundary.py',
