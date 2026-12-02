@@ -12,7 +12,7 @@ import tempfile
 import urllib.request
 
 ACTIVE = "78799f643909452de46b36fb3c0e3c4b8c730382"
-TREE = "1d9db673f0c07b09884ec58e20dd5651dbd55c45"
+TREE = "b9a4112ae37c7fbe90f08ceb2fcf095e2f178aaf"
 LIMITS = {
     "tickets-vps-runtime.tar.gz": 2**31 - 1,
     "provenance.json": 8 * 1024**2,

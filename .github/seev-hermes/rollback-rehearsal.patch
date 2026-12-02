@@ -14,7 +14,7 @@
 +                "This Seev release requires a protected cutover binding.")
          self.preflight()
 +        if seev_cutover:
-+            require(self.proof.get("sourceTree") == "1d9db673f0c07b09884ec58e20dd5651dbd55c45"
++            require(self.proof.get("sourceTree") == "b9a4112ae37c7fbe90f08ceb2fcf095e2f178aaf"
 +                    and self.proof["candidateVerification"]["head_branch"] == SEEV_RELEASE_BRANCH,
 +                    "The cutover requires the reviewed Seev source and lane.")
          # This data-only correction needs the new opening-time enforcement and

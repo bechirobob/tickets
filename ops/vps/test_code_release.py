@@ -4216,6 +4216,8 @@ SHUKO_FLYER_ARCHIVE_PINS = {
 
 
 def shuko_flyer_historical_workflow(name, raw):
+    from recovery_maintenance_test_support import restore_seev_stage_workflow
+    raw = restore_seev_stage_workflow(name, raw)
     digest = lambda value: release.hashlib.sha1(b'blob ' + str(len(value)).encode() + b'\0' + value).hexdigest()
     if name not in ('.github/workflows/candidate-parallel-checks.yml', '.github/workflows/tickets-code-release.yml') or digest(raw) != SHUKO_FLYER_TEST_PINS[name][1]:
         return raw
@@ -4280,7 +4282,63 @@ SEEV_FIXTURE_CONTROLS = {
 }
 
 
-def shuko_flyer_test_family(root, digest, *, seev=False):
+# Keep the first reviewed family and add only the exact recovery-test correction.
+SEEV_RECOVERY_FIXTURE_CONTROLS = {
+    **SEEV_FIXTURE_CONTROLS,
+    'ops/vps/box_office_standby_boundary.py': ('100644', '2f541058c36e4430fe156f54d586ee7c4f55f991'),
+    'ops/vps/code-release.py': ('100644', '8dc46cb4ff7c43c6b20d950c1a95ddfaed32462b'),
+    'ops/vps/test_yorkeway_release.py': ('100644', '01e5430b67522a8b24e1c3a0fbee183665040ae1'),
+}
+SEEV_AUDIT_FIXTURE_CONTROLS = {
+    **SEEV_RECOVERY_FIXTURE_CONTROLS,
+    'ops/vps/box_office_standby_boundary.py': ('100644', '19422107f80ff7297acb2adf06efe6b138b80355'),
+    'ops/vps/code-release.py': ('100644', 'b686c5b8ee33c0af86026a1c0e8b5b3429073f9c'),
+}
+SEEV_AUDIT_FIXTURE_APP = {
+    **SEEV_FIXTURE_APP,
+    'tests/e2e/shuko-checkout-flyer.spec.ts': ('100644', '0460ad228b25e28aab88a391134ebfe30f24c952'),
+    'tests/repository-boundaries.test.mjs': ('100644', 'c414b1b7bc38f0d13619c1e7d7642146d9470391'),
+}
+SEEV_CATALOGUE_FIXTURE_CONTROLS = {
+    **SEEV_AUDIT_FIXTURE_CONTROLS,
+    'ops/vps/box_office_standby_boundary.py': ('100644', '153997c94bea32718911bb86aa96da65386ff6a0'),
+    'ops/vps/code-release.py': ('100644', 'd96e6c70f38c3a8966f765d588b3c5e01f004512'),
+}
+SEEV_CATALOGUE_FIXTURE_APP = {
+    **SEEV_AUDIT_FIXTURE_APP,
+    'tests/e2e/shuko-announcement.spec.ts': ('100644', '78758b1f8aa78ece9ef061a21a2733b0842661f4'),
+    'tests/e2e/shuko-catalogue-lock.ts': ('100644', '80dac80f6c74028d8fb10e35b2fef2cc790ea2f9'),
+    'tests/e2e/shuko-checkout-flyer.spec.ts': ('100644', '4b9d539d62e58ea1cf2e36d5b9863604c05a0473'),
+}
+SEEV_APP_BY_OPERATOR = {
+    SEEV_AUDIT_FIXTURE_CONTROLS['ops/vps/code-release.py'][1]: SEEV_AUDIT_FIXTURE_APP,
+    SEEV_CATALOGUE_FIXTURE_CONTROLS['ops/vps/code-release.py'][1]: SEEV_CATALOGUE_FIXTURE_APP,
+}
+SEEV_FIXTURE_BY_OPERATOR = {
+    variant['ops/vps/code-release.py'][1]: variant
+    for variant in (SEEV_FIXTURE_CONTROLS, SEEV_RECOVERY_FIXTURE_CONTROLS,
+                    SEEV_AUDIT_FIXTURE_CONTROLS, SEEV_CATALOGUE_FIXTURE_CONTROLS)
+}
+
+
+SEEV_STAGE_TEST_PINS = {'.github/seev-hermes/recipient-20261202.pem': ('100644', '446d62412be4fc754c3ef66315e4d443e3dd312d'),
+ '.github/seev-hermes/rollback-rehearsal.patch': ('100644', '213a84bd97275655c6003c67317df4abd54b1c6d'),
+ '.github/seev-hermes/stage_evidence.py': ('100644', 'cb642c44e58d34bc26908632fea3604af5ed5bb6'),
+ '.github/seev-hermes/stage_only.py': ('100644', '69ad8e437810363cdbb56e253bd30a7b22ba910b'),
+ '.github/seev-hermes/stage_private_inputs.py': ('100644', '9aa1b6886f9c6b8df7bb678282e31f5757dea3a0'),
+ '.github/seev-hermes/stage_receiver.py': ('100644', '0837cae18508ce6a98bb9da3bc79908814f6534c'),
+ '.github/seev-hermes/stage_runner_entry.py': ('100644', 'b1fdf9190401c2aa5550385527047a29ef1c068b'),
+ '.github/seev-hermes/test_rollback_rehearsal.py': ('100644', 'b8a9c668d4d0b4dfeeeb1ceec782273aff7a5d01'),
+ '.github/seev-hermes/test_stage_evidence.py': ('100644', '4aaf4ea4b03c09b7e4f9a5889c15dae87302cc2a'),
+ '.github/seev-hermes/test_stage_only.py': ('100644', '4ed11cade5a835e1480db7b7e8a7a74a57c9dce2'),
+ '.github/seev-hermes/test_stage_private_inputs.py': ('100644', 'ca8a381d288f33946316263fb7cf1d39cfcfa1c7'),
+ '.github/seev-hermes/test_stage_runner_workflow.py': ('100644', 'c5e9a08d95f7e13831dd5863aa2eeef90b96c8a0'),
+ '.github/seev-hermes/test_stage_workflow.py': ('100644', '80ff25c6db0b12094fdace4f9e1fc33af288fc75'),
+ '.github/workflows/deploy.yml': ('100644', 'ed39d4f2b0819059ada8168bf8e817c8f46a76d3'),
+ '.github/workflows/tickets-code-release.yml': ('100644', 'ff615bf5a2740f3f7e0d830c0105b757638c0d3f'),
+ 'ops/vps/recovery_maintenance_test_support.py': ('100644', '82246545e2efd96a41b4fe2d3886b54d8aae8df8')}
+
+def shuko_flyer_test_family(root, digest, *, seev_controls=None):
     pin = ('100644', digest(BOX_OFFICE_TEST_FILE.read_bytes()))
     test_path = 'ops/vps/test_code_release.py'
     controlled = {**SHUKO_FLYER_TEST_PINS, test_path: pin}
@@ -4307,9 +4365,15 @@ def shuko_flyer_test_family(root, digest, *, seev=False):
         control = {**base, **controlled}
         app = {**control, 'app/checkout/[slug]/checkout-form.tsx': ('100644', '28602a5b894c79271577ab4647351f3a80b000e1')}
         tooling = {**app, **TICKETS_TOOLING_OVERLAY}
-        if seev:
-            controls = {**tooling, **SEEV_FIXTURE_CONTROLS}
-            expected = (controls, {**controls, **SEEV_FIXTURE_APP})
+        if seev_controls is not None:
+            controls = {**tooling, **seev_controls}
+            if seev_controls is not SEEV_FIXTURE_CONTROLS:
+                controls['tests/d1-recovery-privacy.test.mjs'] = ('100644', '1c811827f78a79a8fbb5ed8d92eba12249a7ecb9')
+            application = SEEV_APP_BY_OPERATOR.get(seev_controls['ops/vps/code-release.py'][1], SEEV_FIXTURE_APP)
+            app = {**controls, **application}
+            expected = (controls, app)
+            if seev_controls is SEEV_CATALOGUE_FIXTURE_CONTROLS:
+                expected += ({**app, **SEEV_STAGE_TEST_PINS},)
         else:
             expected = (control, app, tooling)
         if manifest not in expected or checkout_git(root, 'ls-files', '--others', '--exclude-standard', '-z'):
@@ -4317,11 +4381,13 @@ def shuko_flyer_test_family(root, digest, *, seev=False):
     else:
         manifest = {**SHUKO_FLYER_ARCHIVE_PINS, test_path: pin}
         deploy = '.github/workflows/deploy.yml'
-        if seev or digest((root/deploy).read_bytes()) == TICKETS_TOOLING_OVERLAY[deploy][1]:
+        if seev_controls is not None or digest((root/deploy).read_bytes()) == TICKETS_TOOLING_OVERLAY[deploy][1]:
             for name in set(manifest) & TICKETS_TOOLING_OVERLAY.keys():
                 manifest[name] = TICKETS_TOOLING_OVERLAY[name]
-        if seev:
-            manifest.update(SEEV_FIXTURE_CONTROLS)
+        if seev_controls is not None:
+            manifest.update(seev_controls)
+        if seev_controls is SEEV_CATALOGUE_FIXTURE_CONTROLS and digest((root/deploy).read_bytes()) == SEEV_STAGE_TEST_PINS[deploy][1]:
+            manifest.update({name: pin for name, pin in SEEV_STAGE_TEST_PINS.items() if name in manifest})
         validate_staged_inventory(root, manifest)
     for name, (mode, blob) in manifest.items():
         path = root/name
@@ -4341,8 +4407,8 @@ def box_office_source_family(root):
     operator = root/'ops/vps/code-release.py'
     selected = (root/'ops/vps/test_code_release.py').resolve() == BOX_OFFICE_TEST_FILE
     operator_blob = digest(operator.read_bytes()) if operator.is_file() and not operator.is_symlink() else None
-    if operator_blob == SEEV_FIXTURE_CONTROLS['ops/vps/code-release.py'][1]:
-        return shuko_flyer_test_family(root, digest, seev=True)
+    if operator_blob in SEEV_FIXTURE_BY_OPERATOR:
+        return shuko_flyer_test_family(root, digest, seev_controls=SEEV_FIXTURE_BY_OPERATOR[operator_blob])
     if operator_blob == SHUKO_FLYER_OPERATOR_BLOB:
         return shuko_flyer_test_family(root, digest)
     introduced = any(os.path.lexists(root/name) for name in (
@@ -14862,7 +14928,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
         release_guard = guard('Require main and exact bounded release inputs')
         inspect_guard = guard('Require exact read-only diagnostic context and failed release pins')
         values = {'PATH': os.defpath, 'GITHUB_REF': 'refs/heads/main', 'GITHUB_EVENT_NAME': 'workflow_dispatch',
-            'VERIFY_ONLY': 'false', 'INSPECT_MODE': 'false', 'ENABLE_FIRST_HOST': 'true', 'ENABLE_CRYPTO': 'false',
+            'VERIFY_ONLY': 'false', 'SEEV_RUNNER_STAGE': 'false', 'INSPECT_MODE': 'false', 'ENABLE_FIRST_HOST': 'true', 'ENABLE_CRYPTO': 'false',
             'SOURCE_SHA': NEW, 'EXPECTED_ACTIVE': OLD, 'BECORE_TRUSTED_BASE': '9' * 40,
             'RUNTIME_RUN': '123', 'CANDIDATE_RUN': '456', 'CANDIDATE_MODE': 'parallel-v1',
             'RECOVER_PREPARED': '', 'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '1'}
@@ -14873,6 +14939,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
             self.assertEqual(result.stderr, b'')
         check(release_guard, values, True)
         check(release_guard, dict(values, ENABLE_CRYPTO='true'), False)
+        check(release_guard, dict(values, SEEV_RUNNER_STAGE='true'), False)
         values.update(SOURCE_SHA='ee95b9b43fb99dd0ca9431cf9be4d000cd65abbe',
             EXPECTED_ACTIVE='45ec44e35f8b0e5099a328ce219df2529374f9ee',
             RUNTIME_RUN='36804016094', CANDIDATE_RUN='36801064451', ENABLE_FIRST_HOST='false')
@@ -14882,7 +14949,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (SEEV_FIXTURE_CONTROLS['ops/vps/code-release.py'][1], SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (*SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'

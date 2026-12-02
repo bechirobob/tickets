@@ -18,12 +18,12 @@ RELEASE = ".github/workflows/tickets-code-release.yml"
 RUNTIME = ".github/workflows/vps-runtime.yml"
 BROWSERS = ".github/workflows/candidate-parallel-checks.yml"
 BRANCH = "release/seev-hermes-verifier-20261201"
-TREE = "1d9db673f0c07b09884ec58e20dd5651dbd55c45"
-CONTROL_TREE = "342e4b94974fcdf632d5e929259a07ef00522ee1"
+TREE = "b9a4112ae37c7fbe90f08ceb2fcf095e2f178aaf"
+CONTROL_TREE = "e9c8da86cd642076ae4148d962b49c323b831000"
 ACTIVE = "78799f643909452de46b36fb3c0e3c4b8c730382"
 ARCHIVE = "tickets-vps-runtime.tar.gz"
 OPERATOR_BLOBS = {
-    "code-release.py": "e6c128d97251c0d4db3bc5ba7043dc074777d8e8",
+    "code-release.py": "d96e6c70f38c3a8966f765d588b3c5e01f004512",
     "inspect-mail-service-readonly.py": "819baa97ef82c687c52ed288daf49db6486f0a21",
 }
 FILES = frozenset({ARCHIVE, "npm-audit.json", "provenance.json", *OPERATOR_BLOBS})

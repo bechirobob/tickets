@@ -17,8 +17,8 @@ sys.path.insert(0, str(REPO / OP.parent))
 import test_code_release as fixtures
 import test_parallel_admission as parallel
 
-OPERATOR_BLOB = "e6c128d97251c0d4db3bc5ba7043dc074777d8e8"
-TREE = "1d9db673f0c07b09884ec58e20dd5651dbd55c45"
+OPERATOR_BLOB = "d96e6c70f38c3a8966f765d588b3c5e01f004512"
+TREE = "b9a4112ae37c7fbe90f08ceb2fcf095e2f178aaf"
 LIVE = "78799f643909452de46b36fb3c0e3c4b8c730382"
 KEY_NAME = "SEEV_WEBHOOK_SECRET"
 MARKER = "synthetic-replacement-fixture-only"

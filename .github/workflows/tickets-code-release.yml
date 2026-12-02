@@ -150,10 +150,10 @@ jobs:
           git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" "$SOURCE_SHA"
           git merge-base --is-ancestor "$EXPECTED_ACTIVE" "$SOURCE_SHA"
           # Only this exact combined Seev tree uses the stage-only protocol.
-          if [[ "$(git rev-parse "$SOURCE_SHA^{tree}")" == 1d9db673f0c07b09884ec58e20dd5651dbd55c45 ]]; then
+          if [[ "$(git rev-parse "$SOURCE_SHA^{tree}")" == b9a4112ae37c7fbe90f08ceb2fcf095e2f178aaf ]]; then
             [[ "$GITHUB_REPOSITORY" == bechirobob/tickets && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
             [[ "$EXPECTED_ACTIVE" == 78799f643909452de46b36fb3c0e3c4b8c730382 ]]
-            [[ "$(git rev-parse "$BECORE_TRUSTED_BASE^{tree}")" == 342e4b94974fcdf632d5e929259a07ef00522ee1 ]]
+            [[ "$(git rev-parse "$BECORE_TRUSTED_BASE^{tree}")" == e9c8da86cd642076ae4148d962b49c323b831000 ]]
             [[ "$VERIFY_ONLY" == true && "$CANDIDATE_MODE" == parallel-v1 && "$INSPECT_MODE" == false ]]
             [[ "$ENABLE_CRYPTO" == false && "$ENABLE_FIRST_HOST" == false && -z "$RECOVER_PREPARED" ]]
             echo 'seev_stage_only=true' >> "$GITHUB_OUTPUT"
@@ -284,7 +284,7 @@ jobs:
           output="$RUNNER_TEMP/seev-stage-receipt"
           mkdir -m 700 "$output"
           # Extract only the helper bytes pinned in this reviewed workflow.
-          helper_blob=db11eebdb24f2c524910cf9bf71fb64a909af670
+          helper_blob=cb642c44e58d34bc26908632fea3604af5ed5bb6
           git cat-file blob "$helper_blob" > "$output/stage_evidence.py"
           test "$(git hash-object "$output/stage_evidence.py")" = "$helper_blob"
           python3 -IB - "$output" <<'PYTHON'
@@ -417,8 +417,8 @@ jobs:
             git cat-file blob "$blob" > "$output/$filename"
             test "$(git hash-object "$output/$filename")" = "$blob"
           }
-          reviewed_file stage_only.py cc07812bd4d3b0e8ea8c7b5b34f3c28781b1c567
-          reviewed_file stage_receiver.py 1ca75cfc477a3a577bc43bd8c08f49230079c7cf
+          reviewed_file stage_only.py 69ad8e437810363cdbb56e253bd30a7b22ba910b
+          reviewed_file stage_receiver.py 0837cae18508ce6a98bb9da3bc79908814f6534c
           reviewed_file stage_runner_entry.py b1fdf9190401c2aa5550385527047a29ef1c068b
           python3 -IB "$output/stage_runner_entry.py" "$output"
       - name: Publish exact runner-stage receipt

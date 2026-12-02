@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { expect, test } from "./analytics-fixture";
+import { lockLocalShukoCatalogue } from "./shuko-catalogue-lock";
 
 const paidSource = existsSync("lib/shuko-launch.ts");
 const announcement = "/announcements/shuko-clubhouse.html";
@@ -33,11 +34,18 @@ test("The Drop and Events lead to the same announcement without selling tickets"
 test("Paid Shuko has no announcement-only fallback before its inventory is published", async ({ page, request }) => {
   test.skip(!paidSource || Boolean(process.env.E2E_BASE_URL),
     "This absence check requires an isolated catalogue, not a public production audit.");
-  for (const path of ["/", "/events"]) {
-    expect((await page.goto(path))?.ok()).toBe(true);
-    await expect(page.getByRole("article", { name: "Shuko Clubhouse" })).toHaveCount(0);
+  test.setTimeout(process.env.CI ? 60_000 : 185_000);
+  // Keep the entire absence check outside the other test's fixture lifetime.
+  const unlock = await lockLocalShukoCatalogue();
+  try {
+    for (const path of ["/", "/events"]) {
+      expect((await page.goto(path))?.ok()).toBe(true);
+      await expect(page.getByRole("article", { name: "Shuko Clubhouse" })).toHaveCount(0);
+    }
+    expect((await request.get(announcement, { maxRedirects: 0 })).status()).toBe(404);
+    expect((await request.get("/event/shuko-clubhouse", { maxRedirects: 0 })).status()).toBe(404);
+    expect((await request.get("/checkout/shuko-clubhouse", { maxRedirects: 0 })).status()).toBe(404);
+  } finally {
+    await unlock();
   }
-  expect((await request.get(announcement, { maxRedirects: 0 })).status()).toBe(404);
-  expect((await request.get("/event/shuko-clubhouse", { maxRedirects: 0 })).status()).toBe(404);
-  expect((await request.get("/checkout/shuko-clubhouse", { maxRedirects: 0 })).status()).toBe(404);
 });

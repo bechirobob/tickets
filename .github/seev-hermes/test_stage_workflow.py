@@ -18,8 +18,8 @@ spec = importlib.util.spec_from_file_location("receipt_fixtures", HERE / "test_s
 fixtures = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixtures)
 stage = fixtures.stage
-CONTROL = "9c52f92f22da13fdca29e84de694a4056a2e2f7b"
-APPLICATION = "22f2eed6ed48f88023b86a44e74aa9b37f2683fc"
+CONTROL = "79ec26e385d7a23c3475e3413a36fd281b2b2791"
+APPLICATION = "5cc430ecca63617c20e41672cbe511586ebf9d73"
 BASE = "d2178a7a06b38e249d25aaee2120ed9c24652064"
 
 

@@ -23,7 +23,7 @@ from stage_evidence import (BROWSERS, BRANCH, FILES, RELEASE, REPOSITORY, RUNTIM
                             admit_receipt, checked_run, export_receipt)
 
 
-RECEIVER_BLOB = "1ca75cfc477a3a577bc43bd8c08f49230079c7cf"
+RECEIVER_BLOB = "0837cae18508ce6a98bb9da3bc79908814f6534c"
 
 
 @cache
