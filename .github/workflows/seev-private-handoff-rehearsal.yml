@@ -1,0 +1,29 @@
+# Dummy-only environment check. Never activate a release from this test.
+name: SeevCash private handoff rehearsal
+on:
+  push:
+    branches: [rehearsal/seev-private-handoff-20261202]
+    paths: [.github/workflows/seev-private-handoff-rehearsal.yml]
+permissions: {}
+jobs:
+  dummy:
+    if: github.repository == 'bechirobob/tickets' && github.ref == 'refs/heads/rehearsal/seev-private-handoff-20261202'
+    name: Validate dummy after owner review
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: seev-handoff-rehearsal
+    steps:
+      - name: Verify only the dummy value without printing it
+        env:
+          REHEARSAL_DUMMY: ${{ secrets.SEEV_HANDOFF_DUMMY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, hmac, os
+          value = os.environ.pop('REHEARSAL_DUMMY', '')
+          expected = 'a39fb6fff3f9291085544b0f4a22d4c8f59396536789bd8e7fc924e8cd147392'
+          if not value.startswith('REHEARSAL-') or not hmac.compare_digest(hashlib.sha256(value.encode()).hexdigest(), expected):
+              raise SystemExit('Expected dummy unavailable.')
+          print('Dummy credential received after GitHub review. No live operations.')
+          PY
