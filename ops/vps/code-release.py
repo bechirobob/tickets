@@ -5048,6 +5048,85 @@ def reviewed_application_blobs(expected, source):
     return pins
 
 
+# One exact VPS-only SeevCash verifier release. Not a provider routing change.
+SEEV_RELEASE_MAIN = 'd2178a7a06b38e249d25aaee2120ed9c24652064'
+SEEV_RELEASE_MAIN_TREE = '01068b5b7e2254df27cb1b563856facced5c4397'
+SEEV_RELEASE_SNAPSHOT = '22f2eed6ed48f88023b86a44e74aa9b37f2683fc'
+SEEV_RELEASE_TREE = '4c59b429b128f10ebfbecf55d9f07eaad5f8be0f'
+SEEV_RELEASE_CONTROLS = frozenset({
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/code-release.py',
+    'ops/vps/test_box_office_standby_boundary.py',
+    'ops/vps/test_code_release.py',
+    'ops/vps/test_yorkeway_release.py',
+})
+SEEV_RELEASE_BRANCH = 'release/seev-hermes-verifier-20261201'
+SEEV_RELEASE_BROWSER_WORKFLOW = '9437b186644e1b44820fd7ae02bd4a129b97269a'
+SEEV_RELEASE_LIVE = '78799f643909452de46b36fb3c0e3c4b8c730382'
+SEEV_RELEASE_LIVE_TREE = 'bba11bdd667f7b0963ae45f72187c00e1c615792'
+SEEV_RELEASE_DELTA = frozenset({
+    '.github/workflows/browser-audit.yml',
+    '.github/workflows/deploy.yml',
+    '.github/workflows/tickets-release-impact.yml',
+    'AGENTS.md',
+    'docs/reliability/tickets-release-impact.md',
+    'docs/runbooks/seevplus.md',
+    'lib/seevplus.ts',
+    'ops/vps/recovery_maintenance_test_support.py',
+    'ops/vps/test_code_release.py',
+    'package-lock.json',
+    'package.json',
+    'runtime/vps/package.json',
+    'scripts/release-impact/release_impact.py',
+    'scripts/release-impact/report_release_impact.py',
+    'scripts/release-impact/test_release_impact.py',
+    'tests/browser-environment.test.mjs',
+    'tests/e2e/my-nights-studio.spec.ts',
+    'tests/e2e/shuko-checkout-flyer.spec.ts',
+    'tests/seevplus.test.ts',
+    'tests/test_tickets_release_impact_routing.py',
+    'tests/tooling-glob.test.mjs',
+    'vendor/minimatch-compat/package.json',
+})
+
+
+def verify_seev_browser_scope(expected, candidate, *, parallel_v1):
+    if expected == SEEV_RELEASE_LIVE or candidate.get('head_branch') == SEEV_RELEASE_BRANCH:
+        require(expected == SEEV_RELEASE_LIVE and candidate.get('head_branch') == SEEV_RELEASE_BRANCH
+                and candidate.get('event') == 'workflow_dispatch' and parallel_v1,
+                'Seev verifier requires its exact manually dispatched parallel browser candidate.')
+
+
+def verify_seev_host_browser_scope(expected, proof):
+    candidate = proof.get('candidateVerification') or {}
+    verify_seev_browser_scope(expected, candidate,
+                              parallel_v1=(candidate.get('schema') == 'tickets-parallel-candidate/v2'
+                                           and candidate.get('workflow_blob') == SEEV_RELEASE_BROWSER_WORKFLOW))
+
+
+def verify_seev_release_source(expected, source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    for revision, pinned in ((expected, SEEV_RELEASE_LIVE_TREE),
+                             (SEEV_RELEASE_MAIN, SEEV_RELEASE_MAIN_TREE),
+                             (SEEV_RELEASE_SNAPSHOT, SEEV_RELEASE_TREE)):
+        require(git('rev-parse', revision + '^{tree}') == pinned,
+                'Seev verifier release tree pin differs.')
+    require(git('merge-base', SEEV_RELEASE_MAIN, trusted) == SEEV_RELEASE_MAIN
+            and git('merge-base', SEEV_RELEASE_SNAPSHOT, source) == SEEV_RELEASE_SNAPSHOT,
+            'Seev verifier release ancestry differs.')
+    base = rsc_patch_tree_entries(SEEV_RELEASE_MAIN)
+    controls = rsc_patch_tree_entries(trusted)
+    reviewed = rsc_patch_tree_entries(SEEV_RELEASE_SNAPSHOT)
+    require({p for p in base.keys() | controls.keys() if base.get(p) != controls.get(p)} == SEEV_RELEASE_CONTROLS
+            and all(controls[p][0] == '100644' for p in SEEV_RELEASE_CONTROLS),
+            'Seev verifier trusted controls changed outside their isolated review.')
+    require(rsc_patch_tree_entries(source) == {**reviewed, **{p: controls[p] for p in SEEV_RELEASE_CONTROLS}},
+            'Seev verifier source differs from the exact reviewed application and trusted controls.')
+    require(set(changed) == SEEV_RELEASE_DELTA | SEEV_RELEASE_CONTROLS and not migration_plan(changed),
+            'Seev verifier has changes outside the reviewed inventory.')
+
+
 def vetted_changes(expected, source):
     subprocess.run(["git", "--no-replace-objects", "merge-base", "--is-ancestor", expected, source], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=git_environment(), timeout=60)
@@ -5064,6 +5143,9 @@ def vetted_changes(expected, source):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if expected == SEEV_RELEASE_LIVE:
+        verify_seev_release_source(expected, source, changed)
+        return changed
     application_pins = reviewed_application_blobs(expected, source)
     for name in changed:
         if name == "ops/vps/code-release.py":
@@ -5398,7 +5480,7 @@ def admitted_parallel_ref(event, branch):
     # Preserve historical admission; only this reviewed release gains a manual ref.
     return (branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
-                branch in (SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
+                branch in (SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
 
 
 def verify_combined_parallel_scope(candidate, expected, source):
@@ -5782,6 +5864,7 @@ def verify_ci(args):
     verify_run(runtime, workflow="vps-runtime.yml", source=args.source, repository=args.repository)
     candidate_mode = getattr(args, "candidate_mode", "legacy")
     require(candidate_mode in ("legacy", "parallel-v1", "parallel-retry-v3"), "Unknown candidate verification mode.")
+    verify_seev_browser_scope(args.expected, candidate, parallel_v1=candidate_mode == 'parallel-v1')
     verify_rsc_patch_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_box_office_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_box_iphone_parallel_scope(candidate, args.expected, args.source, candidate_mode)
@@ -6820,6 +6903,7 @@ class Deployment:
                                     run_id=self.proof.get("candidateRun"), attempt=self.proof.get("candidateAttempt"))
             require(self.proof["candidateVerification"]["audit_trusted_base"] != self.source,
                     "Parallel source cannot be its own trusted control baseline.")
+        verify_seev_host_browser_scope(self.expected, self.proof)
         self.audit_raw = self.verify_dependency_audit()
         receipt = self.proof.get("dependencyAudit")
         require(type(receipt) is dict and receipt.get("status") in ("clean", "known-advisory-exception"),
@@ -6833,6 +6917,12 @@ class Deployment:
         changes = self.proof.get("changedFiles", [])
         require(isinstance(changes, list) and all(isinstance(name, str) for name in changes),
                 "Release changed-file manifest is invalid.")
+        if self.expected == SEEV_RELEASE_LIVE:
+            require(len(changes) == len(set(changes))
+                    and set(changes) == SEEV_RELEASE_DELTA | SEEV_RELEASE_CONTROLS
+                    and not migration_plan(changes)
+                    and not self.enable_crypto and not self.enable_first_host and not self.recover_prepared,
+                    'Seev verifier must not change checkout routing, schema, or recovery state.')
         verify_box_office_host_scope(self.expected, changes, self.proof,
                                      enable_crypto=self.enable_crypto, enable_first_host=self.enable_first_host,
                                      recover_prepared=self.recover_prepared)

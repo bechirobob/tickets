@@ -13,6 +13,48 @@ boundary = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(boundary)
 
 
+class SeevBrowserAdmissionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location('seev_release', Path(__file__).with_name('code-release.py'))
+        cls.release = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.release)
+
+    def test_manual_ref_is_exclusive_to_the_reviewed_release(self):
+        release = self.release
+        lane = {'head_branch': release.SEEV_RELEASE_BRANCH, 'event': 'workflow_dispatch'}
+        self.assertTrue(release.admitted_parallel_ref('workflow_dispatch', release.SEEV_RELEASE_BRANCH))
+        release.verify_seev_browser_scope(release.SEEV_RELEASE_LIVE, lane, parallel_v1=True)
+        for expected, overrides, parallel in (
+                (release.SEEV_RELEASE_LIVE, {}, False),
+                (release.SEEV_RELEASE_LIVE, {'event': 'push'}, True),
+                (release.SEEV_RELEASE_LIVE, {'head_branch': release.SHUKO_FLYER_BRANCH}, True),
+                ('a' * 40, {}, True)):
+            with self.subTest(expected=expected, overrides=overrides, parallel=parallel):
+                with self.assertRaises(release.ReleaseError):
+                    release.verify_seev_browser_scope(expected, lane | overrides, parallel_v1=parallel)
+        for event in ('push', 'pull_request'):
+            self.assertFalse(release.admitted_parallel_ref(event, release.SEEV_RELEASE_BRANCH))
+        release.verify_seev_browser_scope('a' * 40, {}, parallel_v1=False)
+
+    def test_host_requires_exact_v2_receipt_and_reviewed_workflow(self):
+        release = self.release
+        lane = {'head_branch': release.SEEV_RELEASE_BRANCH, 'event': 'workflow_dispatch',
+                'schema': 'tickets-parallel-candidate/v2', 'workflow_blob': release.SEEV_RELEASE_BROWSER_WORKFLOW}
+        proof = {'candidateVerification': lane}
+        release.verify_seev_host_browser_scope(release.SEEV_RELEASE_LIVE, proof)
+        for overrides in ({'event': 'push'}, {'head_branch': release.SHUKO_FLYER_BRANCH},
+                          {'workflow_blob': 'a' * 40}, {'schema': 'tickets-parallel-candidate-retry/v3'}):
+            with self.subTest(overrides=overrides), self.assertRaises(release.ReleaseError):
+                release.verify_seev_host_browser_scope(release.SEEV_RELEASE_LIVE,
+                                                      {'candidateVerification': lane | overrides})
+        with self.assertRaises(release.ReleaseError):
+            release.verify_seev_host_browser_scope(release.SEEV_RELEASE_LIVE, {})
+        with self.assertRaises(release.ReleaseError):
+            release.verify_seev_host_browser_scope('a' * 40, proof)
+        release.verify_seev_host_browser_scope('a' * 40, {})
+
+
 class StandbyBoundaryTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -86,6 +128,38 @@ class StandbyBoundaryTests(unittest.TestCase):
             result = subprocess.run([sys.executable, '-I', boundary.__file__], cwd=self.root, env=env,
                                     text=True, capture_output=True, timeout=15)
             return result.returncode, output.read_text() if output.exists() else ''
+
+    def test_seev_verifier_defers_only_exact_reviewed_app_and_controls(self):
+        self.git('checkout', '-q', '--detach', self.base)
+        for path in boundary.SEEV_RELEASE_CONTROLS:
+            self.put(path, 'reviewed VPS-only control')
+        control = self.commit('independent control changes')
+        self.git('merge', '--no-ff', '-m', 'reviewed app and trusted controls', self.snapshot)
+        exact_head = self.git('rev-parse', 'HEAD')
+        ctx = dict(repository=boundary.REPOSITORY, ref=boundary.MAIN, event='push',
+                   before=control, head=exact_head)
+        with patch.multiple(boundary, SEEV_RELEASE_MAIN=self.base, SEEV_RELEASE_MAIN_TREE=self.rev_tree(self.base),
+                            SEEV_RELEASE_SNAPSHOT=self.snapshot, SEEV_RELEASE_TREE=self.rev_tree(self.snapshot),
+                            SEEV_RELEASE_APP=frozenset({'app/page.tsx', 'package.json'})):
+            self.assertFalse(boundary.allow_seev_verifier_cloudflare(self.root, **ctx))
+            for file, content in (('app/page.tsx', 'wrong application bytes'),
+                                  ('app/unrelated.tsx', 'out of scope'),
+                                  ('ops/vps/code-release.py', 'wrong control bytes')):
+                self.git('reset', '--hard', exact_head)
+                self.put(file, content)
+                with self.assertRaises(boundary.BoundaryError):
+                    boundary.allow_seev_verifier_cloudflare(self.root, **(ctx | {'head': self.commit('drift')}))
+            self.git('reset', '--hard', exact_head)
+            (self.root / 'app/page.tsx').chmod(0o755)
+            with self.assertRaises(boundary.BoundaryError):
+                boundary.allow_seev_verifier_cloudflare(self.root, **(ctx | {'head': self.commit('mode drift')}))
+            self.git('checkout', '-q', '--detach', self.snapshot)
+            with self.assertRaises(boundary.BoundaryError):
+                boundary.allow_seev_verifier_cloudflare(self.root, **(ctx | {'before': self.base, 'head': self.snapshot}))
+            self.git('checkout', '-q', '--detach', control)
+            self.put('app/ordinary.tsx', 'ordinary unrelated change')
+            self.assertTrue(boundary.allow_seev_verifier_cloudflare(
+                self.root, **(ctx | {'head': self.commit('unrelated change')})))
 
     def test_exact_box_office_only_defers_cloudflare(self):
         self.assertFalse(self.outcome())
