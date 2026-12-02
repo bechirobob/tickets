@@ -5051,8 +5051,8 @@ def reviewed_application_blobs(expected, source):
 # One exact VPS-only SeevCash verifier release. Not a provider routing change.
 SEEV_RELEASE_MAIN = 'd2178a7a06b38e249d25aaee2120ed9c24652064'
 SEEV_RELEASE_MAIN_TREE = '01068b5b7e2254df27cb1b563856facced5c4397'
-SEEV_RELEASE_SNAPSHOT = 'bab04eece537a64048640e31835b4f57ecabce82'
-SEEV_RELEASE_TREE = '6f81dd1ab8cd8c4d38cc655348aba9593a93abff'
+SEEV_RELEASE_SNAPSHOT = '5cc430ecca63617c20e41672cbe511586ebf9d73'
+SEEV_RELEASE_TREE = 'a0ee4f5c58c1c98a8d9148ba8409c399e19a8eff'
 SEEV_RELEASE_CONTROLS = frozenset({
     'tests/d1-recovery-privacy.test.mjs',
     'ops/vps/box_office_standby_boundary.py',
@@ -5083,6 +5083,8 @@ SEEV_RELEASE_DELTA = frozenset({
     'scripts/release-impact/test_release_impact.py',
     'tests/browser-environment.test.mjs',
     'tests/e2e/my-nights-studio.spec.ts',
+    'tests/e2e/shuko-announcement.spec.ts',
+    'tests/e2e/shuko-catalogue-lock.ts',
     'tests/e2e/shuko-checkout-flyer.spec.ts',
     'tests/repository-boundaries.test.mjs',
     'tests/seevplus.test.ts',

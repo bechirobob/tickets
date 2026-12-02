@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, open, unlink } from "node:fs/promises";
-import { setTimeout as sleep } from "node:timers/promises";
 import { expect, test } from "./analytics-fixture";
+import { lockLocalShukoCatalogue } from "./shuko-catalogue-lock";
 
 const eventPath = "/event/shuko-clubhouse";
 const checkoutPath = "/checkout/shuko-clubhouse";
@@ -20,27 +19,6 @@ function removeLocalFlyerFixture() {
     ].join("; ")], { stdio: "inherit", timeout: 15_000 });
 }
 
-
-// Parallel local browser projects share the same D1 fixture. Hold the
-// ownership lock through the assertions and cleanup; external runs never lock.
-async function lockLocalFlyerFixture() {
-  await mkdir(".wrangler", { recursive: true });
-  const path = ".wrangler/shuko-flyer-fixture.lock";
-  const until = Date.now() + 125_000;
-  for (;;) {
-    try {
-      const lock = await open(path, "wx", 0o600);
-      return async () => {
-        try { await lock.close(); } finally { await unlink(path); }
-      };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      if (Date.now() >= until) throw new Error("Timed out waiting for the isolated Shuko fixture lock");
-      await sleep(100);
-    }
-  }
-}
-
 test("the official Shuko flyer renders on both checkout steps without requesting payment", async ({ page, request, baseURL }, info) => {
   if (!baseURL) throw new Error("The flyer check requires a configured site origin");
   const origin = new URL(baseURL).origin;
@@ -51,7 +29,7 @@ test("the official Shuko flyer renders on both checkout steps without requesting
   let unlock: (() => Promise<void>) | undefined;
   if (isolated) {
     test.setTimeout(process.env.CI ? 60_000 : 185_000);
-    unlock = await lockLocalFlyerFixture();
+    unlock = await lockLocalShukoCatalogue();
   }
   try {
     if (isolated) {

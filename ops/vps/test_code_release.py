@@ -4297,9 +4297,25 @@ SEEV_AUDIT_FIXTURE_APP = {
     'tests/e2e/shuko-checkout-flyer.spec.ts': ('100644', '0460ad228b25e28aab88a391134ebfe30f24c952'),
     'tests/repository-boundaries.test.mjs': ('100644', 'c414b1b7bc38f0d13619c1e7d7642146d9470391'),
 }
+SEEV_CATALOGUE_FIXTURE_CONTROLS = {
+    **SEEV_AUDIT_FIXTURE_CONTROLS,
+    'ops/vps/box_office_standby_boundary.py': ('100644', '153997c94bea32718911bb86aa96da65386ff6a0'),
+    'ops/vps/code-release.py': ('100644', 'd96e6c70f38c3a8966f765d588b3c5e01f004512'),
+}
+SEEV_CATALOGUE_FIXTURE_APP = {
+    **SEEV_AUDIT_FIXTURE_APP,
+    'tests/e2e/shuko-announcement.spec.ts': ('100644', '78758b1f8aa78ece9ef061a21a2733b0842661f4'),
+    'tests/e2e/shuko-catalogue-lock.ts': ('100644', '80dac80f6c74028d8fb10e35b2fef2cc790ea2f9'),
+    'tests/e2e/shuko-checkout-flyer.spec.ts': ('100644', '4b9d539d62e58ea1cf2e36d5b9863604c05a0473'),
+}
+SEEV_APP_BY_OPERATOR = {
+    SEEV_AUDIT_FIXTURE_CONTROLS['ops/vps/code-release.py'][1]: SEEV_AUDIT_FIXTURE_APP,
+    SEEV_CATALOGUE_FIXTURE_CONTROLS['ops/vps/code-release.py'][1]: SEEV_CATALOGUE_FIXTURE_APP,
+}
 SEEV_FIXTURE_BY_OPERATOR = {
     variant['ops/vps/code-release.py'][1]: variant
-    for variant in (SEEV_FIXTURE_CONTROLS, SEEV_RECOVERY_FIXTURE_CONTROLS, SEEV_AUDIT_FIXTURE_CONTROLS)
+    for variant in (SEEV_FIXTURE_CONTROLS, SEEV_RECOVERY_FIXTURE_CONTROLS,
+                    SEEV_AUDIT_FIXTURE_CONTROLS, SEEV_CATALOGUE_FIXTURE_CONTROLS)
 }
 
 
@@ -4334,7 +4350,7 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None):
             controls = {**tooling, **seev_controls}
             if seev_controls is not SEEV_FIXTURE_CONTROLS:
                 controls['tests/d1-recovery-privacy.test.mjs'] = ('100644', '1c811827f78a79a8fbb5ed8d92eba12249a7ecb9')
-            application = SEEV_AUDIT_FIXTURE_APP if seev_controls is SEEV_AUDIT_FIXTURE_CONTROLS else SEEV_FIXTURE_APP
+            application = SEEV_APP_BY_OPERATOR.get(seev_controls['ops/vps/code-release.py'][1], SEEV_FIXTURE_APP)
             expected = (controls, {**controls, **application})
         else:
             expected = (control, app, tooling)
