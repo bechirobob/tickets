@@ -1,0 +1,39 @@
+name: Rehearse BeCore report recipient custody
+on:
+  push:
+    branches: [rehearsal/seev-report-recipient-proof-20261202]
+    paths: [.github/workflows/seev-report-recipient-proof.yml]
+permissions:
+  contents: read
+jobs:
+  harmless-envelope:
+    if: github.repository == 'bechirobob/tickets' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check the published owner identity and pinned encryption tool
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          gh api --hostname github.com users/bechirobob/keys > "$RUNNER_TEMP/owner-public-keys.json"
+          curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 \
+            'https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz' -o "$RUNNER_TEMP/age.tgz"
+          cd "$RUNNER_TEMP"
+          printf '%s  age.tgz\n' 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd | sha256sum --check --status
+          tar -xOzf age.tgz age/age > age
+          chmod 0700 age
+      - name: Wrap proposed report key and verify harmless decryption in tmpfs
+        run: python3 -IB .github/seev-hermes/propose_report_recipient.py "$RUNNER_TEMP/age" "$RUNNER_TEMP/owner-public-keys.json" "$RUNNER_TEMP/recipient-publication"
+      - name: Retain public certificate and encrypted recovery packet
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: seev-report-recipient-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recipient-publication/
+          retention-days: 14
+          if-no-files-found: error
