@@ -1,0 +1,52 @@
+name: Verify existing encrypted recipient packet and expose its public review pins
+on:
+  push:
+    branches: [rehearsal/seev-report-recipient-proof-20261202]
+    paths: [.github/workflows/seev-report-recipient-readback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify-public-metadata:
+    if: github.repository == 'bechirobob/tickets'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Independently verify the original packet without decrypting
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          gh api repos/bechirobob/tickets/actions/runs/46823975870 > run.json
+          gh api repos/bechirobob/tickets/actions/artifacts/15576353798 > artifact.json
+          gh api repos/bechirobob/tickets/actions/artifacts/15576353798/zip > packet.zip
+          python3 -IB - <<'PY'
+          import base64, hashlib, json, re, ssl, zipfile
+          from pathlib import Path
+          def sha(raw):
+              return hashlib.sha256(raw).hexdigest()
+          run, info = [json.loads(Path(f).read_bytes()) for f in ("run.json", "artifact.json")]
+          assert (run["id"], run["run_attempt"], run["repository"]["id"], run["head_repository"]["id"], run["head_sha"], run["status"], run["conclusion"]) == (46823975870, 1, 1330037012, 1330037012, "c735a8984a8f797f4ad05fdfc8e30fe87d643c38", "completed", "success")
+          assert (info["id"], info["workflow_run"]["id"], info["expired"], info["size_in_bytes"]) == (15576353798, 46823975870, False, 7976)
+          assert info["digest"] == "sha256:" + sha(Path("packet.zip").read_bytes()) == "sha256:adf40380f5f0e7d260baaea206d53f4cce8a46ad5dd9ad5316c6a8b646fb48d6"
+          with zipfile.ZipFile("packet.zip") as z:
+              names = ["manifest.json","recipient.pem","report-key.age","challenge.cms","stage-receipt.json"]
+              assert sorted(z.namelist()) == sorted(names) and all(0 < i.file_size < 65536 for i in z.infolist())
+              manifest = z.read("manifest.json")
+              m = json.loads(manifest)
+              assert m["files"] == {n: sha(z.read(n)) for n in names[1:]}
+              pem = z.read("recipient.pem")
+              blob = hashlib.sha1(b"blob "+str(len(pem)).encode()+b"\x00"+pem).hexdigest()
+              assert blob == m["certificate_blob"] == "446d62412be4fc754c3ef66315e4d443e3dd312d"
+              assert sha(ssl.PEM_cert_to_DER_cert(pem.decode("ascii"))) == m["certificate_der_sha256"] == "951dd64f6cee46c94290bc50fe219e999ceb1229cd325b4073df8acf904fe3e3"
+              assert z.read("report-key.age").startswith(b"age-encryption.org/v1\n-> ssh-ed25519 ")
+              assert (m["proposal_run"],m["proposal_attempt"],m["owner_login"],m["owner_ssh_key_id"],m["owner_ssh_fingerprint"]) == (46823975870,1,"bechirobob",152929397,"SHA256:hXu/kupAbbTBmDLy5kWyvSMruqnznRKZwhoAdh1V2bA")
+              assert m["nonproduction_decryption"] == "both original report digests matched"
+              for k in ("response_commitment","age_binary_sha256"):
+                  assert re.fullmatch(r"[a-f0-9]{64}",m[k])
+                  print(k+"="+m[k])
+              print("manifest_sha256="+sha(manifest))
+              print("public_pem_b64="+base64.b64encode(pem).decode("ascii"))
+          PY
