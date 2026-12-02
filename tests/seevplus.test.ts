@@ -275,6 +275,19 @@ describe("SeevPlus checkout and payment safety", () => {
     expect(await order(data.reference)).toMatchObject({ status: "paid" });
   });
 
+  it("does not recreate a missing Seev checkout during a pause", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Lost"));
+    const data = await (await initialize(request())).json() as { reference: string };
+    expect(await order(data.reference)).toMatchObject({ status: "payment_pending" });
+    runtime.SEEV_ENABLED = "false";
+    await expect(createSeevCheckout(env.DB, data.reference, runtime)).rejects.toThrow("temporarily unavailable");
+    await env.DB.prepare(
+      "UPDATE seev_checkout_sessions SET lease_until = NULL WHERE order_id = (SELECT id FROM orders WHERE reference = ?)",
+    ).bind(data.reference).run();
+    await expect(recoverSeevPayment(runtime, data.reference, origin)).rejects.toThrow("temporarily unavailable");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("does not create a new checkout after an unknown attempt expires", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Lost"));
     const response = await initialize(request());

@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { afterEach,expect,it,vi } from 'vitest';
-import { prepareInstallmentCheckout,createInstallmentCheckout,verifyInstallmentPayment } from '../lib/seev-installments';
+import { prepareInstallmentCheckout,createInstallmentCheckout,recoverInstallmentPayment,verifyInstallmentPayment } from '../lib/seev-installments';
 const config={...env,SEEV_ENVIRONMENT:'sandbox',SEEV_CHECKOUT_API_KEY:'test-only-key'} as unknown as Cloudflare.Env;
 afterEach(()=>vi.unstubAllGlobals());
 async function fixture(){
@@ -44,4 +44,14 @@ it('unknown initialization beyond idempotency window is held for review, not ret
  const network=vi.fn();vi.stubGlobal('fetch',network);
  await expect(createInstallmentCheckout(env.DB,aged,config)).rejects.toThrow('provider review');expect(network).not.toHaveBeenCalled();
  expect((await env.DB.prepare(`SELECT state FROM installment_charges WHERE id=?`).bind(aged).first<{state:string}>())?.state).toBe('review');
+});
+
+it('paused SeevCash cannot create a link through a saved installment or its recovery',async()=>{
+ const id=await fixture();
+ const paused={...config,DB:env.DB,SEEV_ENABLED:'false'};
+ const network=vi.fn();vi.stubGlobal('fetch',network);
+ await expect(createInstallmentCheckout(env.DB,id,paused)).rejects.toThrow('temporarily unavailable');
+ await expect(recoverInstallmentPayment(paused,id)).rejects.toThrow('temporarily unavailable');
+ expect(network).not.toHaveBeenCalled();
+ expect(await env.DB.prepare("SELECT state, provider_reference FROM installment_charges WHERE id=?").bind(id).first()).toMatchObject({state:'pending',provider_reference:null});
 });

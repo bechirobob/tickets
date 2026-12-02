@@ -62,6 +62,8 @@ async function readSession(db: D1Database, reference: string) {
 export async function createSeevCheckout(db: D1Database, reference: string, config: Config) {
   const order = await readSession(db, reference);
   if (!order || order.environment !== seevEnvironment(config) || !config.SEEV_CHECKOUT_API_KEY) throw new Error("SeevPlus credentials do not match this order.");
+  // A disabled checkout must not mint or reissue links through recovery.
+  if (config.SEEV_ENABLED === "false") throw new Error("SeevCash checkout is temporarily unavailable.");
   if (order.providerReference && validSeevCheckoutUrl(order.checkoutUrl)) return order.checkoutUrl;
   if (!order.requestJson || order.status !== "payment_pending" || Date.parse(order.expiresAt) <= Date.now()) throw new Error("This SeevPlus payment needs a status review before retrying.");
   const request = JSON.parse(order.requestJson) as { channels?: unknown; subaccount?: unknown };

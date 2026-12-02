@@ -30,6 +30,7 @@ export async function createInstallmentCheckout(db:D1Database,chargeId:string,co
  const item=await session(db,chargeId);
  if(!item || item.environment!==seevEnvironment(config)||!config.SEEV_CHECKOUT_API_KEY) throw new Error('Payment environment does not match.');
  if(item.state!=='pending') throw new Error('This payment needs review.');
+ if(config.SEEV_ENABLED==='false') throw new Error('SeevCash checkout is temporarily unavailable.');
  const payable=await db.prepare(`SELECT 1 FROM orders o WHERE o.id=? AND o.status IN ('payment_pending','part_paid') AND o.refunded_amount_minor=0
  AND NOT EXISTS(SELECT 1 FROM provider_operation_records r WHERE r.order_id=o.id AND r.kind='refund' AND r.status IN ('pending','completed'))
  AND NOT EXISTS(SELECT 1 FROM payment_disputes d WHERE d.order_id=o.id)`).bind(item.orderId).first();
