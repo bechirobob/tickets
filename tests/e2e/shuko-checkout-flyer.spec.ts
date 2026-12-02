@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { mkdir, open, unlink } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
 import { expect, test } from "./analytics-fixture";
 
 const eventPath = "/event/shuko-clubhouse";
@@ -19,6 +21,26 @@ function removeLocalFlyerFixture() {
 }
 
 
+// Parallel local browser projects share the same D1 fixture. Hold the
+// ownership lock through the assertions and cleanup; external runs never lock.
+async function lockLocalFlyerFixture() {
+  await mkdir(".wrangler", { recursive: true });
+  const path = ".wrangler/shuko-flyer-fixture.lock";
+  const until = Date.now() + 125_000;
+  for (;;) {
+    try {
+      const lock = await open(path, "wx", 0o600);
+      return async () => {
+        try { await lock.close(); } finally { await unlink(path); }
+      };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (Date.now() >= until) throw new Error("Timed out waiting for the isolated Shuko fixture lock");
+      await sleep(100);
+    }
+  }
+}
+
 test("the official Shuko flyer renders on both checkout steps without requesting payment", async ({ page, request, baseURL }, info) => {
   if (!baseURL) throw new Error("The flyer check requires a configured site origin");
   const origin = new URL(baseURL).origin;
@@ -26,13 +48,17 @@ test("the official Shuko flyer renders on both checkout steps without requesting
   // flyer-only job it does not pre-seed this event. External runs stay read-only.
   const isolated = !process.env.E2E_BASE_URL && origin === "http://127.0.0.1:8788";
   let created = false;
+  let unlock: (() => Promise<void>) | undefined;
+  if (isolated) {
+    test.setTimeout(process.env.CI ? 60_000 : 185_000);
+    unlock = await lockLocalFlyerFixture();
+  }
   try {
     if (isolated) {
-      test.setTimeout(60_000);
       const existing = await request.get(eventPath);
       if (existing.status() === 404) {
-        created = true;
         execFileSync(process.execPath, ["scripts/prepare-shuko-flyer-fixture.mjs"], { stdio: "inherit", timeout: 15_000 });
+        created = true;
       }
     }
     const paymentRequests: string[] = [];
@@ -83,6 +109,10 @@ test("the official Shuko flyer renders on both checkout steps without requesting
     await assertFlyer("checkout");
     expect(paymentRequests).toEqual([]);
   } finally {
-    if (created) removeLocalFlyerFixture();
+    try {
+      if (created) removeLocalFlyerFixture();
+    } finally {
+      await unlock?.();
+    }
   }
 });

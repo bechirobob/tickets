@@ -4287,9 +4287,19 @@ SEEV_RECOVERY_FIXTURE_CONTROLS = {
     'ops/vps/code-release.py': ('100644', '8dc46cb4ff7c43c6b20d950c1a95ddfaed32462b'),
     'ops/vps/test_yorkeway_release.py': ('100644', '01e5430b67522a8b24e1c3a0fbee183665040ae1'),
 }
+SEEV_AUDIT_FIXTURE_CONTROLS = {
+    **SEEV_RECOVERY_FIXTURE_CONTROLS,
+    'ops/vps/box_office_standby_boundary.py': ('100644', '19422107f80ff7297acb2adf06efe6b138b80355'),
+    'ops/vps/code-release.py': ('100644', 'b686c5b8ee33c0af86026a1c0e8b5b3429073f9c'),
+}
+SEEV_AUDIT_FIXTURE_APP = {
+    **SEEV_FIXTURE_APP,
+    'tests/e2e/shuko-checkout-flyer.spec.ts': ('100644', '0460ad228b25e28aab88a391134ebfe30f24c952'),
+    'tests/repository-boundaries.test.mjs': ('100644', 'c414b1b7bc38f0d13619c1e7d7642146d9470391'),
+}
 SEEV_FIXTURE_BY_OPERATOR = {
     variant['ops/vps/code-release.py'][1]: variant
-    for variant in (SEEV_FIXTURE_CONTROLS, SEEV_RECOVERY_FIXTURE_CONTROLS)
+    for variant in (SEEV_FIXTURE_CONTROLS, SEEV_RECOVERY_FIXTURE_CONTROLS, SEEV_AUDIT_FIXTURE_CONTROLS)
 }
 
 
@@ -4322,9 +4332,10 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None):
         tooling = {**app, **TICKETS_TOOLING_OVERLAY}
         if seev_controls is not None:
             controls = {**tooling, **seev_controls}
-            if seev_controls is SEEV_RECOVERY_FIXTURE_CONTROLS:
+            if seev_controls is not SEEV_FIXTURE_CONTROLS:
                 controls['tests/d1-recovery-privacy.test.mjs'] = ('100644', '1c811827f78a79a8fbb5ed8d92eba12249a7ecb9')
-            expected = (controls, {**controls, **SEEV_FIXTURE_APP})
+            application = SEEV_AUDIT_FIXTURE_APP if seev_controls is SEEV_AUDIT_FIXTURE_CONTROLS else SEEV_FIXTURE_APP
+            expected = (controls, {**controls, **application})
         else:
             expected = (control, app, tooling)
         if manifest not in expected or checkout_git(root, 'ls-files', '--others', '--exclude-standard', '-z'):
