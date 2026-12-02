@@ -1,0 +1,42 @@
+# Dry run only. No secret input and no activation code.
+name: SeevCash VPS dry run
+on:
+  push:
+    branches: [rehearsal/seev-vps-dry-run-20261202]
+    paths: [.github/workflows/seev-vps-dry-run.yml, .github/seev-hermes/live_stage_readonly.py]
+permissions: {}
+jobs:
+  dry:
+    if: github.repository == 'bechirobob/tickets' && github.ref == 'refs/heads/rehearsal/seev-vps-dry-run-20261202' && github.run_attempt == 1
+    name: Verify staged package and outstanding payment counts
+    environment: seev-vps-dry-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Read the fixed workflow commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require unchanged reviewed main
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote --refs origin refs/heads/main | cut -f1)" = 'afa729c23a415304e744947cd7590485a0a960ec'
+      - name: Connect existing Tickets CI identity
+        uses: tailscale/github-action@306e68a486fd2350f2bfc3b19fcd143891a4a2d8
+        with:
+          oauth-client-id: TQyYk1uNME11CNTRL-kCerQyAvJU11CNTRL
+          audience: api.tailscale.com/TQyYk1uNME11CNTRL-kCerQyAvJU11CNTRL
+          tags: tag:tickets-ci
+          ping: hermes
+      - name: Inspect exact staged files and aggregate payment state without changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote --refs origin refs/heads/main | cut -f1)" = 'afa729c23a415304e744947cd7590485a0a960ec'
+          tailscale ssh root@hermes 'python3 -I -' < .github/seev-hermes/live_stage_readonly.py
