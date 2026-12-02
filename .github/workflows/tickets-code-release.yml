@@ -109,6 +109,8 @@ jobs:
       CANDIDATE_MODE: ${{ inputs.candidate_mode || 'parallel-v1' }}
       VERIFY_ONLY: ${{ inputs.verify_only && 'true' || 'false' }}
       SEEV_RUNNER_STAGE: ${{ inputs.seev_runner_stage && 'true' || 'false' }}
+      # The owner-specific custody fallback was proposed, not approved for use.
+      SEEV_PRIVATE_CUSTODY_ENABLED: 'false'
       OPERATOR_EVIDENCE_RUN: ${{ inputs.operator_evidence_run }}
       OPERATOR_EVIDENCE_MODE: ${{ inputs.operator_evidence_mode || 'shadow' }}
       INSPECT_MODE: ${{ inputs.inspect_failed_release && 'true' || 'false' }}
@@ -334,11 +336,11 @@ jobs:
               json.dump(receipt, handle, sort_keys=True, separators=(",", ":"))
           PYTHON
       - name: Encrypt verified private Seev inputs
-        if: ${{ inputs.verify_only && !inputs.seev_runner_stage && steps.stage_boundary.outputs.seev_stage_only == 'true' }}
+        if: ${{ inputs.verify_only && !inputs.seev_runner_stage && env.SEEV_PRIVATE_CUSTODY_ENABLED == 'true' && steps.stage_boundary.outputs.seev_stage_only == 'true' }}
         env:
           # Public recipient for this release's provenance and npm audit reports.
-          STAGE_RECIPIENT_BLOB: '446d62412be4fc754c3ef66315e4d443e3dd312d'
-          STAGE_RECIPIENT_CERT_SHA256: '951dd64f6cee46c94290bc50fe219e999ceb1229cd325b4073df8acf904fe3e3'
+          STAGE_RECIPIENT_BLOB: ''
+          STAGE_RECIPIENT_CERT_SHA256: ''
         shell: bash
         run: |
           set -euo pipefail
@@ -376,7 +378,7 @@ jobs:
               stream.write(envelope)
           PYTHON
       - name: Publish encrypted Seev staging inputs
-        if: ${{ inputs.verify_only && !inputs.seev_runner_stage && steps.stage_boundary.outputs.seev_stage_only == 'true' }}
+        if: ${{ inputs.verify_only && !inputs.seev_runner_stage && env.SEEV_PRIVATE_CUSTODY_ENABLED == 'true' && steps.stage_boundary.outputs.seev_stage_only == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: seev-stage-private-${{ github.run_id }}-${{ github.run_attempt }}
@@ -384,7 +386,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Publish exact Seev staging receipt
-        if: ${{ inputs.verify_only && !inputs.seev_runner_stage && steps.stage_boundary.outputs.seev_stage_only == 'true' }}
+        if: ${{ inputs.verify_only && !inputs.seev_runner_stage && env.SEEV_PRIVATE_CUSTODY_ENABLED == 'true' && steps.stage_boundary.outputs.seev_stage_only == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: seev-stage-receipt-${{ github.run_id }}-${{ github.run_attempt }}

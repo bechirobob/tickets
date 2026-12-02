@@ -13,6 +13,7 @@ class RunnerWorkflowTests(unittest.TestCase):
         workflow = yaml.safe_load((HERE.parent / "workflows/tickets-code-release.yml").read_text())
         self.assertFalse(workflow[True]["workflow_dispatch"]["inputs"]["seev_runner_stage"]["default"])
         jobs = workflow["jobs"]
+        self.assertEqual(jobs["release"]["env"]["SEEV_PRIVATE_CUSTODY_ENABLED"], "false")
         steps = {x["name"]: x for x in jobs["release"]["steps"] if "name" in x}
         gate = "${{ inputs.verify_only && inputs.seev_runner_stage && steps.stage_boundary.outputs.seev_stage_only == 'true' }}"
         for name in ("Connect for exact Seev staging only", "Stage exact Seev files without activation",

@@ -108,7 +108,7 @@ class StagingWorkflowTests(unittest.TestCase):
         upload = self.steps[stage.PUBLISH_STEP]
         self.assertEqual(upload["with"]["name"], "seev-stage-receipt-${{ github.run_id }}-${{ github.run_attempt }}")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/seev-stage-receipt/stage-receipt.json")
-        self.assertEqual(upload["if"], "${{ inputs.verify_only && !inputs.seev_runner_stage && steps.stage_boundary.outputs.seev_stage_only == 'true' }}")
+        self.assertEqual(upload["if"], "${{ inputs.verify_only && !inputs.seev_runner_stage && env.SEEV_PRIVATE_CUSTODY_ENABLED == 'true' && steps.stage_boundary.outputs.seev_stage_only == 'true' }}")
         self.assertEqual(upload["with"]["if-no-files-found"], "error")
 
     def test_ordinary_activation_and_drift_stop_before_host_for_this_tree(self):
@@ -147,18 +147,7 @@ class StagingWorkflowTests(unittest.TestCase):
         self.assertNotEqual(self.shell(encrypt["run"], **missing_pins).returncode, 0)
         self.assertFalse(sealed.exists())
 
-        candidate = HERE / "recipient-20261202.pem"
-        self.assertEqual(encrypt["env"], {
-            "STAGE_RECIPIENT_BLOB": self.git("hash-object", "-w", str(candidate)),
-            "STAGE_RECIPIENT_CERT_SHA256": hashlib.sha256(ssl.PEM_cert_to_DER_cert(candidate.read_text())).hexdigest(),
-        })
-        pinned = self.shell(encrypt["run"], **encrypt["env"])
-        self.assertEqual(pinned.returncode, 0, pinned.stderr)
-        raw = sealed.read_bytes()
-        self.assertEqual(raw[:1], b"\x30")
-        for name in ("provenance.json", "npm-audit.json"):
-            self.assertNotIn(self.files[name].read_bytes(), raw)
-        sealed.unlink()
+        self.assertEqual(encrypt["env"], missing_pins)
 
         # Build a throwaway public test certificate. Only the PEM is placed in Git;
         # OpenSSL discards the throwaway private material before the runner step.
