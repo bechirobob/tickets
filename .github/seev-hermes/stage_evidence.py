@@ -119,7 +119,7 @@ def checked_run(client, run_id, attempt, workflow, branch, event, head):
             "Stale or untrusted workflow run")
 
 
-def admit_receipt(client, expected, verify_run, verify_attempt):
+def admit_receipt(client, expected, verify_run, verify_attempt, *, runner_direct=False):
     """Get the original attempt-bound GitHub artifact, verify the receipt and return its five digests."""
     pins(expected)
     require(positive(verify_run) and positive(verify_attempt)
@@ -152,13 +152,21 @@ def admit_receipt(client, expected, verify_run, verify_attempt):
                 "Connect existing dedicated Tickets identity": "skipped",
                 "Inspect loaded credential binding metadata without reading secret values": "skipped",
                 "Apply reversible Tickets-only code transaction": "skipped"}
+    if runner_direct:
+        required.update({"Encrypt verified private Seev inputs": "skipped",
+                         "Publish encrypted Seev staging inputs": "skipped",
+                         PUBLISH_STEP: "skipped",
+                         "Connect for exact Seev staging only": "success",
+                         "Stage exact Seev files without activation": "success",
+                         "Publish exact runner-stage receipt": "success"})
     for name, status in required.items():
         matches = [step for step in release[0]["steps"] if step["name"] == name]
         require(len(matches) == 1 and matches[0].get("status") == "completed"
                 and matches[0].get("conclusion") == status, "Missing verify-only evidence step: " + name)
     listing = client.api(f"actions/runs/{verify_run}/artifacts?per_page=100")
     require(len(listing["artifacts"]) == listing["total_count"] <= 100, "Incomplete verification artifact inventory")
-    name = f"seev-stage-receipt-{verify_run}-{verify_attempt}"
+    prefix = "seev-runner-stage-receipt" if runner_direct else "seev-stage-receipt"
+    name = f"{prefix}-{verify_run}-{verify_attempt}"
     found = [a for a in listing["artifacts"] if a.get("name") == name]
     require(len(found) == 1, "Expected exactly one receipt for this verify-only attempt")
     artifact = found[0]

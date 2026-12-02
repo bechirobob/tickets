@@ -62,8 +62,8 @@ class StageTransportTests(unittest.TestCase):
         self.config.write_bytes(b"untouched test marker")
         self.config.chmod(0)  # Staging has no need for runtime configuration.
         self.addCleanup(self.config.chmod, 0o600)
-        self.expected, dispatch, self.files = make_inputs(work)
-        self.receipt = export_receipt(self.files, self.expected, dispatch)
+        self.expected, self.dispatch, self.files = make_inputs(work)
+        self.receipt = export_receipt(self.files, self.expected, self.dispatch)
         self.client = FixtureClient(self.expected, self.receipt)
         self.operations = []
         self.after_put = None
@@ -86,6 +86,41 @@ class StageTransportTests(unittest.TestCase):
 
     def stage(self, exchange=None):
         return stage_only.stage_only(self.files, self.expected, self.client, RUN, ATTEMPT, exchange or self.exchange)
+
+    def runner_dispatch(self):
+        self.client.results[f"actions/runs/{RUN}"].update(status="in_progress", conclusion=None)
+        return self.dispatch
+
+    def test_runner_local_transfer_has_no_activation_and_needs_completed_evidence(self):
+        dispatch = self.runner_dispatch()
+        actual = stage_only.stage_from_runner(self.files, self.expected, dispatch, self.client, self.exchange)
+        self.assertEqual(self.operations, ["begin", *["put"] * 5, "verify", "seal"])
+        self.assertEqual(self.version.read_text(), ACTIVE)
+        with self.assertRaisesRegex(ValueError, "Stale or untrusted"):
+            stage_only.verified_receipt(self.client, self.expected, RUN, ATTEMPT)
+        self.client.results[f"actions/runs/{RUN}"].update(status="completed", conclusion="failure")
+        with self.assertRaisesRegex(ValueError, "Stale or untrusted"):
+            stage_only.verified_receipt(self.client, self.expected, RUN, ATTEMPT)
+        self.assertTrue((self.host / actual / "stage-receipt.json").exists())
+
+    def test_runner_local_transfer_refuses_no_verify_or_unreviewed_workflow_before_host(self):
+        dispatch = self.runner_dispatch()
+        with self.assertRaises(ValueError):
+            stage_only.stage_from_runner(self.files, self.expected, dict(dispatch, verify_only=False),
+                                         self.client, self.exchange)
+        self.client.results[f"actions/runs/{RUN}"]["head_sha"] = "0" * 40
+        with self.assertRaisesRegex(ValueError, "no longer active"):
+            stage_only.stage_from_runner(self.files, self.expected, dispatch, self.client, self.exchange)
+        self.assertEqual(self.operations, [])
+
+    def test_runner_local_transfer_refuses_drift_before_seal(self):
+        dispatch = self.runner_dispatch()
+        self.before_verify = lambda _: self.client.results["actions/runs/505"].update(run_attempt=4)
+        with self.assertRaisesRegex(ValueError, "Stale or untrusted"):
+            stage_only.stage_from_runner(self.files, self.expected, dispatch, self.client, self.exchange)
+        self.assertNotIn("seal", self.operations)
+        self.assertEqual(self.operations[-1], "abort")
+        self.assertEqual(list(self.host.iterdir()), [])
 
     def test_five_digests_atomic_private_seal_no_activation_or_overwrite(self):
         name = self.stage()

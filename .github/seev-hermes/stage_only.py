@@ -19,7 +19,8 @@ import subprocess
 import tempfile
 import zipfile
 
-from stage_evidence import FILES, REPOSITORY, admit_receipt
+from stage_evidence import (BROWSERS, BRANCH, FILES, RELEASE, REPOSITORY, RUNTIME,
+                            admit_receipt, checked_run, export_receipt)
 
 
 RECEIVER_BLOB = "1ca75cfc477a3a577bc43bd8c08f49230079c7cf"
@@ -94,9 +95,49 @@ def private_envelope(client, expected, verify_run, verify_attempt, download=ciph
 
 def stage_only(files, expected, client, verify_run, verify_attempt, exchange):
     """Publish one attempt atomically. A failure never promotes a partial upload."""
+    return transfer(files, lambda: verified_receipt(client, expected, verify_run, verify_attempt),
+                    verify_run, verify_attempt, exchange)
+
+
+def stage_from_runner(files, expected, dispatch, client, exchange, *, prepared_receipt=None):
+    """Rehearsal only: stage verified runner-local bytes, not an authorization to activate."""
+    receipt = export_receipt(files, expected, dispatch)
+    if prepared_receipt is not None and receipt != prepared_receipt:
+        raise ValueError("The sealed runner inputs differ from the prepared receipt")
+    run, attempt = receipt["run"], receipt["attempt"]
+    if run in (expected["runtime_run"], expected["candidate_run"]):
+        raise ValueError("The staging attempt must be distinct")
+    # The caller must already have run canonical verify-ci and supply independently
+    # selected workflow and source pins. Only a later successful hosted receipt can
+    # make this staged copy eligible for a separate authorized activation.
+    def refresh():
+        for branch, sha in (("main", expected["workflow_sha"]), (BRANCH, expected["candidate"])):
+            if client.api("git/ref/heads/" + branch).get("object", {}).get("sha") != sha:
+                raise ValueError("A reviewed branch moved")
+        workflow = client.api(f"contents/{RELEASE}?ref={expected['workflow_sha']}")
+        if (workflow.get("type"), workflow.get("sha")) != ("file", expected["workflow_blob"]):
+            raise ValueError("The reviewed workflow changed")
+        active = client.api(f"actions/runs/{run}")
+        if (active.get("repository", {}).get("full_name"),
+            active.get("head_repository", {}).get("full_name"),
+            active.get("id"), active.get("run_attempt"), active.get("path"),
+            active.get("head_branch"), active.get("head_sha"), active.get("event"),
+            active.get("status"), active.get("conclusion")) != (
+                REPOSITORY, REPOSITORY, run, attempt, RELEASE, "main",
+                expected["workflow_sha"], "workflow_dispatch", "in_progress", None):
+            raise ValueError("The originating staging attempt is no longer active")
+        checked_run(client, expected["runtime_run"], expected["runtime_attempt"], RUNTIME,
+                    "main", "push", expected["source"])
+        checked_run(client, expected["candidate_run"], expected["candidate_attempt"], BROWSERS,
+                    BRANCH, "workflow_dispatch", expected["candidate"])
+        return receipt
+    return transfer(files, refresh, run, attempt, exchange)
+
+
+def transfer(files, refresh, verify_run, verify_attempt, exchange):
     if set(files) != FILES:
         raise ValueError("The release must provide exactly the five staging inputs")
-    receipt = verified_receipt(client, expected, verify_run, verify_attempt)
+    receipt = refresh()
     identity = [str(verify_run), str(verify_attempt)]
     name = f"seev-{verify_run}-{verify_attempt}"
     token = exchange(["begin", *identity])
@@ -114,12 +155,12 @@ def stage_only(files, expected, client, verify_run, verify_attempt, exchange):
         exchange(["verify", *identity, token], raw)
         # Run the slow disk hashes before the final GitHub freshness check. The
         # private receiver checks file identities and the active revision again at rename.
-        if verified_receipt(client, expected, verify_run, verify_attempt) != receipt:
+        if refresh() != receipt:
             raise ValueError("Evidence changed during transfer")
         result = exchange(["seal", *identity, token], raw)
         if result != name:
             raise ValueError("Private stage completion could not be confirmed")
-        if verified_receipt(client, expected, verify_run, verify_attempt) != receipt:
+        if refresh() != receipt:
             raise ValueError("Sealed stage is stale and cannot be used")
         return result
     except BaseException:

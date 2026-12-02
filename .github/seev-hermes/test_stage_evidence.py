@@ -105,6 +105,29 @@ class ReceiptTests(unittest.TestCase):
         result = stage.admit_receipt(client, self.p, RUN, ATTEMPT)
         self.assertEqual(result, {k: hashlib.sha256(f.read_bytes()).hexdigest() for k, f in self.files.items()})
 
+    def test_runner_direct_receipt_requires_success_and_distinct_artifact(self):
+        receipt = stage.export_receipt(self.files, self.p, self.dispatch)
+        client = FixtureClient(self.p, receipt)
+        for step in client.steps:
+            if step["name"] in ("Encrypt verified private Seev inputs",
+                                "Publish encrypted Seev staging inputs", stage.PUBLISH_STEP):
+                step["conclusion"] = "skipped"
+        for name in ("Connect for exact Seev staging only", "Stage exact Seev files without activation",
+                     "Publish exact runner-stage receipt"):
+            client.steps.append(dict(name=name, status="completed", conclusion="success"))
+        client.artifact["name"] = f"seev-runner-stage-receipt-{RUN}-{ATTEMPT}"
+        with self.assertRaises(ValueError):
+            stage.admit_receipt(client, self.p, RUN, ATTEMPT)
+        self.assertEqual(stage.admit_receipt(client, self.p, RUN, ATTEMPT, runner_direct=True),
+                         receipt["files"])
+        client.steps[-2]["conclusion"] = "failure"
+        with self.assertRaisesRegex(ValueError, "without activation"):
+            stage.admit_receipt(client, self.p, RUN, ATTEMPT, runner_direct=True)
+        client.steps[-2]["conclusion"] = "success"
+        client.results[f"actions/runs/{RUN}"]["conclusion"] = "cancelled"
+        with self.assertRaisesRegex(ValueError, "Stale or untrusted"):
+            stage.admit_receipt(client, self.p, RUN, ATTEMPT, runner_direct=True)
+
     def test_non_verification_dispatch_and_mismatched_package(self):
         for field, value in (("verify_only", False), ("verify_only", 1), ("event", "push"),
                              ("enable_crypto", True), ("recover_prepared", "99-1"),

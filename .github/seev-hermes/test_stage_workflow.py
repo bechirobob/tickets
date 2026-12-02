@@ -108,7 +108,7 @@ class StagingWorkflowTests(unittest.TestCase):
         upload = self.steps[stage.PUBLISH_STEP]
         self.assertEqual(upload["with"]["name"], "seev-stage-receipt-${{ github.run_id }}-${{ github.run_attempt }}")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/seev-stage-receipt/stage-receipt.json")
-        self.assertEqual(upload["if"], "${{ inputs.verify_only && steps.stage_boundary.outputs.seev_stage_only == 'true' }}")
+        self.assertEqual(upload["if"], "${{ inputs.verify_only && !inputs.seev_runner_stage && steps.stage_boundary.outputs.seev_stage_only == 'true' }}")
         self.assertEqual(upload["with"]["if-no-files-found"], "error")
 
     def test_ordinary_activation_and_drift_stop_before_host_for_this_tree(self):
