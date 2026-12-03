@@ -65,13 +65,25 @@ export async function POST(request: Request) {
   if (attemptKey && !/^[a-f0-9-]{36,80}$/iu.test(attemptKey)) return Response.json({ error: "Invalid payment attempt." }, { status: 400 });
   const attemptHash = attemptKey ? await hashToken(attemptKey) : null;
   const requestHash = await hashToken(JSON.stringify([eventSlug, body.ticketTierId ?? "general", body.quantity, body.email?.trim().toLowerCase(), body.phone?.replace(/[^\d+]/gu, ""), body.paymentMethod ?? "mobile_money", body.network, body.fullName?.trim(), body.offer, body.promoterCode, body.acceptedPolicies, body.expectedTotalMinor, body.paymentProvider ?? "paystack", body.announcementsOptIn === true, body.couponCode?.trim().toUpperCase() ?? "", ...(body.platformAnnouncementsOptIn === true ? ["becore-platform-announcements:v1:true"] : []), ...(body.paymentChoice ? [`payment-choice:v1:${body.paymentChoice}`] : [])]));
-  // Do not reissue a stored Seev checkout during the pause. Paystack may still replay.
-  if (body.paymentProvider === "seevplus" && !seevCheckoutEnabled(env)) {
+  const seevPaused = body.paymentProvider === "seevplus" && !seevCheckoutEnabled(env);
+  const replay = attemptHash ? await replayPaymentAttempt(env.DB, attemptHash, requestHash) : null;
+  if (replay && !seevPaused) return replay;
+  if (seevPaused) {
+    // Preserve replay conflicts and expiry without returning a provider checkout.
+    if (replay?.status === 409 || replay?.status === 410) return replay;
+    if (replay?.status === 202) {
+      const pending = await replay.json().catch(() => null) as { pending?: unknown; nextUrl?: unknown; reference?: unknown; reservationExpiresAt?: unknown } | null;
+      if (pending?.pending === true && typeof pending.reference === "string" && typeof pending.nextUrl === "string") {
+        const match = /^\/payment\/return\?reference=(BCT-[A-Z0-9]+-[A-Z0-9]+)&claim=([A-Za-z0-9_-]{40,128})&pending=1$/u.exec(pending.nextUrl);
+        if (match?.[1] === pending.reference) {
+          return Response.json({
+            pending: true, nextUrl: match[0], reference: pending.reference,
+            reservationExpiresAt: typeof pending.reservationExpiresAt === "string" ? pending.reservationExpiresAt : undefined,
+          }, { status: 202, headers: { "cache-control": "no-store", "idempotency-replayed": "true" } });
+        }
+      }
+    }
     return Response.json({ error: "SeevCash checkout is temporarily unavailable." }, { status: 503, headers: { "cache-control": "no-store" } });
-  }
-  if (attemptHash) {
-    const replay = await replayPaymentAttempt(env.DB, attemptHash, requestHash);
-    if (replay) return replay;
   }
   const event = await findCuratedEvent(eventSlug);
   const candidateTier = event?.ticketTiers.find((tier) => tier.id === (body.ticketTierId ?? "general"));

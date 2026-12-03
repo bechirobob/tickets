@@ -180,6 +180,22 @@ describe("SeevPlus checkout and payment safety", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["false", undefined, "invalid"])("non-enabled SeevCash (%s) preserves pending status replay", async (flag) => {
+    createOverrides = { env: "production" };
+    const req = request();
+    const first = await initialize(req.clone() as Request);
+    expect(first.status).toBe(202);
+    const pending = await first.json() as { nextUrl: string; reference: string };
+    expect(pending.nextUrl).toContain("/payment/return?");
+    if (flag === undefined) delete runtime.SEEV_ENABLED;
+    else runtime.SEEV_ENABLED = flag;
+    const replay = await initialize(req.clone() as Request);
+    expect(replay.status).toBe(202);
+    expect(replay.headers.get("idempotency-replayed")).toBe("true");
+    expect(await replay.json()).toEqual(pending);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("paused SeevCash verifies a known reference without resuming the saved checkout", async () => {
     const data = await checkout();
     const callback = new URL(createBody.redirect_url);
@@ -595,6 +611,21 @@ describe('opt-in SeevCash payment plans',()=>{
   await env.DB.prepare(`INSERT INTO event_installment_settings(event_slug,enabled,step_minor,provider,updated_at) VALUES(?,1,100000,'seevplus',?)`).bind(slug,new Date().toISOString()).run();
   await env.DB.prepare(`UPDATE event_ticket_tiers SET price_minor=320000 WHERE event_slug=?`).bind(slug).run();
  }
+ it("paused SeevCash preserves the first installment status link", async () => {
+  await enablePlan();
+  createOverrides = { env: "production" };
+  const req = request({ quantity: 1, paymentChoice: "installment" });
+  const first = await initialize(req.clone() as Request);
+  expect(first.status).toBe(202);
+  const pending = await first.json() as { nextUrl: string };
+  expect(pending.nextUrl).toContain("/payment/return?");
+  runtime.SEEV_ENABLED = "false";
+  const replay = await initialize(req.clone() as Request);
+  expect(replay.status).toBe(202);
+  expect(replay.headers.get("idempotency-replayed")).toBe("true");
+  expect(await replay.json()).toEqual(pending);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+ });
  it('charges the first installment, not the full immutable booking total',async()=>{
   await enablePlan();const response=await initialize(request({quantity:1,paymentChoice:'installment'}));
   expect(response.status).toBe(200);expect(createBody.amount).toBe(100000);
