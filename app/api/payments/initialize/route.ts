@@ -4,6 +4,7 @@ import { createInstallmentCheckout } from "../../../../lib/seev-installments";
 import { preparePlatformAnnouncementChoice } from "../../../../lib/platform-announcements";
 import { limitRequestBody } from '../../../../lib/request-body';
 import { couponQuote, couponUsage } from '../../../../lib/organizer-promotions';
+import { guestListSlug } from "../../../../lib/guest-list";
 import { paystackAvailable, paystackEnvironment } from "../../../../lib/paystack-environment";
 import { registrationSettings, registrationsOpen } from "../../../../lib/registrations";
 import { createSeevCheckout, seevAvailable, seevCryptoAvailable, seevEnvironment } from "../../../../lib/seevplus";
@@ -271,7 +272,10 @@ export async function POST(request: Request) {
   }
 
   const usesHostedCheckout = event.isTestEvent || paymentMethod === "card";
-  const nextUrl = `/payment/return?reference=${encodeURIComponent(reference)}&claim=${encodeURIComponent(claimToken)}&prompt=1`;
+  // The event parameter selects public artwork only; the claim still proves order access.
+  const presentation = eventSlug === guestListSlug ? `&event=${guestListSlug}` : "";
+  const paystackReturnPath = `/payment/return?reference=${encodeURIComponent(reference)}&claim=${encodeURIComponent(claimToken)}${presentation}`;
+  const nextUrl = `${paystackReturnPath}&prompt=1`;
   type ProviderResult = { status?: boolean; message?: string; data?: { authorization_url?: string; reference?: string; status?: string; display_text?: string } };
   let response: Response;
   let result: ProviderResult;
@@ -288,7 +292,7 @@ export async function POST(request: Request) {
       currency: "GHS",
       reference,
       channels: [paymentMethod],
-      callback_url: `${origin}/payment/return?reference=${encodeURIComponent(reference)}&claim=${encodeURIComponent(claimToken)}`,
+      callback_url: `${origin}${paystackReturnPath}`,
       metadata: JSON.stringify(paymentMetadata),
     } : {
       email,

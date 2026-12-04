@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { transformSync } from 'esbuild';
+import { buildSync, transformSync } from 'esbuild';
 
 const bootstrapModule = { exports: {} };
 runInNewContext(transformSync(await readFile(new URL('../lib/staff-app-bootstrap.ts', import.meta.url), 'utf8'), { loader: 'ts', format: 'cjs' }).code, { module: bootstrapModule, exports: bootstrapModule.exports });
@@ -96,8 +97,13 @@ test('offline navigation chooses staff recovery without removing pending local r
 
 test('staff launch and offline routes agree while animation excludes staff actions', async () => {
   const arrivalModule = { exports: {} };
-  runInNewContext(transformSync(await readFile(new URL('../lib/brand-arrival.ts', import.meta.url), 'utf8'), { loader: 'ts', format: 'cjs' }).code,
-    { module: arrivalModule, exports: arrivalModule.exports, URL });
+  const arrivalBundle = buildSync({
+    entryPoints: [fileURLToPath(new URL('../lib/brand-arrival.ts', import.meta.url))],
+    bundle: true,
+    format: 'cjs',
+    write: false,
+  });
+  runInNewContext(arrivalBundle.outputFiles[0].text, { module: arrivalModule, exports: arrivalModule.exports, URL });
   const listeners = new Map();
   runInNewContext(await readFile(new URL('../public/sw.js', import.meta.url), 'utf8'), {
     URL, self: { location: { origin }, addEventListener: (name, fn) => listeners.set(name, fn) },

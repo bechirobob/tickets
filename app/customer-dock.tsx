@@ -1,5 +1,6 @@
 "use client";
 
+import { guestListSlug } from "../lib/guest-list";
 import Link from "next/link";
 import { CalendarDays, House, Ticket, X } from "lucide-react";
 import { useEffect, useSyncExternalStore } from 'react';
@@ -28,7 +29,8 @@ const subscribeToDockViewport = (changed: () => void) => {
 
 export default function CustomerDock() {
   const pathname = usePathname();
-  const hidden = hiddenPrefixes.some((prefix) => pathname.startsWith(prefix));
+  const guestListPage = pathname === `/event/${guestListSlug}` || pathname === `/my-nights/${guestListSlug}`;
+  const hidden = guestListPage || hiddenPrefixes.some((prefix) => pathname.startsWith(prefix));
   const dockVisible = useSyncExternalStore(subscribeToDockViewport, dockIsVisible, serverDockIsVisible);
   const { rooms, refresh } = useRoomUpdates(!hidden && dockVisible, pathname, dockIsVisible);
   const { id, trigger, panel, ready, open, mounted, phase, toggle, close } = useHeaderPanel();

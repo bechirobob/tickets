@@ -1,3 +1,5 @@
+import { guestListSlug } from "./guest-list";
+
 /** Browser-document lifetime only. No storage, auth, network or native-app state. */
 export type ArrivalEntry = {
   href: string;
@@ -41,6 +43,8 @@ function safeBrowsingUrl(value: string): boolean {
 export function eligibleArrivalEntry(entry: ArrivalEntry): boolean {
   try {
     if (!['navigate', 'reload'].includes(entry.navigationType) || entry.discarded || entry.prerendering || entry.late || entry.interacted) return false;
+    const guestListPath = `/event/${guestListSlug}`;
+    if ([entry.href, entry.navigationHref].some(value => new URL(value).pathname.replace(/\/$/, "") === guestListPath)) return false;
     if (!safeBrowsingUrl(entry.href) || !safeBrowsingUrl(entry.navigationHref)) return false;
     if (entry.referrer) {
       const from = new URL(entry.referrer), target = new URL(entry.href);

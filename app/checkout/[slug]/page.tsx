@@ -6,6 +6,7 @@ import CheckoutForm from "./checkout-form";
 import { notFound, redirect } from "next/navigation";
 import { findCuratedEvent } from "../../events";
 import { resolveBookingFee } from "../../../lib/booking-fees";
+import { guestListSlug } from "../../../lib/guest-list";
 
 export default async function CheckoutPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -18,5 +19,6 @@ export default async function CheckoutPage({ params }: { params: Promise<{ slug:
   const { env } = await import("cloudflare:workers");
   const paystackOnly = slug === "shuko-clubhouse";
   const installment=paystackOnly ? null : await installmentSettings(env.DB,slug);
-  return <CheckoutForm installmentStepMinor={installment?.stepMinor} paystackEnabled={!installment && paystackAvailable(env,event.isTestEvent)} seevEnabled={!paystackOnly && seevAvailable(env, event.isTestEvent)} seevCryptoEnabled={!paystackOnly && !installment && seevCryptoAvailable(env, event.isTestEvent)} slug={slug} event={event} feeBasisPoints={await resolveBookingFee(slug)} />;
+  const showSeev = !paystackOnly && slug !== guestListSlug;
+  return <CheckoutForm installmentStepMinor={installment?.stepMinor} paystackEnabled={!installment && paystackAvailable(env,event.isTestEvent)} seevEnabled={showSeev && seevAvailable(env, event.isTestEvent)} seevCryptoEnabled={showSeev && !installment && seevCryptoAvailable(env, event.isTestEvent)} slug={slug} event={event} feeBasisPoints={await resolveBookingFee(slug)} />;
 }

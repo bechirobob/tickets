@@ -409,7 +409,7 @@ test("returning buyers recover and manage the whole purchase through My Nights",
     readFile(myNightsUrl, "utf8"),
     readFile(nightHubUrl, "utf8"),
     readFile(new URL("../app/api/customer/recovery/claim/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/payment/return/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/payment/return/payment-return.tsx", import.meta.url), "utf8"),
   ]);
   assert.match(myNights, /Email my access link/u);
   assert.match(myNights, /Enter the email you booked with/u);
@@ -488,8 +488,8 @@ test("checkout conversion actions look and behave like primary controls", async 
   assert.match(checkout, /payment-providers\/at-money\.svg/u);
   assert.match(checkout, /<h1>Your tickets<\/h1>/u);
   assert.match(checkout, /Mobile Money<small>MTN MoMo, Telecel Cash or AT Money/u);
-  assert.match(checkout, /Cards<small>Visa or Mastercard through Paystack/u);
-  assert.match(checkout, /useState<"mobile_money" \| "card" \| "crypto" \| null>\(null\)/u);
+  assert.match(checkout, /("Card" : "Cards")\}<small>Visa or Mastercard through Paystack/u);
+  assert.match(checkout, /useState<"mobile_money" \| "card" \| "crypto" \| null>\(isGuestList && paystackEnabled \? "card" : null\)/u);
   assert.match(checkout, /<fieldset className="payment-methods"[^>]*>/u);
   assert.match(checkout, /type="radio" name="paymentMethod"/u);
   assert.match(checkout, /paymentMethod === "mobile_money" \? <div className="payment-method-detail">/u);

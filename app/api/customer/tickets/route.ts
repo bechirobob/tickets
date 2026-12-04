@@ -1,3 +1,4 @@
+import { guestListSlug } from "../../../../lib/guest-list";
 import { canManageInstallmentOrder } from "../../../../lib/installment-access";
 import { readInstallmentBalance } from "../../../../lib/installment-ledger";
 import { readAttendeeIdentity } from "../../../../lib/attendee-auth";
@@ -27,6 +28,7 @@ type TicketRow = {
   customerName: string | null;
   customerEmail: string;
   eventTitle: string | null;
+  eventImage: string | null;
   eventStartsAt: string | null;
   eventEndsAt: string | null;
   eventVenue: string | null;
@@ -54,7 +56,7 @@ export async function POST(request: Request) {
            o.face_amount_minor AS faceAmountMinor, o.booking_fee_minor AS bookingFeeMinor,
            o.total_amount_minor AS totalAmountMinor, o.currency, o.quantity, o.paid_at AS paidAt,
            o.customer_name AS customerName, o.customer_email AS customerEmail,
-           event.title AS eventTitle,
+           event.title AS eventTitle, event.image_url AS eventImage,
            CASE WHEN event.schedule_status != 'coming_soon' THEN event.starts_at END AS eventStartsAt,
            CASE WHEN event.schedule_status = 'confirmed' THEN event.ends_at END AS eventEndsAt,
            event.venue AS eventVenue, event.area AS eventArea,
@@ -99,7 +101,7 @@ export async function POST(request: Request) {
   const orderMap = new Map<string, {
     orderId: string; reference: string; eventSlug: string; faceAmountMinor: number;
     bookingFeeMinor: number; totalAmountMinor: number; currency: string; quantity: number;
-    paidAt: string | null; event: { title: string; date: string; venue: string; state: string } | null; tickets: Array<Record<string, unknown>>;
+    paidAt: string | null; event: { title: string; date: string; venue: string; state: string; image?: string | null } | null; tickets: Array<Record<string, unknown>>;
     bookedFor: string | null; canViewPurchase: boolean; roomAccess: boolean;
     installment: {collectedMinor:number;balanceMinor:number;stepMinor:number}|null;
     tierName: string | null; tierDescription: string | null; roomBadge: "VIP" | null;
@@ -130,6 +132,7 @@ export async function POST(request: Request) {
         date: `${eventDate.format(new Date(ticket.eventStartsAt))} · ${eventTime.format(new Date(ticket.eventStartsAt))} — ${eventTime.format(new Date(ticket.eventEndsAt))}`,
         venue: `${ticket.eventVenue}, ${ticket.eventArea}`,
         state: ticket.eventState ?? "",
+        ...(ticket.eventSlug === guestListSlug ? { image: ticket.eventImage } : {}),
       } : null,
       tickets: [],
     };
