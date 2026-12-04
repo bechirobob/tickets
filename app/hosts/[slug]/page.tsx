@@ -11,6 +11,7 @@ import MemberActions from "../../member-actions";
 import { getPublicEvents } from "../../events";
 import { isWebsiteListedEvent } from "../../../lib/website-event-listings";
 import { eventTiming, findHostBySlug, listHostEventSlugs } from "../../../lib/event-experience";
+import { guestListHostSlug, guestListSlug } from "../../../lib/guest-list";
 import "../hosts.css";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +35,11 @@ export default async function HostPage({ params }: { params: Promise<{ slug: str
   const host = await findHostBySlug(env.DB, slug);
   if (!host) notFound();
   const [eventSlugs, allEvents] = await Promise.all([listHostEventSlugs(env.DB, host.id), getPublicEvents()]);
-  const events = allEvents.filter((event) => isWebsiteListedEvent(event) && eventSlugs.includes(event.slug) && eventTiming(event) !== "past");
+  const events = allEvents.filter((event) => {
+    if (!isWebsiteListedEvent(event) || eventTiming(event) === "past") return false;
+    if (event.slug === guestListSlug) return host.slug === guestListHostSlug;
+    return eventSlugs.includes(event.slug);
+  });
   return <main className="host-page hosts-box-office">
     <BoxOfficeHeader />
     <div className="hosts-box-office__content">

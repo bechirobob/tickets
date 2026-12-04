@@ -1,3 +1,4 @@
+import { guestListSlug } from "../../../../lib/guest-list";
 import { recoverInstallmentPayment } from "../../../../lib/seev-installments";
 import { limitRequestBody } from '../../../../lib/request-body';
 import { recoverSeevPayment, validSeevCheckoutUrl, verifyOrderPayment } from "../../../../lib/seevplus";
@@ -22,6 +23,7 @@ type ClaimRecord = {
   customerPhone: string;
   customerName: string | null;
   orderStatus: string;
+  paystackStatus: string | null;
   paymentProvider: string;
   expiresAt: string;
   claimedAt: string | null;
@@ -72,7 +74,7 @@ export async function POST(request: Request) {
   const now = new Date().toISOString();
   const findClaimRecord = () => db.prepare(`
     SELECT o.id AS orderId, o.checkout_attendee_id AS checkoutAttendeeId, o.event_slug AS eventSlug, o.customer_email AS customerEmail,
-           o.customer_phone AS customerPhone, o.customer_name AS customerName, o.status AS orderStatus, o.payment_provider AS paymentProvider,
+           o.customer_phone AS customerPhone, o.customer_name AS customerName, o.status AS orderStatus, o.payment_provider AS paymentProvider, o.paystack_status AS paystackStatus,
            g.expires_at AS expiresAt, g.claimed_at AS claimedAt
     FROM order_access_grants g
     JOIN orders o ON o.id = g.order_id
@@ -117,6 +119,11 @@ export async function POST(request: Request) {
     }
   }
   if (!["paid", "part_paid"].includes(record.orderStatus)) {
+    if (record.eventSlug === guestListSlug && record.paymentProvider === "paystack" && record.orderStatus === "failed") {
+      if (record.paystackStatus === "abandoned" || record.paystackStatus === "failed") {
+        return Response.json({ paymentOutcome: record.paystackStatus === "abandoned" ? "cancelled" : "declined" }, { status: 409, headers: { "cache-control": "no-store" } });
+      }
+    }
     return Response.json({ error: "This order does not have an active ticket." }, { status: 409 });
   }
 

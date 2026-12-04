@@ -2,14 +2,17 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { buildSync, transformSync } from 'esbuild';
+import { buildSync } from 'esbuild';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 const source = await readFile(new URL('../lib/brand-arrival.ts', import.meta.url), 'utf8');
-const compiled = transformSync(source, { loader: 'ts', format: 'cjs' }).code;
+const compiled = buildSync({
+  entryPoints: [fileURLToPath(new URL('../lib/brand-arrival.ts', import.meta.url))],
+  bundle: true, write: false, format: 'cjs',
+}).outputFiles[0].text;
 const origin = 'https://tickets.becoreops.com';
 
 // Run the actual document controller, not a reimplementation. Browser tests
@@ -130,6 +133,13 @@ test('explicit staff launches retain the opening scene without covering direct w
     const sensitive = fixture({ path: `${path}?source=staff-pwa&token=secret` });
     assert.equal(sensitive.api.eligibleArrivalEntry(sensitive.entry), false);
   }
+});
+
+test('the Guest List opens directly to the event flyer', () => {
+  const page = fixture({ path: '/event/on-the-guest-list-6f118?ref=PROMOTER' });
+  assert.equal(page.api.eligibleArrivalEntry(page.entry), false);
+  page.mount();
+  page.assertClosed();
 });
 
 test('callback, recovery and direct-pass intents never animate on an otherwise public route', () => {

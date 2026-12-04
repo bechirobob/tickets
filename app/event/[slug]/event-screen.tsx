@@ -19,6 +19,8 @@ import WaitlistControl from "./waitlist-control";
 import EventCountdown from "./event-countdown";
 import EventPerkIcon from "./event-perk-icon";
 import ShukoListing from "./shuko-listing";
+import GuestListListing from "./guest-list-listing";
+import { guestListSlug } from "../../../lib/guest-list";
 import { eventColourScheme, eventPresentationStyle } from "../../../lib/event-presentation";
 import "./event-details.css";
 import "../../host-brand.css";
@@ -50,6 +52,9 @@ export default function EventScreen({ event, host, hosts, registration, promoter
     : registrationMode === "rsvp" ? (registration?.approvalRequired ? "Free RSVP · Host approval" : "Free RSVP")
     : registrationMode === "interest" ? "Event updates"
     : available ? "Tickets available" : "Tickets unavailable";
+  if (slug === guestListSlug && registrationMode === "paid") {
+    return <GuestListListing event={event} host={host} checkoutHref={bookingOpen ? checkoutHref : null} entryStatus={entryStatus} stale={runtime.stale} />;
+  }
   if (shukoPaidListing && start && event.startsAt) {
     return <ShukoListing event={event} start={start} startsAt={event.startsAt} hostName={host?.name}
       checkoutHref={bookingOpen ? checkoutHref : null} entryStatus={entryStatus} stale={runtime.stale} />;

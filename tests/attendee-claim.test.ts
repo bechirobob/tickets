@@ -1,10 +1,58 @@
 import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GET as readAttendeeSession, POST as claimAttendeeSession } from "../app/api/customer/session/route";
 import { POST as preparePasses } from "../app/api/customer/tickets/route";
 import { hashToken } from "../lib/attendee-auth";
+import { guestListSlug } from "../lib/guest-list";
 
 describe("attendee ticket claims", () => {
+  it.each([
+    ["failed", "declined"],
+    ["abandoned", "cancelled"],
+  ])("shows a verified Paystack %s outcome only to the Guest List claim holder", async (providerStatus, paymentOutcome) => {
+    const orderId = `order-guest-list-${providerStatus}`;
+    const reference = `BCT-GUEST-LIST-${providerStatus}`;
+    const claim = `checkout-claim-for-the-guest-list-test-order-${providerStatus}`;
+    const now = new Date().toISOString();
+    await env.DB.batch([
+      env.DB.prepare(`
+        INSERT INTO orders (
+          id, reference, event_slug, quantity, face_amount_minor, booking_fee_minor,
+          total_amount_minor, currency, customer_email, customer_phone, customer_name,
+          payment_channel, status, created_at
+        ) VALUES (?, ?, ?, 1, 20000, 1200, 21200, 'GHS',
+                  'guest@example.test', '233000000000', 'Guest', 'card', 'payment_pending', ?)
+      `).bind(orderId, reference, guestListSlug, now),
+      env.DB.prepare(`
+        INSERT INTO order_access_grants (order_id, token_hash, expires_at, created_at)
+        VALUES (?, ?, ?, ?)
+      `).bind(orderId, await hashToken(claim), new Date(Date.now() + 60_000).toISOString(), now),
+    ]);
+
+    const provider = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({ status: true, data: { reference, status: providerStatus, amount: 21200, currency: "GHS" } }),
+    );
+    const request = (token: string) => new Request("https://tickets.becoreops.com/api/customer/session", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://tickets.becoreops.com" },
+      body: JSON.stringify({ reference, claim: token }),
+    });
+    try {
+      const denied = await claimAttendeeSession(request(claim + "-incorrect"));
+      expect(denied.status).toBe(401);
+      expect(await denied.json()).not.toHaveProperty("paymentOutcome");
+      expect(provider).not.toHaveBeenCalled();
+
+      const verified = await claimAttendeeSession(request(claim));
+      expect(verified.status).toBe(409);
+      expect(verified.headers.get("set-cookie")).toBeNull();
+      expect(await verified.json()).toEqual({ paymentOutcome });
+      expect(provider).toHaveBeenCalledTimes(1);
+    } finally {
+      provider.mockRestore();
+    }
+  });
+
   it("creates exactly one session when the same one-time claim races", async () => {
     const orderId = "order-race";
     const reference = "BCT-RACE-1";

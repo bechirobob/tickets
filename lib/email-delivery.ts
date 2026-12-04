@@ -3,6 +3,7 @@ import { bindPlatformAnnouncementVerification } from "./platform-announcements";
 import { validTeamInvite } from './organizer-team';
 import { reportDeliveryAllowed } from "./organizer-reports";
 import { emailBrand } from "./email-brand";
+import { guestListFeeLabel, guestListSlug } from "./guest-list";
 import { customerEmail, emailDetails, emailEvent, emailParagraph, emailFlyer, emailGreeting, emailHostLine } from "./customer-email";
 import { createSecureToken, hashToken } from "./attendee-auth";
 import { findPrimaryHost } from "./event-experience";
@@ -299,11 +300,12 @@ export async function issueRecoveryGrant(input: {
   const when = event ? (event.startsAt ? `${new Intl.DateTimeFormat("en-GH", { dateStyle: "full", timeStyle: "short", timeZone: "Africa/Accra" }).format(new Date(event.startsAt))} (Accra time)` : event.scheduleLabel || "Date to be announced") : "";
   const expiry = `${new Intl.DateTimeFormat("en-GH", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Accra" }).format(new Date(expiresAt))} (Accra time)`;
   const title = input.kind === "payment_confirmation" ? (complimentary ? "Your complimentary Night is ready." : "You’re going out.") : "Your nights missed you. Slightly.";
+  const feeLabel = input.order?.eventSlug === guestListSlug ? guestListFeeLabel : "Booking fee";
   const receipt = input.order ? emailDetails([
     { label: "Booking reference", value: input.order.reference },
     { label: "Admissions", value: String(input.order.quantity) },
     { label: "Ticket subtotal", value: money(input.order.faceAmountMinor, input.order.currency) },
-    { label: "Booking fee", value: money(input.order.bookingFeeMinor, input.order.currency) },
+    { label: feeLabel, value: money(input.order.bookingFeeMinor, input.order.currency) },
     { label: complimentary ? "Complimentary total" : "Total paid", value: money(input.order.totalAmountMinor, input.order.currency) },
   ]) : "";
   const eventBlock = event ? emailEvent({ title: event.title, when, venue: [event.venue, event.area].filter(Boolean).join(", ") }) : "";
@@ -322,7 +324,7 @@ export async function issueRecoveryGrant(input: {
     action: { label: "Open My Nights", url: recoveryUrl },
     note,
   });
-  const plain = `${title}\n\nHi ${name},\n\n${welcome}\n\n${event ? `${event.title}\n${[event.venue, event.area].filter(Boolean).join(", ")}\n${when}\n\n` : ""}${input.order ? `Booking reference: ${input.order.reference}\nAdmissions: ${input.order.quantity}\nTicket subtotal: ${money(input.order.faceAmountMinor, input.order.currency)}\nBooking fee: ${money(input.order.bookingFeeMinor, input.order.currency)}\n${complimentary ? "Complimentary total" : "Total paid"}: ${money(input.order.totalAmountMinor, input.order.currency)}\n\n` : ""}${nextStep}\n\nOpen My Nights: ${recoveryUrl}\n\n${note}${announcementDisclosure ? `\n\n${announcementDisclosure}` : ""}\n\nNeed a hand? tickets@becoreops.com`;
+  const plain = `${title}\n\nHi ${name},\n\n${welcome}\n\n${event ? `${event.title}\n${[event.venue, event.area].filter(Boolean).join(", ")}\n${when}\n\n` : ""}${input.order ? `Booking reference: ${input.order.reference}\nAdmissions: ${input.order.quantity}\nTicket subtotal: ${money(input.order.faceAmountMinor, input.order.currency)}\n${feeLabel}: ${money(input.order.bookingFeeMinor, input.order.currency)}\n${complimentary ? "Complimentary total" : "Total paid"}: ${money(input.order.totalAmountMinor, input.order.currency)}\n\n` : ""}${nextStep}\n\nOpen My Nights: ${recoveryUrl}\n\n${note}${announcementDisclosure ? `\n\n${announcementDisclosure}` : ""}\n\nNeed a hand? tickets@becoreops.com`;
   const idempotencyKey = `${input.kind}/${input.order?.id ?? grantId}/${grantId}`;
   return sendEmail({ db: input.db, kind: input.kind, recipient: input.normalizedEmail, subject, html, text: plain, idempotencyKey, orderId: input.order?.id, recoveryGrantId: grantId, deliveryId: input.deliveryId });
 }

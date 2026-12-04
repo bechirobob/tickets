@@ -1,4 +1,5 @@
 import type { CuratedEvent } from "../app/events";
+import { guestListHostSlug, guestListSlug } from "./guest-list";
 
 export type PublicHost = {
   id: string;
@@ -49,6 +50,7 @@ function safeOptions(value: string | null): string[] {
 }
 
 export async function findPrimaryHost(db: D1Database, eventSlug: string): Promise<PublicHost | null> {
+  if (eventSlug === guestListSlug) return findHostBySlug(db, guestListHostSlug);
   const host = await db.prepare(`
     SELECT host.id, host.slug, host.name, host.bio, host.city,
            host.verification_status AS verificationStatus,
@@ -63,8 +65,13 @@ export async function findPrimaryHost(db: D1Database, eventSlug: string): Promis
   return host ? { ...host, role: host.role ?? "Host" } : null;
 }
 
-/** All actual event-host links, including secondary hosts. Never infer from event copy. */
+/** Public event hosts, including secondary hosts. Never infer from event copy. */
 export async function findEventHosts(db: D1Database, eventSlug: string): Promise<PublicHost[]> {
+  // Correct the public attribution without rewriting the listing's host records.
+  if (eventSlug === guestListSlug) {
+    const host = await findPrimaryHost(db, eventSlug);
+    return host ? [host] : [];
+  }
   const rows = await db.prepare(`
     SELECT host.id, host.slug, host.name, host.bio, host.city,
            host.verification_status AS verificationStatus,
