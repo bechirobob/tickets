@@ -4319,6 +4319,11 @@ SEEV_FIXTURE_BY_OPERATOR = {
     for variant in (SEEV_FIXTURE_CONTROLS, SEEV_RECOVERY_FIXTURE_CONTROLS,
                     SEEV_AUDIT_FIXTURE_CONTROLS, SEEV_CATALOGUE_FIXTURE_CONTROLS)
 }
+GUEST_LIST_OPERATOR_BLOB = 'f3e7a259104454a84749a66500363f9d77f8a618'
+GUEST_LIST_CONTROL_PINS = {
+    'ops/vps/box_office_standby_boundary.py': ('100644', '2236eebafdd8c10f6bc1a67e9de5635b210a345f'),
+    'ops/vps/code-release.py': ('100644', GUEST_LIST_OPERATOR_BLOB),
+}
 
 
 SEEV_STAGE_TEST_PINS = {'.github/seev-hermes/recipient-20261202.pem': ('100644', '446d62412be4fc754c3ef66315e4d443e3dd312d'),
@@ -4353,7 +4358,7 @@ def flyer_fixture_tree(root, revision, tree):
     return entries
 
 
-def shuko_flyer_test_family(root, digest, *, seev_controls=None):
+def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_controls=False):
     pin = ('100644', digest(BOX_OFFICE_TEST_FILE.read_bytes()))
     test_path = 'ops/vps/test_code_release.py'
     controlled = {**SHUKO_FLYER_TEST_PINS, test_path: pin}
@@ -4382,7 +4387,13 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None):
                 expected += ({**app, **SEEV_STAGE_TEST_PINS},)
         else:
             expected = (control, app, tooling)
-        if manifest not in expected and seev_controls is SEEV_CATALOGUE_FIXTURE_CONTROLS:
+        if guest_list_controls:
+            expected = tuple({**flyer_fixture_tree(root, revision, tree), **GUEST_LIST_CONTROL_PINS,
+                              test_path: pin}
+                             for revision, tree in (
+                                 (release.GUEST_LIST_MAIN, release.GUEST_LIST_MAIN_TREE),
+                                 (release.GUEST_LIST_SNAPSHOT, release.GUEST_LIST_SNAPSHOT_TREE)))
+        elif manifest not in expected and seev_controls is SEEV_CATALOGUE_FIXTURE_CONTROLS:
             # Main after the Guest List merge and its staging-inventory test fixes.
             guest_list = flyer_fixture_tree(root, 'e9a0a48c85d3de5814a75d087caece96ddf9f5a4',
                                             '20cb95748731f7be417102463b3f3e8f936dcd8b')
@@ -4399,6 +4410,8 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None):
             manifest.update(seev_controls)
         if seev_controls is SEEV_CATALOGUE_FIXTURE_CONTROLS and digest((root/deploy).read_bytes()) == SEEV_STAGE_TEST_PINS[deploy][1]:
             manifest.update({name: pin for name, pin in SEEV_STAGE_TEST_PINS.items() if name in manifest})
+        if guest_list_controls:
+            manifest.update(GUEST_LIST_CONTROL_PINS)
         validate_staged_inventory(root, manifest)
     for name, (mode, blob) in manifest.items():
         path = root/name
@@ -4418,6 +4431,9 @@ def box_office_source_family(root):
     operator = root/'ops/vps/code-release.py'
     selected = (root/'ops/vps/test_code_release.py').resolve() == BOX_OFFICE_TEST_FILE
     operator_blob = digest(operator.read_bytes()) if operator.is_file() and not operator.is_symlink() else None
+    if operator_blob == GUEST_LIST_OPERATOR_BLOB:
+        return shuko_flyer_test_family(root, digest, seev_controls=SEEV_CATALOGUE_FIXTURE_CONTROLS,
+                                      guest_list_controls=True)
     if operator_blob in SEEV_FIXTURE_BY_OPERATOR:
         return shuko_flyer_test_family(root, digest, seev_controls=SEEV_FIXTURE_BY_OPERATOR[operator_blob])
     if operator_blob == SHUKO_FLYER_OPERATOR_BLOB:
@@ -14960,7 +14976,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (*SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'
@@ -18627,6 +18643,50 @@ class ShukoDiscoveryScopeTests(unittest.TestCase):
                 release.verify_shuko_discovery_host_scope(expected, changes + [extra], proof, **flags)
         with self.assertRaisesRegex(release.ReleaseError, 'preserve credentials'):
             release.verify_shuko_discovery_host_scope(expected, changes[:-1], proof, **flags)
+
+
+class GuestListAdmissionTests(unittest.TestCase):
+    def setUp(self):
+        self.lane = dict(head_branch=release.GUEST_LIST_BRANCH, event='workflow_dispatch',
+                         schema='tickets-parallel-candidate/v2', workflow_blob=release.SEEV_RELEASE_BROWSER_WORKFLOW)
+        self.flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared=False)
+
+    def test_guest_list_uses_only_its_own_manual_browser_evidence(self):
+        branch = self.lane['head_branch']
+        self.assertTrue(release.admitted_parallel_ref('workflow_dispatch', branch))
+        self.assertFalse(release.admitted_parallel_ref('push', branch))
+        release.verify_guest_list_browser_scope(release.SEEV_RELEASE_LIVE, self.lane, parallel_v1=True)
+        for expected, lane, parallel in (
+            ('0' * 40, self.lane, True),
+            (release.SEEV_RELEASE_LIVE, {**self.lane, 'event': 'push'}, True),
+            (release.SEEV_RELEASE_LIVE, {**self.lane, 'head_branch': release.SEEV_RELEASE_BRANCH}, True),
+            (release.SEEV_RELEASE_LIVE, self.lane, False),
+        ):
+            with self.subTest(expected=expected, lane=lane, parallel=parallel), self.assertRaises(release.ReleaseError):
+                release.verify_guest_list_browser_scope(expected, lane, parallel_v1=parallel)
+        with self.assertRaises(release.ReleaseError):
+            release.verify_seev_browser_scope(release.SEEV_RELEASE_LIVE, self.lane, parallel_v1=True)
+
+    def test_guest_list_host_enforces_the_frozen_inventory_and_code_only_flags(self):
+        root = Path(__file__).resolve().parents[2]
+        if not (root / '.git').exists():
+            self.skipTest('Complete reviewed source history is not included in the staged operator.')
+        changed = checkout_git(root, 'diff', '--name-only', release.SEEV_RELEASE_LIVE,
+                               release.GUEST_LIST_SNAPSHOT).decode().splitlines()
+        self.assertNotIn('lib/seevplus.ts', changed)
+        self.assertNotIn('tests/seevplus.test.ts', changed)
+        release.verify_guest_list_host_scope(release.SEEV_RELEASE_LIVE, self.lane, changed, **self.flags)
+        for paths, lane, flags in (
+            (changed + ['lib/seevplus.ts'], self.lane, self.flags),
+            (changed + ['drizzle/9999_other.sql'], self.lane, self.flags),
+            (changed[:-1], self.lane, self.flags),
+            (changed + [changed[0]], self.lane, self.flags),
+            (changed, {**self.lane, 'workflow_blob': '0' * 40}, self.flags),
+            (changed, {**self.lane, 'schema': 'tickets-parallel-candidate-retry/v3'}, self.flags),
+            *((changed, self.lane, {**self.flags, key: True}) for key in self.flags),
+        ):
+            with self.subTest(paths=len(paths), lane=lane, flags=flags), self.assertRaises(release.ReleaseError):
+                release.verify_guest_list_host_scope(release.SEEV_RELEASE_LIVE, lane, paths, **flags)
 
 
 if __name__ == "__main__":
