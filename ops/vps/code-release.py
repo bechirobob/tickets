@@ -5131,7 +5131,66 @@ def verify_seev_release_source(expected, source, changed):
             'Seev verifier has changes outside the reviewed inventory.')
 
 
-def vetted_changes(expected, source):
+# Allow the Guest List journey from the current VPS without the staged SeevCash code.
+GUEST_LIST_BRANCH = 'release/guest-list-customer-journey'
+GUEST_LIST_MAIN = 'e9a0a48c85d3de5814a75d087caece96ddf9f5a4'
+GUEST_LIST_MAIN_TREE = '20cb95748731f7be417102463b3f3e8f936dcd8b'
+GUEST_LIST_SNAPSHOT = 'cd9203b1510faff5b950447ff39d65e553c3c362'
+GUEST_LIST_SNAPSHOT_TREE = '7fcc31e0a8ca2ffcead609f602e55b2fa5439ca8'
+GUEST_LIST_CONTROLS = frozenset({
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/code-release.py',
+    'ops/vps/test_code_release.py',
+    'ops/vps/test_yorkeway_release.py',
+})
+# SHA-256 of the sorted, LF-terminated changed paths from live to the snapshot.
+# The independently reviewed control paths already differ in those trees.
+GUEST_LIST_DELTA = '11aba5b2dc50ef1df7fda7a14c8b9879b6e9fbb07daefe2f67a47ee56fc6af5e'
+
+
+def verify_guest_list_browser_scope(expected, candidate, *, parallel_v1):
+    require(expected == SEEV_RELEASE_LIVE and candidate.get('head_branch') == GUEST_LIST_BRANCH
+            and candidate.get('event') == 'workflow_dispatch' and parallel_v1,
+            'Guest List requires its exact manually dispatched parallel browser candidate.')
+
+
+def verify_guest_list_changed_paths(changed):
+    inventory = '\n'.join(sorted(changed)) + '\n'
+    require(hashlib.sha256(inventory.encode()).hexdigest() == GUEST_LIST_DELTA
+            and not migration_plan(changed),
+            'Guest List changed paths differ from the reviewed release.')
+
+
+def verify_guest_list_release_source(expected, source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    for revision, tree in ((expected, SEEV_RELEASE_LIVE_TREE), (GUEST_LIST_MAIN, GUEST_LIST_MAIN_TREE),
+                           (GUEST_LIST_SNAPSHOT, GUEST_LIST_SNAPSHOT_TREE)):
+        require(git('rev-parse', revision + '^{tree}') == tree, 'Guest List release tree pin differs.')
+    require(expected == SEEV_RELEASE_LIVE
+            and git('merge-base', GUEST_LIST_MAIN, trusted) == GUEST_LIST_MAIN
+            and git('merge-base', GUEST_LIST_SNAPSHOT, source) == GUEST_LIST_SNAPSHOT,
+            'Guest List release ancestry differs.')
+    main, controls, reviewed = map(rsc_patch_tree_entries, (GUEST_LIST_MAIN, trusted, GUEST_LIST_SNAPSHOT))
+    require({path for path in main.keys() | controls.keys() if main.get(path) != controls.get(path)}
+            == GUEST_LIST_CONTROLS
+            and all(controls.get(path, ('',))[0] == '100644' for path in GUEST_LIST_CONTROLS),
+            'Guest List trusted controls changed outside their isolated review.')
+    require(rsc_patch_tree_entries(source) == {**reviewed, **{path: controls[path] for path in GUEST_LIST_CONTROLS}},
+            'Guest List source differs from the exact reviewed application and trusted controls.')
+    verify_guest_list_changed_paths(changed)
+
+
+def verify_guest_list_host_scope(expected, lane, changed, *, enable_crypto, enable_first_host, recover_prepared):
+    verify_guest_list_browser_scope(expected, lane,
+                                    parallel_v1=(lane.get('schema') == 'tickets-parallel-candidate/v2'
+                                                 and lane.get('workflow_blob') == SEEV_RELEASE_BROWSER_WORKFLOW))
+    verify_guest_list_changed_paths(changed)
+    require(not enable_crypto and not enable_first_host and not recover_prepared,
+            'Guest List cannot change payment settings or use recovery activation.')
+
+
+def vetted_changes(expected, source, *, guest_list=False):
     subprocess.run(["git", "--no-replace-objects", "merge-base", "--is-ancestor", expected, source], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=git_environment(), timeout=60)
     verify_changed_modes(expected, source)
@@ -5147,6 +5206,9 @@ def vetted_changes(expected, source):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if guest_list:
+        verify_guest_list_release_source(expected, source, changed)
+        return changed
     if expected == SEEV_RELEASE_LIVE:
         verify_seev_release_source(expected, source, changed)
         return changed
@@ -5484,7 +5546,7 @@ def admitted_parallel_ref(event, branch):
     # Preserve historical admission; only this reviewed release gains a manual ref.
     return (branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
-                branch in (SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
+                branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
 
 
 def verify_combined_parallel_scope(candidate, expected, source):
@@ -5868,7 +5930,11 @@ def verify_ci(args):
     verify_run(runtime, workflow="vps-runtime.yml", source=args.source, repository=args.repository)
     candidate_mode = getattr(args, "candidate_mode", "legacy")
     require(candidate_mode in ("legacy", "parallel-v1", "parallel-retry-v3"), "Unknown candidate verification mode.")
-    verify_seev_browser_scope(args.expected, candidate, parallel_v1=candidate_mode == 'parallel-v1')
+    guest_list = candidate.get('head_branch') == GUEST_LIST_BRANCH
+    if guest_list:
+        verify_guest_list_browser_scope(args.expected, candidate, parallel_v1=candidate_mode == 'parallel-v1')
+    else:
+        verify_seev_browser_scope(args.expected, candidate, parallel_v1=candidate_mode == 'parallel-v1')
     verify_rsc_patch_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_box_office_parallel_scope(candidate, args.expected, args.source, candidate_mode)
     verify_box_iphone_parallel_scope(candidate, args.expected, args.source, candidate_mode)
@@ -5921,7 +5987,8 @@ def verify_ci(args):
             "Candidate browser source tree differs from runtime source tree.")
     if candidate_mode == "parallel-v1":
         verify_combined_parallel_scope(candidate, args.expected, args.source)
-    changes = vetted_changes(args.expected, args.source)
+    changes = (vetted_changes(args.expected, args.source, guest_list=True) if guest_list
+               else vetted_changes(args.expected, args.source))
     candidate_verification = (verify_parallel_candidate(args, candidate, candidate_jobs, source_tree)
                               if candidate_mode in ("parallel-v1", "parallel-retry-v3") else None)
     archive = Path(args.archive)
@@ -6907,7 +6974,10 @@ class Deployment:
                                     run_id=self.proof.get("candidateRun"), attempt=self.proof.get("candidateAttempt"))
             require(self.proof["candidateVerification"]["audit_trusted_base"] != self.source,
                     "Parallel source cannot be its own trusted control baseline.")
-        verify_seev_host_browser_scope(self.expected, self.proof)
+        lane = self.proof.get('candidateVerification') or {}
+        guest_list = lane.get('head_branch') == GUEST_LIST_BRANCH
+        if not guest_list:
+            verify_seev_host_browser_scope(self.expected, self.proof)
         self.audit_raw = self.verify_dependency_audit()
         receipt = self.proof.get("dependencyAudit")
         require(type(receipt) is dict and receipt.get("status") in ("clean", "known-advisory-exception"),
@@ -6921,7 +6991,11 @@ class Deployment:
         changes = self.proof.get("changedFiles", [])
         require(isinstance(changes, list) and all(isinstance(name, str) for name in changes),
                 "Release changed-file manifest is invalid.")
-        if self.expected == SEEV_RELEASE_LIVE:
+        if guest_list:
+            verify_guest_list_host_scope(
+                self.expected, lane, changes, enable_crypto=self.enable_crypto,
+                enable_first_host=self.enable_first_host, recover_prepared=self.recover_prepared)
+        elif self.expected == SEEV_RELEASE_LIVE:
             require(len(changes) == len(set(changes))
                     and set(changes) == SEEV_RELEASE_DELTA | SEEV_RELEASE_CONTROLS
                     and not migration_plan(changes)

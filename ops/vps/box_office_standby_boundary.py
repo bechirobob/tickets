@@ -364,6 +364,18 @@ def allow_seev_verifier_cloudflare(root, *, repository, ref, event, before, head
     return False
 
 
+GUEST_LIST_MAIN = 'e9a0a48c85d3de5814a75d087caece96ddf9f5a4'
+GUEST_LIST_MAIN_TREE = '20cb95748731f7be417102463b3f3e8f936dcd8b'
+GUEST_LIST_SNAPSHOT = 'cd9203b1510faff5b950447ff39d65e553c3c362'
+GUEST_LIST_SNAPSHOT_TREE = '7fcc31e0a8ca2ffcead609f602e55b2fa5439ca8'
+GUEST_LIST_CONTROLS = frozenset({
+    'ops/vps/box_office_standby_boundary.py',
+    'ops/vps/code-release.py',
+    'ops/vps/test_code_release.py',
+    'ops/vps/test_yorkeway_release.py',
+})
+
+
 def main():
     try:
         context = dict(repository=os.environ['GITHUB_REPOSITORY'],
@@ -406,6 +418,11 @@ def main():
             allowed = allow_shuko_flyer_cloudflare(Path.cwd(), **context)
         if allowed:
             allowed = allow_seev_verifier_cloudflare(Path.cwd(), **context)
+        # Guest List controls follow the merged app, not historical standby families.
+        if allowed and 'styles/guest-list-experience.css' in tree(Path.cwd(), context['before']):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=GUEST_LIST_CONTROLS,
+                base=GUEST_LIST_MAIN, base_tree=GUEST_LIST_MAIN_TREE,
+                snapshot=GUEST_LIST_SNAPSHOT, snapshot_tree=GUEST_LIST_SNAPSHOT_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact VPS-only release; Cloudflare untouched.')

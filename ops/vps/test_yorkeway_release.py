@@ -242,7 +242,8 @@ class YorkewayStagedInventoryTests(unittest.TestCase):
                 # Mirror the exact current staged archive, including new retry controls.
                 raw = (ROOT / 'ops/vps/code-release.py').read_bytes()
                 operator = controls.release.hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
-                if operator == controls.SHUKO_FLYER_OPERATOR_BLOB or operator in controls.SEEV_FIXTURE_BY_OPERATOR:
+                if operator in (controls.SHUKO_FLYER_OPERATOR_BLOB, controls.GUEST_LIST_OPERATOR_BLOB,
+                                *controls.SEEV_FIXTURE_BY_OPERATOR):
                     names = set(controls.SHUKO_FLYER_ARCHIVE_PINS) | {'ops/vps/test_code_release.py'}
                 else:
                     names = (set(controls.DOWNLOAD_RETRY_STAGED_BASE) | controls.DOWNLOAD_RETRY_STAGED_ADDITIONS
@@ -491,7 +492,8 @@ class OwnerPushStagedInventoryTests(unittest.TestCase):
                 # Mirror the exact current staged archive, including new retry controls.
                 raw = (ROOT / 'ops/vps/code-release.py').read_bytes()
                 operator = controls.release.hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
-                if operator == controls.SHUKO_FLYER_OPERATOR_BLOB or operator in controls.SEEV_FIXTURE_BY_OPERATOR:
+                if operator in (controls.SHUKO_FLYER_OPERATOR_BLOB, controls.GUEST_LIST_OPERATOR_BLOB,
+                                *controls.SEEV_FIXTURE_BY_OPERATOR):
                     names = set(controls.SHUKO_FLYER_ARCHIVE_PINS) | {'ops/vps/test_code_release.py'}
                 else:
                     names = (set(controls.DOWNLOAD_RETRY_STAGED_BASE) | controls.DOWNLOAD_RETRY_STAGED_ADDITIONS
