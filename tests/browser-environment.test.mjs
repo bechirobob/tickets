@@ -116,6 +116,12 @@ test('privacy follow-up rejects a changed production identity and records both s
 test('ordinary deployment excludes only the finite reviewed tooling paths without changing its guards', () => {
   let currentWorkflow = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
   const gitBlob = bytes => createHash('sha1').update(`blob ${Buffer.byteLength(bytes)}\0`).update(bytes).digest('hex');
+  if (gitBlob(currentWorkflow) === 'ed39d4f2b0819059ada8168bf8e817c8f46a76d3') {
+    const seevStagingOverlay = /^      # Exact Seev staging helper files are release tooling, not a standby deployment\.\n(?:      - '\.github\/seev-hermes\/[^'\n]+'\n)+/m;
+    currentWorkflow = currentWorkflow.replace(seevStagingOverlay, '');
+    assert.equal(gitBlob(currentWorkflow), '4e9ba87690864aa823e7ee31b5730db60943aad3',
+      'Seev staging exclusions must leave the previous standby workflow byte-for-byte intact');
+  }
   const releaseToolingOverlay = "      # Release planning and VPS-only browser tooling must not deploy standby.\n      - '.github/workflows/browser-audit.yml'\n      - '.github/workflows/tickets-release-impact.yml'\n      - 'AGENTS.md'\n      - 'docs/reliability/tickets-release-impact.md'\n      - 'scripts/release-impact/release_impact.py'\n      - 'scripts/release-impact/report_release_impact.py'\n      - 'scripts/release-impact/test_release_impact.py'\n      - 'tests/test_tickets_release_impact_routing.py'\n";
   if (currentWorkflow.includes(releaseToolingOverlay)) {
     assert.equal(currentWorkflow.split(releaseToolingOverlay).length, 2);

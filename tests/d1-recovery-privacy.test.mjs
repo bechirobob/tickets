@@ -257,6 +257,12 @@ function restoreReviewedSeevPolicy(raw, reviewedBlob, priorBlob) {
 
 function restoreReviewedStandbyOverlay(raw) {
   if (gitBlob(raw) === priorRecoveryBlob) return raw;
+  if (gitBlob(raw) === 'ed39d4f2b0819059ada8168bf8e817c8f46a76d3') {
+    const seevStagingOverlay = /^      # Exact Seev staging helper files are release tooling, not a standby deployment\.\n(?:      - '\.github\/seev-hermes\/[^'\n]+'\n)+/m;
+    raw = raw.replace(seevStagingOverlay, '');
+    assert.equal(gitBlob(raw), '4e9ba87690864aa823e7ee31b5730db60943aad3',
+      'Seev staging exclusions must leave the previous standby workflow byte-for-byte intact');
+  }
   if (gitBlob(raw) === '4e9ba87690864aa823e7ee31b5730db60943aad3') {
     const releaseToolingOverlay = "      # Release planning and VPS-only browser tooling must not deploy standby.\n      - '.github/workflows/browser-audit.yml'\n      - '.github/workflows/tickets-release-impact.yml'\n      - 'AGENTS.md'\n      - 'docs/reliability/tickets-release-impact.md'\n      - 'scripts/release-impact/release_impact.py'\n      - 'scripts/release-impact/report_release_impact.py'\n      - 'scripts/release-impact/test_release_impact.py'\n      - 'tests/test_tickets_release_impact_routing.py'\n";
     assert.equal(raw.split(releaseToolingOverlay).length, 2);
