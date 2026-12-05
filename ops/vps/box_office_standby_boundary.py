@@ -372,6 +372,7 @@ GUEST_LIST_CONTROLS = frozenset({
     'ops/vps/box_office_standby_boundary.py',
     'ops/vps/code-release.py',
     'ops/vps/test_code_release.py',
+    'ops/vps/test_yorkeway_release.py',
 })
 
 
@@ -417,7 +418,8 @@ def main():
             allowed = allow_shuko_flyer_cloudflare(Path.cwd(), **context)
         if allowed:
             allowed = allow_seev_verifier_cloudflare(Path.cwd(), **context)
-        if allowed:
+        # Guest List controls follow the merged app, not historical standby families.
+        if allowed and 'styles/guest-list-experience.css' in tree(Path.cwd(), context['before']):
             allowed = allow_cloudflare(Path.cwd(), **context, controls=GUEST_LIST_CONTROLS,
                 base=GUEST_LIST_MAIN, base_tree=GUEST_LIST_MAIN_TREE,
                 snapshot=GUEST_LIST_SNAPSHOT, snapshot_tree=GUEST_LIST_SNAPSHOT_TREE)

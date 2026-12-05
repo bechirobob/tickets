@@ -5141,6 +5141,7 @@ GUEST_LIST_CONTROLS = frozenset({
     'ops/vps/box_office_standby_boundary.py',
     'ops/vps/code-release.py',
     'ops/vps/test_code_release.py',
+    'ops/vps/test_yorkeway_release.py',
 })
 # SHA-256 of the sorted, LF-terminated changed paths from live to the snapshot.
 # The independently reviewed control paths already differ in those trees.

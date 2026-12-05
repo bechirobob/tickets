@@ -4319,10 +4319,11 @@ SEEV_FIXTURE_BY_OPERATOR = {
     for variant in (SEEV_FIXTURE_CONTROLS, SEEV_RECOVERY_FIXTURE_CONTROLS,
                     SEEV_AUDIT_FIXTURE_CONTROLS, SEEV_CATALOGUE_FIXTURE_CONTROLS)
 }
-GUEST_LIST_OPERATOR_BLOB = 'f3e7a259104454a84749a66500363f9d77f8a618'
+GUEST_LIST_OPERATOR_BLOB = 'bf0ce6a0693bb45de4a2d8b8c4c884d93f50c1e2'
 GUEST_LIST_CONTROL_PINS = {
-    'ops/vps/box_office_standby_boundary.py': ('100644', '2236eebafdd8c10f6bc1a67e9de5635b210a345f'),
+    'ops/vps/box_office_standby_boundary.py': ('100644', '97163049e7e942fcb4791bea71f1e1c3bb4e46a4'),
     'ops/vps/code-release.py': ('100644', GUEST_LIST_OPERATOR_BLOB),
+    'ops/vps/test_yorkeway_release.py': ('100644', '7fa1024a412f25dbe3c29deca19f920b022ca2e7'),
 }
 
 
