@@ -4338,22 +4338,28 @@ SEEV_STAGE_TEST_PINS = {'.github/seev-hermes/recipient-20261202.pem': ('100644',
  '.github/workflows/tickets-code-release.yml': ('100644', 'ff615bf5a2740f3f7e0d830c0105b757638c0d3f'),
  'ops/vps/recovery_maintenance_test_support.py': ('100644', '82246545e2efd96a41b4fe2d3886b54d8aae8df8')}
 
+
+def flyer_fixture_tree(root, revision, tree):
+    if checkout_git(root, 'rev-parse', revision + '^{tree}').decode().strip() != tree:
+        raise AssertionError('Flyer test baseline differs')
+    entries = {}
+    for record in checkout_git(root, 'ls-tree', '-rz', '--full-tree', revision).split(b'\0'):
+        if record:
+            meta, name = record.split(b'\t', 1)
+            mode, kind, blob = meta.decode().split()
+            if kind != 'blob':
+                raise AssertionError('Unexpected flyer baseline entry')
+            entries[os.fsdecode(name)] = (mode, blob)
+    return entries
+
+
 def shuko_flyer_test_family(root, digest, *, seev_controls=None):
     pin = ('100644', digest(BOX_OFFICE_TEST_FILE.read_bytes()))
     test_path = 'ops/vps/test_code_release.py'
     controlled = {**SHUKO_FLYER_TEST_PINS, test_path: pin}
     if os.path.lexists(root/'package.json') or os.path.lexists(root/'app'):
-        base_rev = '85e31bfa3a1fc80142fa0646c7f75182318b7811'
-        if checkout_git(root, 'rev-parse', base_rev + '^{tree}').decode().strip() != '27b1be5b14f906d7cc9920ba7d6f7b779c3c192e':
-            raise AssertionError('Flyer test baseline differs')
-        base = {}
-        for record in checkout_git(root, 'ls-tree', '-rz', '--full-tree', base_rev).split(b'\0'):
-            if record:
-                meta, name = record.split(b'\t', 1)
-                mode, kind, blob = meta.decode().split()
-                if kind != 'blob':
-                    raise AssertionError('Unexpected flyer baseline entry')
-                base[os.fsdecode(name)] = (mode, blob)
+        base = flyer_fixture_tree(root, '85e31bfa3a1fc80142fa0646c7f75182318b7811',
+                                  '27b1be5b14f906d7cc9920ba7d6f7b779c3c192e')
         manifest = {}
         for record in checkout_git(root, 'ls-files', '--stage', '-z').split(b'\0'):
             if record:
@@ -4376,6 +4382,11 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None):
                 expected += ({**app, **SEEV_STAGE_TEST_PINS},)
         else:
             expected = (control, app, tooling)
+        if manifest not in expected and seev_controls is SEEV_CATALOGUE_FIXTURE_CONTROLS:
+            # Main after the Guest List merge and its staging-inventory test fixes.
+            guest_list = flyer_fixture_tree(root, 'e9a0a48c85d3de5814a75d087caece96ddf9f5a4',
+                                            '20cb95748731f7be417102463b3f3e8f936dcd8b')
+            expected += ({**guest_list, test_path: pin},)
         if manifest not in expected or checkout_git(root, 'ls-files', '--others', '--exclude-standard', '-z'):
             raise AssertionError('Flyer source has unreviewed changes')
     else:
