@@ -4342,6 +4342,19 @@ SEEV_WEBHOOK_STAGED_PINS = {name: pin for name, pin in SEEV_WEBHOOK_TEST_PINS.it
                            if name.startswith(('ops/vps/', '.github/workflows/'))}
 
 
+GUEST_LIST_VISUAL_TEST_PINS = {
+    '.github/workflows/guest-list-visual-linux.yml': ('100644', '09e50ab5cc0fb5575a5906b165329cde0306232a'),
+    'ops/vps/code-release.py': ('100644', '0a91a6929c24c08a88df5bc2a8c41e2068043277'),
+    'ops/vps/guest_list_visual_pins.py': ('100644', 'ce882242ac8c205b9e38acbaa46be36a8530f6ef'),
+    'ops/vps/guest_list_visual_release.py': ('100644', '5f22673fa684768fc9efe25f02220cf9510c23d2'),
+    'ops/vps/test_yorkeway_release.py': ('100644', '5fc6442f09726d4d2a85ccf7317afb0ed8f695cb'),
+    'tests/browser-environment.test.mjs': ('100644', '9c31b4b851e3484aec727e981c7f2fd3ea0e0d43'),
+}
+GUEST_LIST_VISUAL_OPERATOR_BLOB = GUEST_LIST_VISUAL_TEST_PINS['ops/vps/code-release.py'][1]
+GUEST_LIST_VISUAL_STAGED_PINS = {name: pin for name, pin in GUEST_LIST_VISUAL_TEST_PINS.items()
+                                if name.startswith('ops/vps/')}
+
+
 SEEV_STAGE_TEST_PINS = {'.github/seev-hermes/recipient-20261202.pem': ('100644', '446d62412be4fc754c3ef66315e4d443e3dd312d'),
  '.github/seev-hermes/rollback-rehearsal.patch': ('100644', '213a84bd97275655c6003c67317df4abd54b1c6d'),
  '.github/seev-hermes/stage_evidence.py': ('100644', 'cb642c44e58d34bc26908632fea3604af5ed5bb6'),
@@ -4375,7 +4388,7 @@ def flyer_fixture_tree(root, revision, tree):
 
 
 def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_controls=False,
-                            webhook_controls=False):
+                            webhook_controls=False, visual_controls=False):
     pin = ('100644', digest(BOX_OFFICE_TEST_FILE.read_bytes()))
     test_path = 'ops/vps/test_code_release.py'
     controlled = {**SHUKO_FLYER_TEST_PINS, test_path: pin}
@@ -4404,7 +4417,11 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
                 expected += ({**app, **SEEV_STAGE_TEST_PINS},)
         else:
             expected = (control, app, tooling)
-        if webhook_controls:
+        if visual_controls:
+            prior = flyer_fixture_tree(root, '3c79a4dfe801cb11b6b9b13b8ea011693645e7e2',
+                                       '0814993a41e0efb07fecf53c052215aca3ccfab6')
+            expected = ({**prior, **GUEST_LIST_VISUAL_TEST_PINS, test_path: pin},)
+        elif webhook_controls:
             prior = flyer_fixture_tree(root, 'ae01f156b61227080be839531e6d230edc19efeb',
                                        '11916f66254c401ad6e7b6eb7d6306a366b5aa5a')
             expected = ({**prior, **SEEV_WEBHOOK_TEST_PINS, test_path: pin},)
@@ -4436,6 +4453,8 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
             manifest.update(GUEST_LIST_CONTROL_PINS)
         if webhook_controls:
             manifest.update(SEEV_WEBHOOK_STAGED_PINS)
+        if visual_controls:
+            manifest.update(GUEST_LIST_VISUAL_STAGED_PINS)
         validate_staged_inventory(root, manifest)
     for name, (mode, blob) in manifest.items():
         path = root/name
@@ -4455,6 +4474,9 @@ def box_office_source_family(root):
     operator = root/'ops/vps/code-release.py'
     selected = (root/'ops/vps/test_code_release.py').resolve() == BOX_OFFICE_TEST_FILE
     operator_blob = digest(operator.read_bytes()) if operator.is_file() and not operator.is_symlink() else None
+    if operator_blob == GUEST_LIST_VISUAL_OPERATOR_BLOB:
+        return shuko_flyer_test_family(root, digest, seev_controls=SEEV_CATALOGUE_FIXTURE_CONTROLS,
+                                      webhook_controls=True, visual_controls=True)
     if operator_blob == SEEV_WEBHOOK_OPERATOR_BLOB:
         return shuko_flyer_test_family(root, digest, seev_controls=SEEV_CATALOGUE_FIXTURE_CONTROLS,
                                       webhook_controls=True)
@@ -15003,7 +15025,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (GUEST_LIST_VISUAL_OPERATOR_BLOB, SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'
@@ -18714,6 +18736,47 @@ class GuestListAdmissionTests(unittest.TestCase):
         ):
             with self.subTest(paths=len(paths), lane=lane, flags=flags), self.assertRaises(release.ReleaseError):
                 release.verify_guest_list_host_scope(release.SEEV_RELEASE_LIVE, lane, paths, **flags)
+
+
+class GuestListVisualAdmissionTests(unittest.TestCase):
+    def test_visual_release_requires_the_exact_code_only_candidate_and_owner_receipt(self):
+        changed = ['app/globals.css', 'components/EventCard.tsx']
+        delta = release.hashlib.sha256(('\n'.join(changed) + '\n').encode()).hexdigest()
+        expected = release.SEEV_WEBHOOK_SOURCE
+        source = release.GUEST_LIST_VISUAL_SOURCE
+        tree = release.GUEST_LIST_VISUAL_TREE
+        branch = release.GUEST_LIST_VISUAL_BRANCH
+        lane = dict(head_branch=branch, event='workflow_dispatch', schema='tickets-parallel-candidate/v2',
+                    workflow_blob=release.SEEV_RELEASE_BROWSER_WORKFLOW, audit_trusted_base=release.SEEV_RELEASE_LIVE)
+        approval = dict(pullRequest=496, reviewedHead='a' * 40, reviewer='bechirobob', mergeCommit='b' * 40)
+        proof = dict(candidateSha=source, sourceTree=tree, candidateTree=tree,
+                     candidateVerification=lane, guestListVisualApproval=approval)
+        flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared=False)
+
+        self.assertTrue(release.admitted_parallel_ref('workflow_dispatch', branch))
+        self.assertFalse(release.admitted_parallel_ref('push', branch))
+        with patch.object(release, 'GUEST_LIST_VISUAL_DELTA', delta):
+            release.verify_guest_list_visual_host_scope(expected, source, proof, changed[::-1], **flags)
+            for wrong_proof in (
+                dict(proof, candidateSha='0' * 40),
+                dict(proof, sourceTree='0' * 40),
+                dict(proof, candidateTree='0' * 40),
+                dict(proof, guestListVisualApproval=None),
+                dict(proof, guestListVisualApproval=dict(approval, reviewer='contributor')),
+                dict(proof, candidateVerification=dict(lane, event='push')),
+                dict(proof, candidateVerification=dict(lane, audit_trusted_base=expected)),
+                dict(proof, candidateVerification=dict(lane, workflow_blob='0' * 40)),
+            ):
+                with self.subTest(proof=wrong_proof), self.assertRaises(release.ReleaseError):
+                    release.verify_guest_list_visual_host_scope(expected, source, wrong_proof, changed, **flags)
+            with self.assertRaises(release.ReleaseError):
+                release.verify_guest_list_visual_host_scope(release.SEEV_RELEASE_LIVE, source, proof, changed, **flags)
+            for name in ('lib/seevplus.ts', 'drizzle/9999_other.sql', changed[0]):
+                with self.subTest(path=name), self.assertRaises(release.ReleaseError):
+                    release.verify_guest_list_visual_host_scope(expected, source, proof, changed + [name], **flags)
+            for key in flags:
+                with self.subTest(flag=key), self.assertRaises(release.ReleaseError):
+                    release.verify_guest_list_visual_host_scope(expected, source, proof, changed, **dict(flags, **{key: True}))
 
 
 if __name__ == "__main__":

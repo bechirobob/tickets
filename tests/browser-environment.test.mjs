@@ -116,6 +116,17 @@ test('privacy follow-up rejects a changed production identity and records both s
 test('ordinary deployment excludes only the finite reviewed tooling paths without changing its guards', () => {
   let currentWorkflow = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
   const gitBlob = bytes => createHash('sha1').update(`blob ${Buffer.byteLength(bytes)}\0`).update(bytes).digest('hex');
+  if (gitBlob(currentWorkflow) === 'f5e05f00a9029693061a706bccb6d9080869ac99') {
+    const webhookOperatorPaths = [
+      'ops/vps/seev_webhook_release.py',
+      'ops/vps/test_seev_webhook_admission.py',
+      'ops/vps/test_seev_webhook_release.py',
+      'docs/runbooks/seevplus.md',
+    ].map(path => `      - '${path}'\n`).join('');
+    assert.equal(currentWorkflow.split(webhookOperatorPaths).length, 2);
+    currentWorkflow = currentWorkflow.replace(webhookOperatorPaths, '');
+    assert.equal(gitBlob(currentWorkflow), 'ed39d4f2b0819059ada8168bf8e817c8f46a76d3');
+  }
   if (gitBlob(currentWorkflow) === 'ed39d4f2b0819059ada8168bf8e817c8f46a76d3') {
     const seevStagingOverlay = /^      # Exact Seev staging helper files are release tooling, not a standby deployment\.\n(?:      - '\.github\/seev-hermes\/[^'\n]+'\n)+/m;
     currentWorkflow = currentWorkflow.replace(seevStagingOverlay, '');

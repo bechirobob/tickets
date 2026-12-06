@@ -5241,6 +5241,38 @@ def verify_guest_list_host_scope(expected, lane, changed, *, enable_crypto, enab
             'Guest List cannot change payment settings or use recovery activation.')
 
 
+GUEST_LIST_VISUAL_BRANCH = 'release/guest-list-visual-runtime'
+GUEST_LIST_VISUAL_SOURCE = 'f9906db1ab30f77bdc1ff962c50ab2647b901bf2'
+GUEST_LIST_VISUAL_TREE = '530d114e7636c760be11003003c2cc016fa572b2'
+GUEST_LIST_VISUAL_DELTA = '4576aa2b03e1aeb0c2713d793202bf3ae63b135cb8ca134631b109ddfc16dbd4'
+
+
+def verify_guest_list_visual_host_scope(expected, source, proof, changed, *,
+                                        enable_crypto, enable_first_host, recover_prepared):
+    lane = proof.get('candidateVerification') or {}
+    inventory = '\n'.join(sorted(changed)) + '\n'
+    require(expected == SEEV_WEBHOOK_SOURCE and source == GUEST_LIST_VISUAL_SOURCE
+            and proof.get('candidateSha') == source
+            and proof.get('sourceTree') == proof.get('candidateTree') == GUEST_LIST_VISUAL_TREE
+            and hashlib.sha256(inventory.encode()).hexdigest() == GUEST_LIST_VISUAL_DELTA
+            and not migration_plan(changed)
+            and not (enable_crypto or enable_first_host or recover_prepared),
+            'Guest List visual release must match the pinned code-only candidate and live baseline.')
+    approval = proof.get('guestListVisualApproval')
+    require(type(approval) is dict and set(approval) == {'pullRequest', 'reviewedHead', 'reviewer', 'mergeCommit'}
+            and type(approval['pullRequest']) is int and 0 < approval['pullRequest'] < 10 ** 20
+            and approval['reviewer'] == 'bechirobob'
+            and all(isinstance(approval[key], str) and SHA.fullmatch(approval[key])
+                    for key in ('reviewedHead', 'mergeCommit')),
+            'Guest List visual release requires the independently reviewed and merged approval receipt.')
+    require(lane.get('schema') == 'tickets-parallel-candidate/v2'
+            and lane.get('head_branch') == GUEST_LIST_VISUAL_BRANCH
+            and lane.get('event') == 'workflow_dispatch'
+            and lane.get('workflow_blob') == SEEV_RELEASE_BROWSER_WORKFLOW
+            and lane.get('audit_trusted_base') == SEEV_RELEASE_LIVE,
+            'Guest List visual release requires the exact manually dispatched browser evidence.')
+
+
 def vetted_changes(expected, source, *, guest_list=False):
     subprocess.run(["git", "--no-replace-objects", "merge-base", "--is-ancestor", expected, source], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=git_environment(), timeout=60)
@@ -5595,7 +5627,8 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; only this reviewed release gains a manual ref.
-    return (branch == "improve/release-evidence-parallel-20261013"
+    return (branch == GUEST_LIST_VISUAL_BRANCH and event == "workflow_dispatch") or (
+            branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
 
@@ -7070,15 +7103,21 @@ class Deployment:
                     "Parallel source cannot be its own trusted control baseline.")
         lane = self.proof.get('candidateVerification') or {}
         guest_list = lane.get('head_branch') == GUEST_LIST_BRANCH
+        guest_list_visual = (self.expected == SEEV_WEBHOOK_SOURCE or self.source == GUEST_LIST_VISUAL_SOURCE
+                             or lane.get('head_branch') == GUEST_LIST_VISUAL_BRANCH)
+        if guest_list_visual:
+            verify_guest_list_visual_host_scope(
+                self.expected, self.source, self.proof, changes, enable_crypto=self.enable_crypto,
+                enable_first_host=self.enable_first_host, recover_prepared=self.recover_prepared)
         if not (guest_list or self.seev_webhook):
             verify_seev_host_browser_scope(self.expected, self.proof)
         self.audit_raw = self.verify_dependency_audit()
         receipt = self.proof.get("dependencyAudit")
         require(type(receipt) is dict and receipt.get("status") in ("clean", "known-advisory-exception"),
                 "Release dependency audit status is missing or unrecognized.")
-        if self.seev_webhook:
+        if self.seev_webhook or guest_list_visual:
             require(receipt["status"] == "clean" and receipt.get("npmExitCode") == 0,
-                    "Webhook cutover requires a clean dependency audit without exception.")
+                    "This code release requires a clean dependency audit without exception.")
         self.approval = None
         if receipt["status"] == "known-advisory-exception":
             self.approval = AuditReleaseApproval(self.journal.parent, self.proof, self.run_id, self.attempt)
@@ -7757,10 +7796,8 @@ class Deployment:
                 **({"seevWebhookVerified": True} if self.seev_webhook else {}),
                 **({"firstHostEnabledRequested": True} if self.enable_first_host else {})}
 
-    def verify_seev_webhook(self):
+    def verify_exact_archive(self):
         require(os.geteuid() == 0, "Root access required.")
-        require(self.seev_webhook and self.seev_webhook_secret is None,
-                "Webhook preflight does not accept a signing key.")
         with self.deployment_lock():
             self.preflight()
             with tarfile.open(self.archive, "r:gz") as archive:
@@ -7774,7 +7811,17 @@ class Deployment:
                     value = strict_json(stream.read())
                 require(isinstance(value, dict) and value.get("revision") == self.source and value.get("dirty") is False,
                         "Manifest does not identify a clean exact release.")
+
+    def verify_seev_webhook(self):
+        require(self.seev_webhook and self.seev_webhook_secret is None,
+                "Webhook preflight does not accept a signing key.")
+        self.verify_exact_archive()
         return {"verified": self.source, "previous": self.expected, "seevWebhookOnly": True}
+
+    def verify_guest_list_visual(self):
+        require(self.source == GUEST_LIST_VISUAL_SOURCE, "Guest List visual preflight requires the pinned source.")
+        self.verify_exact_archive()
+        return {"verified": self.source, "previous": self.expected, "guestListVisualOnly": True}
 
     def apply(self):
         require(os.geteuid() == 0, "Root access required.")
@@ -7810,7 +7857,8 @@ def main():
     apply = commands.add_parser("apply")
     webhook_apply = commands.add_parser("apply-seev-webhook")
     webhook_verify = commands.add_parser("verify-seev-webhook")
-    for deploy in (apply, webhook_apply, webhook_verify):
+    visual_verify = commands.add_parser("verify-guest-list-visual")
+    for deploy in (apply, webhook_apply, webhook_verify, visual_verify):
         for name in ("source", "expected", "run-id", "attempt", "archive", "provenance",
                      "archive-digest", "provenance-digest", "audit-report"):
             deploy.add_argument("--" + name, required=True)
@@ -7833,7 +7881,7 @@ def main():
                 if values["enable_first_host"]:
                     require(not values["enable_crypto"], "First host activation cannot be combined with crypto activation.")
                     values["first_host_account_id"] = first_host_account_from_stdin(sys.stdin.buffer)
-            else:
+            elif command in ("apply-seev-webhook", "verify-seev-webhook"):
                 values["seev_webhook"] = True
                 if command == "apply-seev-webhook":
                     values["seev_webhook_secret"] = seev_webhook_secret_from_stdin(sys.stdin.buffer)
@@ -7843,7 +7891,12 @@ def main():
             signal.signal(signal.SIGTERM, interrupted)
             signal.signal(signal.SIGINT, interrupted)
             deployment = Deployment(**values)
-            result = deployment.verify_seev_webhook() if command == "verify-seev-webhook" else deployment.apply()
+            if command == "verify-seev-webhook":
+                result = deployment.verify_seev_webhook()
+            elif command == "verify-guest-list-visual":
+                result = deployment.verify_guest_list_visual()
+            else:
+                result = deployment.apply()
             print(json.dumps(result, sort_keys=True))
     except BaseException as exc:
         # Do not print exception chains, commands, systemctl output or config values.

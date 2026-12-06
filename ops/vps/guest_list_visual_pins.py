@@ -1,0 +1,10 @@
+"""Immutable sources for the Guest List visual-only VPS release."""
+
+BASE = "640fcaf4d02de26ad468b0f6366db3d632432f1b"
+SOURCE = "f9906db1ab30f77bdc1ff962c50ab2647b901bf2"
+TREE = "530d114e7636c760be11003003c2cc016fa572b2"
+CANDIDATE_BRANCH = "release/guest-list-visual-runtime"
+BROWSER_BASE = "78799f643909452de46b36fb3c0e3c4b8c730382"
+LINUX_SHA = "2b32b5226eb199f16e1de83e32c0f7866b990160"
+LINUX_BRANCH = "checks/guest-list-visual-linux"
+LINUX_WORKFLOW = ".github/workflows/guest-list-visual-linux.yml"
