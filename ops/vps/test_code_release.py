@@ -4329,11 +4329,11 @@ GUEST_LIST_CONTROL_PINS = {
 
 SEEV_WEBHOOK_TEST_PINS = {
     '.github/workflows/deploy.yml': ('100644', 'f5e05f00a9029693061a706bccb6d9080869ac99'),
-    'docs/runbooks/seevplus.md': ('100644', '25317e6a034b46526810e0d1686d994cdb96dc7d'),
+    'docs/runbooks/seevplus.md': ('100644', '3629e1a3a1730882c61dcdb00f15c99778a935e2'),
     'ops/vps/code-release.py': ('100644', 'db056748cfd5d55d17bfa0523465d0fab49f7b01'),
     'ops/vps/recovery_maintenance_test_support.py': ('100644', '8dfd823e1ea3ba759e16810775810603d9210b0f'),
-    'ops/vps/seev_webhook_release.py': ('100644', '54e8b780119fcd8c652a3e140c00b7053c81db94'),
-    'ops/vps/test_seev_webhook_admission.py': ('100644', 'c6b4d9da787c5ec36ca8b866df93f29f7ae7c6b9'),
+    'ops/vps/seev_webhook_release.py': ('100644', '69a12d5fc77ff0e593f6de6f181585558e6cb617'),
+    'ops/vps/test_seev_webhook_admission.py': ('100644', 'c1622ef275948081b42e590a68b13e16c31f27e5'),
     'ops/vps/test_seev_webhook_release.py': ('100644', '23f4506c21b033fe54df7d4f92a3a328d060d8d0'),
     'ops/vps/test_yorkeway_release.py': ('100644', '888e16ceb740e73214ba97a5ac4f5c90d63a2507'),
 }

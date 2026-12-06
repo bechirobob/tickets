@@ -63,7 +63,8 @@ an older revision does not count. Wait for the exact candidate checks, then
 merge that approved release-control PR to main. Merging authorizes the
 operator; it does not restart the VPS.
 
-On the release workstation, fetch current main and the PR head. Run
+On the release workstation, fetch current main and the PR head. Use GitHub
+CLI 2.97 or newer to download the raw authenticated job logs. Run
 `python3 -IB ops/vps/seev_webhook_release.py --pr <PR> --apply <existing-env-file>`
 from the exact approved controls. The operator confirms the review and merged
 bytes again, authenticates both runs, and verifies the VPS preflight before
