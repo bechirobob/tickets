@@ -1024,6 +1024,52 @@ test('team invitations show delivery recovery and return acceptance to the assig
 });
 
 
+test('finance records a reviewed table capture refund from payment history', async ({ page }) => {
+  const providerReference = 'PAY-review-charge';
+  const reviewCapture = { transactionId: 'TX-review-charge', canRecord: true, remainingMinor: 4000,
+    refunds: [] as Array<{ id: string; caseReference: string; amountMinor: number }> };
+  const item = { id: 'review-order', reference: 'BCT-REVIEW-CAPTURE', eventSlug: 'after-dark-osu', eventTitle: 'Captured table deposit', ticketType: 'vip', unitQuantity: 1, quantity: 1,
+    totalAmountMinor: 10000, refundedAmountMinor: 0, currency: 'GHS', customerEmail: 'fixture@example.test', customerPhone: '',
+    status: 'payment_pending', paymentProvider: 'seevplus', paymentEnvironment: 'sandbox', createdAt: '2026-01-01T00:00:00.000Z',
+    paymentVerifiedAt: null, issuedTicketCount: 0, checkedInCount: 0, providerCases: [], installment: {
+      collectedMinor: 0, balanceMinor: 10000, charges: [{ id: 'review-charge', state: 'review', amountMinor: 4000, providerReference, reviewCapture }],
+    } };
+  const submissions: unknown[] = [];
+  await page.route(/https:\/\/(api\.paystack\.co|[^/]*seev[^/]*)(\/|$)/, route => route.abort());
+  await page.route('**/api/admin/orders**', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { orders: [item], total: 1, page: 1, pageSize: 10 } });
+    const body = route.request().postDataJSON();
+    submissions.push(body);
+    reviewCapture.remainingMinor = 0;
+    reviewCapture.refunds.push({ id: body.operationId, caseReference: body.caseReference, amountMinor: body.amountMinor });
+    return route.fulfill({ json: { result: 'provider_case_recorded' } });
+  });
+  await page.goto('/admin/orders');
+  const openHistory = async () => {
+    await page.getByRole('button', { name: `Open order ${item.reference}` }).click();
+    await page.getByText('Payment history', { exact: true }).click();
+  };
+  await openHistory();
+  await expect(page.getByText(/Captured, not credited/)).toBeVisible();
+  await page.getByRole('button', { name: 'Record charge refund' }).click();
+  const form = page.getByRole('region', { name: 'Record provider case' });
+  await expect(form.getByText(/PAY-review-charge, transaction TX-review-charge/)).toBeVisible();
+  const reference = form.getByLabel('Provider case or receipt reference');
+  await expect(reference).toBeFocused();
+  await reference.fill('REFUND-REVIEW-123');
+  await form.getByLabel('External refund amount (GHS)').fill('40.00');
+  await form.getByLabel('Completed at (your local time)').fill('2026-01-02T10:00');
+  await form.getByRole('checkbox', { name: /completed for this exact transaction/ }).check();
+  expect((await new AxeBuilder({ page }).include('.provider-tracking').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
+  await form.getByRole('button', { name: 'Save provider record' }).click();
+  await expect(page.getByText('Refund evidence saved. The charge remains in review.')).toBeVisible();
+  expect(submissions).toEqual([expect.objectContaining({ action: 'record_provider_case', orderId: item.id, chargeId: 'review-charge',
+    kind: 'refund', status: 'completed', amountMinor: 4000, caseReference: 'REFUND-REVIEW-123', confirmed: true })]);
+  await openHistory();
+  await expect(page.getByText(/Completed refund recorded:.*REFUND-REVIEW-123/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Record charge refund' })).toHaveCount(0);
+});
+
 test('provider records keep event scope and survive an uncertain save without claiming settlement', async ({ page }, info) => {
   const item = { id: 'provider-ui', reference: 'BCT-PROVIDER-UI', eventSlug: 'after-dark-osu', eventTitle: 'Provider evidence test', ticketType: 'general', unitQuantity: 1, quantity: 1, totalAmountMinor: 10000, refundedAmountMinor: 0, currency: 'GHS', customerEmail: 'guest@example.com', customerPhone: '233000000000', customerName: 'Test guest', status: 'paid', paymentProvider: 'paystack', providerStatus: 'success', providerReference: 'PROVIDER-REF', paymentEnvironment: 'production', failureReason: null, refundStatus: null, disputeStatus: null, createdAt: '2026-01-01T00:00:00.000Z', paidAt: '2026-01-01T00:01:00.000Z', paymentVerifiedAt: '2026-01-01T00:01:00.000Z', checkedInCount: 0, issuedTicketCount: 1, deliveryStatus: 'sent', providerCases: [] as Array<Record<string, unknown>> };
   const submissions: Array<Record<string, unknown>> = [];

@@ -2,7 +2,7 @@ import { test, expect } from "./analytics-fixture";
 import AxeBuilder from "@axe-core/playwright";
 import { captureConsentPreview } from "./booking-consent";
 
-test("SeevPlus stays compact and sends the selected provider without exposing credentials", async ({ page }) => {
+test("SeevPlus stays compact: MoMo uses SeevCash without a provider picker or exposed credentials", async ({ page }) => {
   test.skip(!test.info().config.configFile?.endsWith("playwright.seev.config.ts"), "Requires the isolated SeevPlus UI configuration.");
   let paymentRequests = 0;
   await page.route("**/api/payments/initialize", async (route) => {
@@ -67,8 +67,7 @@ test("SeevPlus stays compact and sends the selected provider without exposing cr
   expect(paymentRequests).toBe(0);
   await page.getByRole("radio", { name: "Mobile Money", exact: false }).check();
   const chooser = page.getByRole("group", { name: "Pay through" });
-  await expect(chooser).toBeVisible();
-  await chooser.getByRole("radio", { name: "SeevCash", exact: true }).check();
+  await expect(chooser).toHaveCount(0);
   await expect(page.getByRole("radiogroup", { name: "Choose mobile money service" })).toHaveCount(0);
   await expect(page.getByText("Choose your network and approve payment on SeevCash.")).toBeVisible();
   await page.getByRole("button", { name: /Pay with MoMo/ }).click();
@@ -95,10 +94,10 @@ test("SeevPlus stays compact and sends the selected provider without exposing cr
   await expect(page.getByLabel("Email address")).toHaveValue("test@example.com");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   expect(await page.content()).not.toContain("ui-test-only");
-  const a11y = await new AxeBuilder({ page }).include(".checkout-provider-choice").include(".checkout-consent").analyze();
+  const a11y = await new AxeBuilder({ page }).include(".payment-methods").include(".checkout-consent").analyze();
   expect(a11y.violations).toEqual([]);
   await page.screenshot({ path: `test-results/seevplus-${test.info().project.name}.png`, fullPage: true });
   await page.getByRole("radio", { name: "Card", exact: false }).first().check();
   await expect(chooser).toHaveCount(0);
-  await expect(page.getByText("Paystack handles your payment.")).toBeVisible();
+  await expect(page.getByText("Secure card checkout", { exact: true })).toBeVisible();
 });

@@ -60,6 +60,20 @@ test('two-step checkout preserves purchase limits, totals and tier changes', asy
   await continueButton.click();
   await expect(summary).toContainText('Admissions included 10');
   await expect(summary.locator('.checkout-final-total')).toHaveText('Total GH₵1,785');
+  if (process.env.BECORE_CHECKOUT_PREVIEW === 'ordinary') {
+    await expect(summary.getByRole('radio', { name: /Pay 40% now/ })).toHaveCount(0);
+  } else {
+    const full = summary.getByRole('radio', { name: 'Pay in full' });
+    const deposit = summary.getByRole('radio', { name: /Pay 40% now.*GH₵714/ });
+    await expect(full).toBeChecked();
+    await deposit.check();
+    await expect(summary).toContainText('Due today GH₵714');
+    await expect(summary).toContainText('Remaining GH₵1,071');
+    await expect(summary).toContainText('This deposit holds the table.');
+    await expect(page.getByRole('radio', { name: /Mobile Money/ })).toBeChecked();
+    await full.check();
+    await expect(summary).toContainText('Due today GH₵1,785');
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 

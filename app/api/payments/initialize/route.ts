@@ -1,14 +1,16 @@
 import { installmentSettings } from "../../../../lib/installment-settings";
-import { nextInstallmentMinor } from "../../../../lib/installment-policy";
+import { openTableBalanceDeadline } from "../../../../lib/event-table-payment-policy";
+import { nextInstallmentMinor, tableDepositMinor } from "../../../../lib/installment-policy";
 import { createInstallmentCheckout } from "../../../../lib/seev-installments";
 import { preparePlatformAnnouncementChoice } from "../../../../lib/platform-announcements";
 import { limitRequestBody } from '../../../../lib/request-body';
 import { couponQuote, couponUsage } from '../../../../lib/organizer-promotions';
-import { paystackAvailable, paystackEnvironment } from "../../../../lib/paystack-environment";
+import { paystackAvailable, paystackEnvironment, paystackMobileMoneyAllowed } from "../../../../lib/paystack-environment";
 import { registrationSettings, registrationsOpen } from "../../../../lib/registrations";
 import { createSeevCheckout, seevAvailable, seevCryptoAvailable, seevEnvironment } from "../../../../lib/seevplus";
 import { createSecureToken, hashToken, readAttendeeIdentity } from "../../../../lib/attendee-auth";
 import { resolveTicketSelection } from "../../../../lib/ticket-selection";
+import { isTableTier } from "../../../../lib/ticket-tiers";
 import { findCuratedEvent } from "../../../events";
 import { hashToken as hashStaffToken, mutationHasValidOrigin, requestMetadata, recordSecurityEvent } from "../../../../lib/admin-session";
 import { enforceRateLimit } from "../../../../lib/security-controls";
@@ -83,26 +85,48 @@ export async function POST(request: Request) {
   const registration = await registrationSettings(env.DB, eventSlug);
   if (!registration || registration.mode !== "paid" || !registrationsOpen(registration)) return Response.json({ error: "This event uses registration. Return to the event page to continue." }, { status: 409 });
   const installment = shukoPaystackLaunch ? null : await installmentSettings(env.DB,eventSlug);
+  const tableDeposit = !shukoPaystackLaunch && isTableTier(selection.tier);
+  const balanceDueAt = tableDeposit ? openTableBalanceDeadline(event.startsAt) : null;
   if (body.paymentChoice !== undefined && !["installment","balance"].includes(body.paymentChoice)) return Response.json({error:"Choose a payment option."},{status:400});
-  if (body.paymentChoice === "installment" && !installment) return Response.json({error:"Part payment is not available for this event."},{status:400});
-  if (installment && (body.paymentProvider !== "seevplus" || (body.paymentMethod ?? "mobile_money") !== "mobile_money")) return Response.json({error:"Use SeevCash MoMo for this event."},{status:400});
+  const wantsDeposit = body.paymentChoice === "installment";
+  if (wantsDeposit && !tableDeposit && !installment) return Response.json({error:"Part payment is only available for a table."},{status:400});
+  if (wantsDeposit && tableDeposit && !balanceDueAt) return Response.json({error:"Part payment is not available for this table."},{status:400});
+  if (wantsDeposit && tableDeposit && !seevAvailable(env, event.isTestEvent)) return Response.json({error:"SeevCash is not available for this table deposit yet."},{status:503});
+  const paymentMethod = body.paymentMethod ?? "mobile_money";
+  if (!["mobile_money", "card", "crypto"].includes(paymentMethod)) return Response.json({ error: "Choose an available payment method." }, { status: 400 });
+  // Keep the crypto integration exercised in the isolated test runtime but do
+  // not initialize any new crypto checkout in a customer-facing environment.
+  if (paymentMethod === "crypto" && env.ENVIRONMENT !== "test") return Response.json({ error: "USDC payment is turned off. Choose MoMo or card." }, { status: 400 });
   const paymentProvider = body.paymentProvider ?? "paystack";
   if (!["paystack", "seevplus"].includes(paymentProvider)) return Response.json({ error: "Choose an available payment provider." }, { status: 400 });
   if (paymentProvider === "seevplus" && !seevAvailable(env, event.isTestEvent)) return Response.json({ error: "SeevPlus is not available for this event yet." }, { status: 503 });
   if (paymentProvider === "seevplus" && !body.fullName?.trim()) return Response.json({ error: "Enter your full name before payment." }, { status: 400 });
-  const paymentMethod = body.paymentMethod ?? "mobile_money";
-  if (!["mobile_money", "card", "crypto"].includes(paymentMethod)) return Response.json({ error: "Choose an available payment method." }, { status: 400 });
+
+  if (wantsDeposit && (paymentProvider !== "seevplus" || paymentMethod !== "mobile_money")) return Response.json({error:"Use SeevCash MoMo for the table deposit."},{status:400});
+  if (!tableDeposit && installment && (paymentProvider !== "seevplus" || paymentMethod !== "mobile_money")) return Response.json({error:"Use SeevCash MoMo for this event."},{status:400});
+
   if (paymentProvider === "seevplus" && paymentMethod === "card") return Response.json({ error: "Choose Paystack for card payment." }, { status: 400 });
   if (paymentMethod === "crypto" && paymentProvider !== "seevplus") return Response.json({ error: "Choose SeevPlus for USDC payment." }, { status: 400 });
   if (paymentMethod === "crypto" && !seevCryptoAvailable(env, event.isTestEvent)) return Response.json({ error: "USDC payment is not available for this event yet. Choose another payment method." }, { status: 503 });
   const provider = paystackProviders[body.network as keyof typeof paystackProviders];
   if (paymentProvider === "paystack" && paymentMethod === "mobile_money" && !provider) return Response.json({ error: "Choose a supported mobile money network." }, { status: 400 });
 
-  const otherAttempt = await env.DB.prepare(`SELECT 1 AS found FROM orders WHERE event_slug = ? AND customer_email = ?
-    AND (payment_provider <> ? OR (payment_provider = 'seevplus' AND payment_channel <> ?))
-    AND status IN ('payment_pending', 'expired') LIMIT 1`)
-    .bind(eventSlug, email, paymentProvider, paymentMethod).first();
-  if (otherAttempt) return Response.json({ error: "Your payment with another method or provider is still pending. Check that payment before switching." }, { status: 409 });
+  const pendingTableTier = tableDeposit ? selection.tier.recordId : null;
+  const unresolvedPayment = `previous.customer_email = ? AND (
+    (previous.status IN ('payment_pending', 'expired') AND
+      (previous.payment_provider <> ? OR (previous.payment_provider = 'seevplus' AND previous.payment_channel <> ?)))
+    OR (previous.ticket_tier_id = ? AND previous.status IN ('payment_pending', 'expired', 'part_paid'))
+  )`;
+  const unresolvedArgs = [email, paymentProvider, paymentMethod, pendingTableTier] as const;
+  const hasUnresolvedPayment = () => env.DB.prepare(`SELECT 1 AS found FROM orders previous
+    WHERE previous.event_slug = ? AND ${unresolvedPayment} LIMIT 1`).bind(eventSlug, ...unresolvedArgs).first();
+  const unresolvedMessage = tableDeposit ? "This table already has an unresolved payment. Check My Nights or contact support before paying again."
+    : "Your payment with another method or provider is still pending. Check that payment before switching.";
+  if (await hasUnresolvedPayment()) return Response.json({ error: unresolvedMessage }, { status: 409 });
+  if (!shukoPaystackLaunch && paymentProvider === "paystack" && paymentMethod === "mobile_money"
+    && (seevAvailable(env, event.isTestEvent) || !paystackMobileMoneyAllowed(env, event.isTestEvent))) {
+    return Response.json({ error: "Use SeevCash for mobile money." }, { status: 400 });
+  }
 
   const requestedPromoterCode = body.promoterCode?.trim().toUpperCase().replace(/[^A-Z0-9_-]/gu, "").slice(0, 32) ?? "";
   const promoter = requestedPromoterCode ? await env.DB.prepare(`SELECT code,commission_bps AS commissionBps FROM event_promoter_codes WHERE event_slug = ? AND code = ? AND status = 'active' LIMIT 1`)
@@ -110,7 +134,8 @@ export async function POST(request: Request) {
   if (paymentProvider === "paystack" && !paystackAvailable(env,event.isTestEvent)) return Response.json({error:"Paystack isn't taking payments for this event yet. Choose another available method."},{status:503});
   const now = new Date();
   const createdAt = now.toISOString();
-  const expiresAt = new Date(now.getTime() + RESERVATION_MINUTES * 60 * 1000).toISOString();
+  const holdUntil = now.getTime() + RESERVATION_MINUTES * 60 * 1000;
+  const expiresAt = new Date(wantsDeposit && balanceDueAt ? Math.min(holdUntil, Date.parse(balanceDueAt)) : holdUntil).toISOString();
   // Availability checks already exclude expired holds. Global expiry/cleanup is
   // performed by the scheduled worker, not repeated by every buyer in a burst.
   const feeBasisPoints = event.bookingFeeBasisPoints;
@@ -119,6 +144,10 @@ export async function POST(request: Request) {
   catch(error){ return Response.json({error:error instanceof Error?error.message:'This code is unavailable.'},{status:400}); }
   const {faceAmountMinor,bookingFeeMinor,totalAmountMinor,couponId,discountMinor}=quote;
   if (body.expectedTotalMinor !== undefined && body.expectedTotalMinor !== totalAmountMinor) return Response.json({ error: "The total changed. Review the updated booking fee before continuing.", feeBasisPoints, retryable: true }, { status: 409 });
+  const depositStep = tableDeposit ? (wantsDeposit ? tableDepositMinor(totalAmountMinor) : 0) : installment?.stepMinor ?? 0;
+  if (wantsDeposit && !depositStep) return Response.json({error:"Part payment is not available for this total."},{status:400});
+  const installmentChargeId = depositStep ? crypto.randomUUID() : null;
+  const installmentAmount = installmentChargeId ? nextInstallmentMinor(totalAmountMinor,0,depositStep,body.paymentChoice ?? "balance") : null;
   const id = crypto.randomUUID();
   if (attemptHash) {
     const claimed = await env.DB.prepare("INSERT OR IGNORE INTO payment_attempts (key_hash, request_hash, order_id, created_at) VALUES (?, ?, ?, ?)").bind(attemptHash, requestHash, id, createdAt).run();
@@ -132,8 +161,6 @@ export async function POST(request: Request) {
   const origin = new URL(request.url).origin;
   const claimToken = createSecureToken();
   const claimTokenHash = await hashToken(claimToken);
-  const installmentChargeId=installment ? crypto.randomUUID() : null;
-  const installmentAmount=installment ? nextInstallmentMinor(totalAmountMinor,0,installment.stepMinor,body.paymentChoice ?? 'balance') : null;
   const installmentReturnPath=`/payment/return?reference=${encodeURIComponent(reference)}&claim=${encodeURIComponent(claimToken)}`;
 
   const identity = await readAttendeeIdentity(env.DB, request.headers.get('cookie'));
@@ -161,9 +188,7 @@ export async function POST(request: Request) {
         AND (COALESCE(tier.sales_close_at, event.sales_close_at, event.starts_at) > ?)
         AND event.starts_at > ?
         AND (? IS NULL OR EXISTS (SELECT 1 FROM event_coupons c WHERE c.id=? AND c.status='active' AND c.starts_at<=? AND c.expires_at>? AND ${couponUsage}<c.max_uses))
-        AND NOT EXISTS (SELECT 1 FROM orders previous WHERE previous.event_slug = event.slug
-          AND previous.customer_email = ? AND (previous.payment_provider <> ? OR (previous.payment_provider = 'seevplus' AND previous.payment_channel <> ?))
-          AND previous.status IN ('payment_pending', 'expired'))
+        AND NOT EXISTS (SELECT 1 FROM orders previous WHERE previous.event_slug = event.slug AND ${unresolvedPayment})
         AND (
           SELECT COALESCE(SUM(existing.admission_count), 0)
           FROM inventory_reservations existing
@@ -174,7 +199,7 @@ export async function POST(request: Request) {
       id, selection.unitQuantity, selection.ticketCount, expiresAt, createdAt, createdAt,
       eventSlug, selection.tier.recordId, selection.tier.id, createdAt, offer?.id ?? null, offer?.id ?? null,
       offer?.id ?? null, offer?.id ?? null, createdAt,
-      createdAt, createdAt, createdAt, couponId, couponId, createdAt, createdAt, createdAt, email, paymentProvider, paymentMethod, createdAt, selection.ticketCount,
+      createdAt, createdAt, createdAt, couponId, couponId, createdAt, createdAt, createdAt, ...unresolvedArgs, createdAt, selection.ticketCount,
     ),
     env.DB.prepare(`
       INSERT INTO orders (
@@ -192,10 +217,10 @@ export async function POST(request: Request) {
       paymentMethod === "card" ? "card" : paymentProvider === "seevplus" ? paymentMethod : `mobile_money:${body.network}`, paymentProvider, paymentProvider === "seevplus" ? seevEnvironment(env) : paystackEnvironment(env.PAYSTACK_SECRET_KEY), expiresAt, createdAt, promoter?.code ?? null, offer?.id ?? null, createdAt, couponId, discountMinor, promoter?.commissionBps ?? 0, id,
     ),
     env.DB.prepare("UPDATE orders SET announcements_opt_in=?,checkout_attendee_id=? WHERE id=?").bind(body.announcementsOptIn === true ? 1 : 0,checkoutAttendeeId,id),
-    ...(installment ? [
+    ...(installmentChargeId ? [
       env.DB.prepare(`INSERT INTO installment_plans(order_id,buyer_email,provider,environment,settlement_snapshot_json,currency,total_minor,step_minor,created_at)
         SELECT id,customer_email,'seevplus',payment_environment,?,'GHS',total_amount_minor,?,? FROM orders WHERE id=?`)
-        .bind(JSON.stringify({provider:'seevplus',environment:seevEnvironment(env),faceAmountMinor,bookingFeeMinor,totalAmountMinor}),installment.stepMinor,createdAt,id),
+        .bind(JSON.stringify({provider:'seevplus',environment:seevEnvironment(env),faceAmountMinor,bookingFeeMinor,totalAmountMinor,...(balanceDueAt ? {tableBalanceDueAt:balanceDueAt} : {})}),depositStep,createdAt,id),
       env.DB.prepare(`INSERT INTO installment_charges(id,order_id,idempotency_hash,request_hash,amount_minor,state,created_at)
         SELECT ?,order_id,?,?,?,'pending',? FROM installment_plans WHERE order_id=?`)
         .bind(installmentChargeId,await hashToken(`initial:${id}`),requestHash,installmentAmount,createdAt,id),
@@ -214,6 +239,7 @@ export async function POST(request: Request) {
   ]);
 
   if (reservation.meta.changes !== 1) {
+    if (await hasUnresolvedPayment()) return finish({ error: unresolvedMessage }, 409);
     return finish({ error: "Those admissions or discount uses were just reserved. Refresh the event and review your code.", retryable: true }, 409);
   }
   await recordPolicyConsents({
@@ -243,7 +269,7 @@ export async function POST(request: Request) {
     reservationExpiresAt: expiresAt,
   };
 
-  if (installment && installmentChargeId) {
+  if (installmentChargeId) {
     try {
       const authorizationUrl=await createInstallmentCheckout(env.DB,installmentChargeId,env);
       return finish({authorizationUrl,reference,reservationExpiresAt:expiresAt,amountDueMinor:installmentAmount,totalAmountMinor});
