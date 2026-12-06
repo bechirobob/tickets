@@ -4,10 +4,11 @@ import { installmentSummary, nextInstallmentMinor } from './installment-policy';
 export async function readInstallmentBalance(db: D1Database, orderId: string) {
   const plan = await db.prepare(`SELECT p.total_minor AS totalMinor,p.step_minor AS stepMinor,
     p.buyer_email AS buyerEmail,p.environment,p.currency,
-    COALESCE(SUM(CASE WHEN c.state='confirmed' THEN c.amount_minor ELSE 0 END),0) AS collectedMinor
+    COALESCE(SUM(CASE WHEN c.state='confirmed' THEN c.amount_minor ELSE 0 END),0) AS collectedMinor,
+    CASE WHEN json_valid(p.settlement_snapshot_json) THEN json_extract(p.settlement_snapshot_json,'$.tableBalanceDueAt') END AS balanceDueAt
     FROM installment_plans p LEFT JOIN installment_charges c ON c.order_id=p.order_id
     WHERE p.order_id=? GROUP BY p.order_id`).bind(orderId).first<{
-      totalMinor:number;stepMinor:number;buyerEmail:string;environment:string;currency:string;collectedMinor:number;
+      totalMinor:number;stepMinor:number;buyerEmail:string;environment:string;currency:string;collectedMinor:number;balanceDueAt:string|null;
     }>();
   return plan ? { ...plan, ...installmentSummary(plan.totalMinor,plan.collectedMinor) } : null;
 }
@@ -26,6 +27,7 @@ export async function reserveInstallmentCharge(db:D1Database,input:{orderId:stri
     if(existing.orderId!==input.orderId || existing.requestHash!==input.requestHash) throw new Error('Payment attempt does not match.');
     return existing;
   }
+  if (balance.balanceDueAt && Date.now() >= Date.parse(balance.balanceDueAt)) throw new Error('This table balance needs staff review.');
   const amountMinor=nextInstallmentMinor(balance.totalMinor,balance.collectedMinor,balance.stepMinor,input.choice);
   const now=new Date().toISOString();
   const statements:D1PreparedStatement[]=[db.prepare(`INSERT INTO installment_charges(id,order_id,idempotency_hash,request_hash,amount_minor,state,created_at)

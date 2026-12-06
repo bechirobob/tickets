@@ -3,9 +3,12 @@
  * Safe to retry after a webhook/poll crash between credit and entitlement work.
  */
 export async function fulfillInstallmentEntitlements(db: D1Database, orderId: string) {
-  const order = await db.prepare(`SELECT o.quantity FROM orders o JOIN installment_plans p ON p.order_id=o.id WHERE o.id=?`).bind(orderId).first<{quantity:number}>();
+  const order = await db.prepare(`SELECT o.quantity,
+    CASE WHEN json_valid(p.settlement_snapshot_json) THEN json_extract(p.settlement_snapshot_json,'$.tableBalanceDueAt') END AS balanceDueAt
+    FROM orders o JOIN installment_plans p ON p.order_id=o.id WHERE o.id=?`).bind(orderId).first<{quantity:number;balanceDueAt:string|null}>();
   if (!order) return { result: 'unknown_order' as const, orderId };
   const now=new Date().toISOString();
+  const ticketStatus = order.balanceDueAt ? "('paid')" : "('part_paid','paid')";
   const collected=`COALESCE((SELECT SUM(c.amount_minor) FROM installment_charges c WHERE c.order_id=orders.id AND c.state='confirmed'),0)`;
   const statements: D1PreparedStatement[]=[
     db.prepare(`UPDATE inventory_reservations SET status='consumed',updated_at=?
@@ -33,13 +36,13 @@ export async function fulfillInstallmentEntitlements(db: D1Database, orderId: st
   for(let admission=1;admission<=order.quantity;admission++){
     const id=crypto.randomUUID();
     statements.push(db.prepare(`INSERT OR IGNORE INTO tickets(id,order_id,event_slug,ticket_type,admission_number,qr_token_hash,status,issued_at)
-      SELECT ?,id,event_slug,ticket_type,?,?,'issued',? FROM orders WHERE id=? AND status IN ('part_paid','paid')
+      SELECT ?,id,event_slug,ticket_type,?,?,'issued',? FROM orders WHERE id=? AND status IN ${ticketStatus}
       AND EXISTS(SELECT 1 FROM inventory_reservations r WHERE r.order_id=orders.id AND r.status='consumed')`).bind(id,admission,`unissued-${id}`,now,orderId));
   }
   statements.push(db.prepare(`INSERT OR IGNORE INTO ticket_assignments(ticket_id,attendee_id,assigned_by,status,assigned_at)
     SELECT t.id,o.checkout_attendee_id,'checkout:'||o.id,'active',? FROM tickets t JOIN orders o ON o.id=t.order_id
     JOIN attendee_profiles p ON p.id=o.checkout_attendee_id AND p.status='active'
-    WHERE o.id=? AND o.status IN ('part_paid','paid') AND t.status IN ('issued','checked_in')`).bind(now,orderId));
+    WHERE o.id=? AND o.status IN ${ticketStatus} AND t.status IN ('issued','checked_in')`).bind(now,orderId));
   await db.batch(statements);
   const current=await db.prepare('SELECT status FROM orders WHERE id=?').bind(orderId).first<{status:string}>();
   const result=current?.status==='paid'?'paid':current?.status==='part_paid'?'part_paid':current?.status==='requires_refund'?'requires_refund':'not_fulfilled';

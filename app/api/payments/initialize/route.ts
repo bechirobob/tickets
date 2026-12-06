@@ -47,8 +47,8 @@ export async function POST(request: Request) {
   if (body.acceptedPolicies !== true) return Response.json({ error: "Accept the ticket, refund and privacy terms before payment." }, { status: 400 });
   const eventSlug = body.eventSlug?.trim() ?? "";
   const shukoPaystackLaunch = eventSlug === "shuko-clubhouse";
-  if (shukoPaystackLaunch && body.paymentMethod === "crypto") {
-    return Response.json({ error: "Choose Paystack card or SeevCash MoMo for Shuko Clubhouse." }, { status: 400, headers: { "cache-control": "no-store" } });
+  if (shukoPaystackLaunch && ((body.paymentProvider ?? "paystack") !== "paystack" || body.paymentMethod === "crypto")) {
+    return Response.json({ error: "Choose Paystack MoMo or card for Shuko Clubhouse." }, { status: 400, headers: { "cache-control": "no-store" } });
   }
   const { env } = await import("cloudflare:workers");
   const metadata = requestMetadata(request);
@@ -84,11 +84,13 @@ export async function POST(request: Request) {
   if (!event || !selection) return Response.json({ error: "That ticket tier is unavailable. Refresh the page and choose an available ticket." }, { status: 400 });
   const registration = await registrationSettings(env.DB, eventSlug);
   if (!registration || registration.mode !== "paid" || !registrationsOpen(registration)) return Response.json({ error: "This event uses registration. Return to the event page to continue." }, { status: 409 });
-  const installment = await installmentSettings(env.DB,eventSlug);
-  const tableDeposit = isTableTier(selection.tier);
+  const installment = shukoPaystackLaunch ? null : await installmentSettings(env.DB,eventSlug);
+  const tableDeposit = !shukoPaystackLaunch && isTableTier(selection.tier);
+  const balanceDueAt = tableDeposit && event.startsAt && Date.parse(event.startsAt) > Date.now() ? event.startsAt : null;
   if (body.paymentChoice !== undefined && !["installment","balance"].includes(body.paymentChoice)) return Response.json({error:"Choose a payment option."},{status:400});
   const wantsDeposit = body.paymentChoice === "installment";
   if (wantsDeposit && !tableDeposit && !installment) return Response.json({error:"Part payment is only available for a table."},{status:400});
+  if (wantsDeposit && tableDeposit && !balanceDueAt) return Response.json({error:"Part payment is not available for this table."},{status:400});
   if (wantsDeposit && tableDeposit && !seevAvailable(env, event.isTestEvent)) return Response.json({error:"SeevCash is not available for this table deposit yet."},{status:503});
   const paymentProvider = body.paymentProvider ?? "paystack";
   if (!["paystack", "seevplus"].includes(paymentProvider)) return Response.json({ error: "Choose an available payment provider." }, { status: 400 });
@@ -205,7 +207,7 @@ export async function POST(request: Request) {
     ...(creatingDeposit || installment ? [
       env.DB.prepare(`INSERT INTO installment_plans(order_id,buyer_email,provider,environment,settlement_snapshot_json,currency,total_minor,step_minor,created_at)
         SELECT id,customer_email,'seevplus',payment_environment,?,'GHS',total_amount_minor,?,? FROM orders WHERE id=?`)
-        .bind(JSON.stringify({provider:'seevplus',environment:seevEnvironment(env),faceAmountMinor,bookingFeeMinor,totalAmountMinor}),depositStep,createdAt,id),
+        .bind(JSON.stringify({provider:'seevplus',environment:seevEnvironment(env),faceAmountMinor,bookingFeeMinor,totalAmountMinor,...(creatingDeposit && balanceDueAt ? {tableBalanceDueAt:balanceDueAt} : {})}),depositStep,createdAt,id),
       env.DB.prepare(`INSERT INTO installment_charges(id,order_id,idempotency_hash,request_hash,amount_minor,state,created_at)
         SELECT ?,order_id,?,?,?,'pending',? FROM installment_plans WHERE order_id=?`)
         .bind(installmentChargeId,await hashToken(`initial:${id}`),requestHash,installmentAmount,createdAt,id),
