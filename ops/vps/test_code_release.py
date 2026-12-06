@@ -4310,6 +4310,19 @@ SEEV_CATALOGUE_FIXTURE_APP = {
     'tests/e2e/shuko-catalogue-lock.ts': ('100644', '80dac80f6c74028d8fb10e35b2fef2cc790ea2f9'),
     'tests/e2e/shuko-checkout-flyer.spec.ts': ('100644', '4b9d539d62e58ea1cf2e36d5b9863604c05a0473'),
 }
+SEEV_FORWARD_FIXTURE_CONTROLS = {
+    **SEEV_CATALOGUE_FIXTURE_CONTROLS,
+    'ops/vps/box_office_standby_boundary.py': ('100644', 'e3e797f1b6f59a1c577eae399b599824e21ce993'),
+    'ops/vps/code-release.py': ('100644', '896f65a27261f8ec4deedd2cd4071c9f5f7fcf88'),
+}
+SEEV_FORWARD_FIXTURE_APP = {
+    'app/api/customer/session/route.ts': ('100644', 'e9288ed347eb776c89145ccdb19130348df363d1'),
+    'app/api/payments/initialize/route.ts': ('100644', 'f797c08fac749636489c6fb64ae179598ff5bc06'),
+    'lib/seev-installments.ts': ('100644', 'e4a43bc45d32ad3d91ee5f2bf1f2d1ab779c8f39'),
+    'lib/seevplus.ts': ('100644', '197d40ca8f6f24ad6940757d9a444992e69f1349'),
+    'tests/seev-installments.test.ts': ('100644', 'c6ffd2ebfb12dc4aa025bda2c7ccef7e0f7531ee'),
+    'tests/seevplus.test.ts': ('100644', 'ec366af7a4bf7a45a591ec2928020c0bf02755a3'),
+}
 SEEV_APP_BY_OPERATOR = {
     SEEV_AUDIT_FIXTURE_CONTROLS['ops/vps/code-release.py'][1]: SEEV_AUDIT_FIXTURE_APP,
     SEEV_CATALOGUE_FIXTURE_CONTROLS['ops/vps/code-release.py'][1]: SEEV_CATALOGUE_FIXTURE_APP,
@@ -4317,7 +4330,8 @@ SEEV_APP_BY_OPERATOR = {
 SEEV_FIXTURE_BY_OPERATOR = {
     variant['ops/vps/code-release.py'][1]: variant
     for variant in (SEEV_FIXTURE_CONTROLS, SEEV_RECOVERY_FIXTURE_CONTROLS,
-                    SEEV_AUDIT_FIXTURE_CONTROLS, SEEV_CATALOGUE_FIXTURE_CONTROLS)
+                    SEEV_AUDIT_FIXTURE_CONTROLS, SEEV_CATALOGUE_FIXTURE_CONTROLS,
+                    SEEV_FORWARD_FIXTURE_CONTROLS)
 }
 GUEST_LIST_OPERATOR_BLOB = 'bf0ce6a0693bb45de4a2d8b8c4c884d93f50c1e2'
 GUEST_LIST_CONTROL_PINS = {
@@ -4386,6 +4400,9 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
             expected = (controls, app)
             if seev_controls is SEEV_CATALOGUE_FIXTURE_CONTROLS:
                 expected += ({**app, **SEEV_STAGE_TEST_PINS},)
+            if seev_controls is SEEV_FORWARD_FIXTURE_CONTROLS:
+                forward = {**controls, **SEEV_CATALOGUE_FIXTURE_APP, **SEEV_STAGE_TEST_PINS}
+                expected = (forward, {**forward, **SEEV_FORWARD_FIXTURE_APP})
         else:
             expected = (control, app, tooling)
         if guest_list_controls:
@@ -4409,7 +4426,8 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
                 manifest[name] = TICKETS_TOOLING_OVERLAY[name]
         if seev_controls is not None:
             manifest.update(seev_controls)
-        if seev_controls is SEEV_CATALOGUE_FIXTURE_CONTROLS and digest((root/deploy).read_bytes()) == SEEV_STAGE_TEST_PINS[deploy][1]:
+        if (seev_controls in (SEEV_CATALOGUE_FIXTURE_CONTROLS, SEEV_FORWARD_FIXTURE_CONTROLS)
+                and digest((root/deploy).read_bytes()) == SEEV_STAGE_TEST_PINS[deploy][1]):
             manifest.update({name: pin for name, pin in SEEV_STAGE_TEST_PINS.items() if name in manifest})
         if guest_list_controls:
             manifest.update(GUEST_LIST_CONTROL_PINS)

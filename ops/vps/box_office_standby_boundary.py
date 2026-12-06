@@ -300,32 +300,22 @@ def allow_shuko_flyer_cloudflare(root, *, repository, ref, event, before, head):
 
 
 # One exact VPS-only SeevCash verifier release. Not a provider routing change.
-SEEV_RELEASE_MAIN = 'd2178a7a06b38e249d25aaee2120ed9c24652064'
-SEEV_RELEASE_MAIN_TREE = '01068b5b7e2254df27cb1b563856facced5c4397'
-SEEV_RELEASE_SNAPSHOT = '5cc430ecca63617c20e41672cbe511586ebf9d73'
-SEEV_RELEASE_TREE = 'a0ee4f5c58c1c98a8d9148ba8409c399e19a8eff'
+SEEV_RELEASE_MAIN = 'afa729c23a415304e744947cd7590485a0a960ec'
+SEEV_RELEASE_MAIN_TREE = '41d828cdaedb92b2b8a2915615888fd4cf054d3d'
+SEEV_RELEASE_SNAPSHOT = 'b17f1af4931d3860dcf78e02c7f5f4a67d026c5a'
+SEEV_RELEASE_TREE = '3571cba15a721aa53bd699cd0506747d84a40309'
 SEEV_RELEASE_CONTROLS = frozenset({
-    'tests/d1-recovery-privacy.test.mjs',
     'ops/vps/box_office_standby_boundary.py',
     'ops/vps/code-release.py',
-    'ops/vps/test_box_office_standby_boundary.py',
     'ops/vps/test_code_release.py',
-    'ops/vps/test_yorkeway_release.py',
 })
 SEEV_RELEASE_APP = frozenset({
-    'docs/runbooks/seevplus.md',
+    'app/api/customer/session/route.ts',
+    'app/api/payments/initialize/route.ts',
+    'lib/seev-installments.ts',
     'lib/seevplus.ts',
-    'package-lock.json',
-    'package.json',
-    'runtime/vps/package.json',
-    'tests/e2e/my-nights-studio.spec.ts',
-    'tests/e2e/shuko-announcement.spec.ts',
-    'tests/e2e/shuko-catalogue-lock.ts',
-    'tests/e2e/shuko-checkout-flyer.spec.ts',
-    'tests/repository-boundaries.test.mjs',
+    'tests/seev-installments.test.ts',
     'tests/seevplus.test.ts',
-    'tests/tooling-glob.test.mjs',
-    'vendor/minimatch-compat/package.json',
 })
 
 

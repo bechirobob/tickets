@@ -5049,32 +5049,47 @@ def reviewed_application_blobs(expected, source):
 
 
 # One exact VPS-only SeevCash verifier release. Not a provider routing change.
-SEEV_RELEASE_MAIN = 'd2178a7a06b38e249d25aaee2120ed9c24652064'
-SEEV_RELEASE_MAIN_TREE = '01068b5b7e2254df27cb1b563856facced5c4397'
-SEEV_RELEASE_SNAPSHOT = '5cc430ecca63617c20e41672cbe511586ebf9d73'
-SEEV_RELEASE_TREE = 'a0ee4f5c58c1c98a8d9148ba8409c399e19a8eff'
+SEEV_RELEASE_MAIN = 'afa729c23a415304e744947cd7590485a0a960ec'
+SEEV_RELEASE_MAIN_TREE = '41d828cdaedb92b2b8a2915615888fd4cf054d3d'
+SEEV_RELEASE_SNAPSHOT = 'b17f1af4931d3860dcf78e02c7f5f4a67d026c5a'
+SEEV_RELEASE_TREE = '3571cba15a721aa53bd699cd0506747d84a40309'
 SEEV_RELEASE_CONTROLS = frozenset({
-    'tests/d1-recovery-privacy.test.mjs',
     'ops/vps/box_office_standby_boundary.py',
     'ops/vps/code-release.py',
-    'ops/vps/test_box_office_standby_boundary.py',
     'ops/vps/test_code_release.py',
-    'ops/vps/test_yorkeway_release.py',
 })
 SEEV_RELEASE_BRANCH = 'release/seev-hermes-verifier-20261201'
 SEEV_RELEASE_BROWSER_WORKFLOW = '9437b186644e1b44820fd7ae02bd4a129b97269a'
 SEEV_RELEASE_LIVE = '78799f643909452de46b36fb3c0e3c4b8c730382'
 SEEV_RELEASE_LIVE_TREE = 'bba11bdd667f7b0963ae45f72187c00e1c615792'
 SEEV_RELEASE_DELTA = frozenset({
+    '.github/seev-hermes/recipient-20261202.pem',
+    '.github/seev-hermes/rollback-rehearsal.patch',
+    '.github/seev-hermes/stage_evidence.py',
+    '.github/seev-hermes/stage_only.py',
+    '.github/seev-hermes/stage_private_inputs.py',
+    '.github/seev-hermes/stage_receiver.py',
+    '.github/seev-hermes/stage_runner_entry.py',
+    '.github/seev-hermes/test_rollback_rehearsal.py',
+    '.github/seev-hermes/test_stage_evidence.py',
+    '.github/seev-hermes/test_stage_only.py',
+    '.github/seev-hermes/test_stage_private_inputs.py',
+    '.github/seev-hermes/test_stage_runner_workflow.py',
+    '.github/seev-hermes/test_stage_workflow.py',
     '.github/workflows/browser-audit.yml',
     '.github/workflows/deploy.yml',
+    '.github/workflows/tickets-code-release.yml',
     '.github/workflows/tickets-release-impact.yml',
     'AGENTS.md',
+    'app/api/customer/session/route.ts',
+    'app/api/payments/initialize/route.ts',
     'docs/reliability/tickets-release-impact.md',
     'docs/runbooks/seevplus.md',
+    'lib/seev-installments.ts',
     'lib/seevplus.ts',
     'ops/vps/recovery_maintenance_test_support.py',
-    'ops/vps/test_code_release.py',
+    'ops/vps/test_box_office_standby_boundary.py',
+    'ops/vps/test_yorkeway_release.py',
     'package-lock.json',
     'package.json',
     'runtime/vps/package.json',
@@ -5082,11 +5097,13 @@ SEEV_RELEASE_DELTA = frozenset({
     'scripts/release-impact/report_release_impact.py',
     'scripts/release-impact/test_release_impact.py',
     'tests/browser-environment.test.mjs',
+    'tests/d1-recovery-privacy.test.mjs',
     'tests/e2e/my-nights-studio.spec.ts',
     'tests/e2e/shuko-announcement.spec.ts',
     'tests/e2e/shuko-catalogue-lock.ts',
     'tests/e2e/shuko-checkout-flyer.spec.ts',
     'tests/repository-boundaries.test.mjs',
+    'tests/seev-installments.test.ts',
     'tests/seevplus.test.ts',
     'tests/test_tickets_release_impact_routing.py',
     'tests/tooling-glob.test.mjs',
