@@ -17,7 +17,7 @@ export type CuratedEvent = {
   venue: string;
   venueMapUrl: string | null;
   area: string;
-  vibe: "Late night" | "Day party" | "Alté" | "Amapiano";
+  vibe: string;
   price: number;
   priceFromMinor: number;
   bookingFeeBasisPoints: number;

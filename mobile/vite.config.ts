@@ -16,7 +16,16 @@ export default defineConfig({
           this.emitFile({ type: 'asset', fileName: `${folder}/${file}`, source: readFileSync(path.join(here, '../public', folder, file)) });
         }
       }
-      this.emitFile({ type: 'asset', fileName: 'events/dj-cuppy-decks.webp', source: readFileSync(path.join(here, '../public/events/dj-cuppy-decks.webp')) });
+      const eventAssets = [
+        'events/dj-cuppy-decks.webp',
+        'announcements/clubhouse-flyer-mark.webp',
+        'announcements/yorke-way-flyer-mark.webp',
+        'announcements/shuko-paper.webp',
+        'announcements/shuko-display.woff',
+      ];
+      for (const fileName of eventAssets) {
+        this.emitFile({ type: 'asset', fileName, source: readFileSync(path.join(here, '../public', fileName)) });
+      }
     },
   }],
   resolve: { alias: {

@@ -15,6 +15,17 @@ test('the cache projection strips unexpected identity and inventory fields', () 
   const parsed = parseScreenCatalogue({ ...catalogue, session: 'secret', events: catalogue.events.map(event => ({ ...event, email: 'private@example.com' })), screens: catalogue.screens!.map(screen => ({ ...screen, account: 'private', event: { ...screen.event, capacity: 999, bookingFeeBasisPoints: 300, token: 'private' } })) });
   assert.doesNotMatch(JSON.stringify(parsed), /private@example|secret|capacity|bookingFee|token|account/);
 });
+test('screen catalogue retains event moods and public group admission counts', () => {
+  const [first, second] = catalogue.screens!;
+  const tier = { id: 'vip', recordId: 'vip', name: 'VIP Group', description: 'Reserved seats', priceMinor: 50000, status: 'available', roomBadge: 'VIP' } as const;
+  const parseEvent = (ticketTiers: unknown[]) => parseScreenCatalogue({ ...catalogue, screens: [{ ...first, event: { ...first.event, vibe: 'Night', ticketTiers } }, second] }).screens[0].event;
+
+  const event = parseEvent([{ ...tier, admissionsPerUnit: 4 }]);
+  assert.equal(event.vibe, 'Night');
+  assert.equal(event.ticketTiers[0].admissionsPerUnit, 4);
+  assert.equal(parseEvent([tier]).ticketTiers[0].admissionsPerUnit, undefined);
+  assert.throws(() => parseEvent([{ ...tier, admissionsPerUnit: '4' }]));
+});
 test('optional Room eligibility survives projection without breaking older cached screens', () => {
   const old = parseScreenCatalogue(catalogue);
   assert.equal(old.screens[0].registration?.roomAccess, undefined);
