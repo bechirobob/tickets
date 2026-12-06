@@ -1,0 +1,85 @@
+name: Verify isolated Guest List VPS runtime
+
+on:
+  push:
+    branches: [checks/guest-list-visual-linux]
+    paths: [.github/workflows/guest-list-visual-linux.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    if: github.repository == 'bechirobob/tickets'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BECORE_RELEASE_SHA: f9906db1ab30f77bdc1ff962c50ab2647b901bf2
+      BECORE_RELEASE_TREE: 530d114e7636c760be11003003c2cc016fa572b2
+      BECORE_TRUSTED_BASE: 640fcaf4d02de26ad468b0f6366db3d632432f1b
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.BECORE_RELEASE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact source and select trusted audit
+        run: |
+          set -euo pipefail
+          unset "${!GIT_@}"
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+          [[ "$BECORE_RELEASE_SHA" =~ ^[a-f0-9]{40}$ && "$BECORE_RELEASE_TREE" =~ ^[a-f0-9]{40}$ ]]
+          test "$GITHUB_REF" = "refs/heads/checks/guest-list-visual-linux"
+          test "$(git rev-parse HEAD)" = "$BECORE_RELEASE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$BECORE_RELEASE_TREE"
+          test "$BECORE_RELEASE_SHA" != "$BECORE_TRUSTED_BASE"
+          git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" "$BECORE_RELEASE_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          audit=scripts/audit-release-dependencies.py
+          test "$(git rev-parse "$BECORE_TRUSTED_BASE:$audit")" = 47c7951e8db95ac666680bd2bf32fde3f1748c8e
+          git show "$BECORE_TRUSTED_BASE:$audit" > "$RUNNER_TEMP/tickets-approved-audit.py"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.1
+      - name: Audit locked dependencies
+        id: audit
+        env:
+          BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/guest-list-visual-audit
+        run: python3 -I "$RUNNER_TEMP/tickets-approved-audit.py" --phase preinstall
+      - run: npm ci --no-audit
+      - name: Verify the installed dependencies
+        env:
+          BECORE_PREINSTALL_RECEIPT_SHA256: ${{ steps.audit.outputs.audit_receipt_sha256 }}
+          BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/guest-list-visual-audit
+        run: python3 -I "$RUNNER_TEMP/tickets-approved-audit.py" --phase postinstall
+      - name: Verify payment regression tests and VPS packaging
+        run: |
+          npm run test:worker -- tests/seevplus.test.ts tests/seev-installments.test.ts tests/seev-transport.test.ts
+          node --test tests/vps-runtime-packaging.test.mjs
+      - run: npm run build:vps
+      - run: node scripts/verify-vps-runtime.mjs
+      - name: Package the exact audited VPS runtime
+        run: |
+          set -euo pipefail
+          git diff --exit-code HEAD --
+          node scripts/prepare-vps-runtime.mjs
+          git diff --exit-code HEAD --
+          cp -a drizzle dist-vps/migrations
+          mkdir -p dist-vps/operations
+          git ls-files -z ops/vps | while IFS= read -r -d '' source; do
+            target="dist-vps/operations/${source#ops/vps/}"
+            mkdir -p "$(dirname "$target")"
+            cp -- "$source" "$target"
+          done
+          tar -C dist-vps -czf tickets-vps-runtime.tar.gz .
+          sha256sum tickets-vps-runtime.tar.gz > tickets-vps-runtime.tar.gz.sha256
+          cp "$RUNNER_TEMP/guest-list-visual-audit/npm-audit.json" npm-audit.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: guest-list-visual-linux-${{ env.BECORE_RELEASE_SHA }}
+          path: |
+            tickets-vps-runtime.tar.gz
+            tickets-vps-runtime.tar.gz.sha256
+            npm-audit.json
+          if-no-files-found: error
+          retention-days: 5
