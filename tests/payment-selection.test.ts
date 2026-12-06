@@ -58,17 +58,15 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("payment ticket validation", () => {
-  it("blocks switching the Shuko checkout to Seev or crypto before creating an order", async () => {
-    for (const input of [{paymentProvider:"seevplus",paymentMethod:"mobile_money"},{paymentProvider:"paystack",paymentMethod:"crypto"}]) {
-      const request = new Request("https://tickets.becoreops.com/api/payments/initialize", {
-        method:"POST",
-        headers:{"content-type":"application/json",origin:"https://tickets.becoreops.com"},
-        body:JSON.stringify({eventSlug:"shuko-clubhouse",acceptedPolicies:true,...input}),
-      });
-      const reply = await initializePayment(request);
-      expect(reply.status).toBe(400);
-      expect(await reply.json()).toMatchObject({error:"Choose Paystack MoMo or card for Shuko Clubhouse."});
-    }
+  it("blocks Shuko crypto before creating an order", async () => {
+    const request = new Request("https://tickets.becoreops.com/api/payments/initialize", {
+      method:"POST",
+      headers:{"content-type":"application/json",origin:"https://tickets.becoreops.com"},
+      body:JSON.stringify({eventSlug:"shuko-clubhouse",acceptedPolicies:true,paymentProvider:"paystack",paymentMethod:"crypto"}),
+    });
+    const reply = await initializePayment(request);
+    expect(reply.status).toBe(400);
+    expect(await reply.json()).toMatchObject({error:"Choose Paystack card or SeevCash MoMo for Shuko Clubhouse."});
     expect(await env.DB.prepare("SELECT 1 FROM orders WHERE event_slug='shuko-clubhouse'").first()).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   });
