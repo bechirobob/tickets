@@ -1,5 +1,5 @@
 import { installmentSettings } from "../../../../lib/installment-settings";
-import { nextInstallmentMinor } from "../../../../lib/installment-policy";
+import { nextInstallmentMinor, tableDepositMinor } from "../../../../lib/installment-policy";
 import { createInstallmentCheckout } from "../../../../lib/seev-installments";
 import { preparePlatformAnnouncementChoice } from "../../../../lib/platform-announcements";
 import { limitRequestBody } from '../../../../lib/request-body';
@@ -10,6 +10,7 @@ import { registrationSettings, registrationsOpen } from "../../../../lib/registr
 import { createSeevCheckout, seevAvailable, seevCryptoAvailable, seevEnvironment } from "../../../../lib/seevplus";
 import { createSecureToken, hashToken, readAttendeeIdentity } from "../../../../lib/attendee-auth";
 import { resolveTicketSelection } from "../../../../lib/ticket-selection";
+import { isTableTier } from "../../../../lib/ticket-tiers";
 import { findCuratedEvent } from "../../../events";
 import { hashToken as hashStaffToken, mutationHasValidOrigin, requestMetadata, recordSecurityEvent } from "../../../../lib/admin-session";
 import { enforceRateLimit } from "../../../../lib/security-controls";
@@ -46,8 +47,8 @@ export async function POST(request: Request) {
   if (body.acceptedPolicies !== true) return Response.json({ error: "Accept the ticket, refund and privacy terms before payment." }, { status: 400 });
   const eventSlug = body.eventSlug?.trim() ?? "";
   const shukoPaystackLaunch = eventSlug === "shuko-clubhouse";
-  if (shukoPaystackLaunch && ((body.paymentProvider ?? "paystack") !== "paystack" || body.paymentMethod === "crypto")) {
-    return Response.json({ error: "Choose Paystack MoMo or card for Shuko Clubhouse." }, { status: 400, headers: { "cache-control": "no-store" } });
+  if (shukoPaystackLaunch && body.paymentMethod === "crypto") {
+    return Response.json({ error: "Choose Paystack card or SeevCash MoMo for Shuko Clubhouse." }, { status: 400, headers: { "cache-control": "no-store" } });
   }
   const { env } = await import("cloudflare:workers");
   const metadata = requestMetadata(request);
@@ -83,16 +84,21 @@ export async function POST(request: Request) {
   if (!event || !selection) return Response.json({ error: "That ticket tier is unavailable. Refresh the page and choose an available ticket." }, { status: 400 });
   const registration = await registrationSettings(env.DB, eventSlug);
   if (!registration || registration.mode !== "paid" || !registrationsOpen(registration)) return Response.json({ error: "This event uses registration. Return to the event page to continue." }, { status: 409 });
-  const installment = shukoPaystackLaunch ? null : await installmentSettings(env.DB,eventSlug);
+  const installment = await installmentSettings(env.DB,eventSlug);
+  const tableDeposit = isTableTier(selection.tier);
   if (body.paymentChoice !== undefined && !["installment","balance"].includes(body.paymentChoice)) return Response.json({error:"Choose a payment option."},{status:400});
-  if (body.paymentChoice === "installment" && !installment) return Response.json({error:"Part payment is not available for this event."},{status:400});
-  if (installment && (body.paymentProvider !== "seevplus" || (body.paymentMethod ?? "mobile_money") !== "mobile_money")) return Response.json({error:"Use SeevCash MoMo for this event."},{status:400});
+  const wantsDeposit = body.paymentChoice === "installment";
+  if (wantsDeposit && !tableDeposit && !installment) return Response.json({error:"Part payment is only available for a table."},{status:400});
+  if (wantsDeposit && tableDeposit && !seevAvailable(env, event.isTestEvent)) return Response.json({error:"SeevCash is not available for this table deposit yet."},{status:503});
   const paymentProvider = body.paymentProvider ?? "paystack";
   if (!["paystack", "seevplus"].includes(paymentProvider)) return Response.json({ error: "Choose an available payment provider." }, { status: 400 });
   if (paymentProvider === "seevplus" && !seevAvailable(env, event.isTestEvent)) return Response.json({ error: "SeevPlus is not available for this event yet." }, { status: 503 });
   if (paymentProvider === "seevplus" && !body.fullName?.trim()) return Response.json({ error: "Enter your full name before payment." }, { status: 400 });
   const paymentMethod = body.paymentMethod ?? "mobile_money";
   if (!["mobile_money", "card", "crypto"].includes(paymentMethod)) return Response.json({ error: "Choose an available payment method." }, { status: 400 });
+  if (paymentMethod === "crypto") return Response.json({ error: "USDC payment is turned off. Choose MoMo or card." }, { status: 400 });
+  if (wantsDeposit && (paymentProvider !== "seevplus" || paymentMethod !== "mobile_money")) return Response.json({error:"Use SeevCash MoMo for the table deposit."},{status:400});
+  if (paymentProvider === "paystack" && paymentMethod === "mobile_money" && seevAvailable(env, event.isTestEvent)) return Response.json({ error: "Use SeevCash for mobile money." }, { status: 400 });
   if (paymentProvider === "seevplus" && paymentMethod === "card") return Response.json({ error: "Choose Paystack for card payment." }, { status: 400 });
   if (paymentMethod === "crypto" && paymentProvider !== "seevplus") return Response.json({ error: "Choose SeevPlus for USDC payment." }, { status: 400 });
   if (paymentMethod === "crypto" && !seevCryptoAvailable(env, event.isTestEvent)) return Response.json({ error: "USDC payment is not available for this event yet. Choose another payment method." }, { status: 503 });
@@ -133,8 +139,11 @@ export async function POST(request: Request) {
   const origin = new URL(request.url).origin;
   const claimToken = createSecureToken();
   const claimTokenHash = await hashToken(claimToken);
-  const installmentChargeId=installment ? crypto.randomUUID() : null;
-  const installmentAmount=installment ? nextInstallmentMinor(totalAmountMinor,0,installment.stepMinor,body.paymentChoice ?? 'balance') : null;
+  const configuredStep = installment?.stepMinor ?? 0;
+  const depositStep = wantsDeposit && tableDeposit ? tableDepositMinor(totalAmountMinor) : configuredStep;
+  const creatingDeposit = wantsDeposit && depositStep > 0;
+  const installmentChargeId = creatingDeposit || installment ? crypto.randomUUID() : null;
+  const installmentAmount = creatingDeposit || installment ? nextInstallmentMinor(totalAmountMinor,0,depositStep,body.paymentChoice ?? "balance") : null;
   const installmentReturnPath=`/payment/return?reference=${encodeURIComponent(reference)}&claim=${encodeURIComponent(claimToken)}`;
 
   const identity = await readAttendeeIdentity(env.DB, request.headers.get('cookie'));
@@ -193,10 +202,10 @@ export async function POST(request: Request) {
       paymentMethod === "card" ? "card" : paymentProvider === "seevplus" ? paymentMethod : `mobile_money:${body.network}`, paymentProvider, paymentProvider === "seevplus" ? seevEnvironment(env) : paystackEnvironment(env.PAYSTACK_SECRET_KEY), expiresAt, createdAt, promoter?.code ?? null, offer?.id ?? null, createdAt, couponId, discountMinor, promoter?.commissionBps ?? 0, id,
     ),
     env.DB.prepare("UPDATE orders SET announcements_opt_in=?,checkout_attendee_id=? WHERE id=?").bind(body.announcementsOptIn === true ? 1 : 0,checkoutAttendeeId,id),
-    ...(installment ? [
+    ...(creatingDeposit || installment ? [
       env.DB.prepare(`INSERT INTO installment_plans(order_id,buyer_email,provider,environment,settlement_snapshot_json,currency,total_minor,step_minor,created_at)
         SELECT id,customer_email,'seevplus',payment_environment,?,'GHS',total_amount_minor,?,? FROM orders WHERE id=?`)
-        .bind(JSON.stringify({provider:'seevplus',environment:seevEnvironment(env),faceAmountMinor,bookingFeeMinor,totalAmountMinor}),installment.stepMinor,createdAt,id),
+        .bind(JSON.stringify({provider:'seevplus',environment:seevEnvironment(env),faceAmountMinor,bookingFeeMinor,totalAmountMinor}),depositStep,createdAt,id),
       env.DB.prepare(`INSERT INTO installment_charges(id,order_id,idempotency_hash,request_hash,amount_minor,state,created_at)
         SELECT ?,order_id,?,?,?,'pending',? FROM installment_plans WHERE order_id=?`)
         .bind(installmentChargeId,await hashToken(`initial:${id}`),requestHash,installmentAmount,createdAt,id),
