@@ -9,6 +9,7 @@ test('Kofi Bills profile shows the portrait, public socials without the temporar
   const kofi = page.getByRole('region', { name: 'Host directory' }).getByRole('article').filter({ has: page.getByRole('heading', { name: 'Kofi Bills', exact: true }) });
   await expect(kofi).toContainText('Verified host');
   await expect(kofi).not.toContainText('Reviewed Host');
+  await expect(page.getByRole('region', { name: 'Host directory' }).getByText('Reviewed host')).toHaveCount(0);
   const viewHost = kofi.getByRole('link',{name:'View host: Kofi Bills',exact:true});
   await expect(viewHost).toHaveAttribute('href','/hosts/kofi-bills');
   if (hasTouch) await viewHost.tap();

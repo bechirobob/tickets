@@ -19,7 +19,7 @@ export default async function HostsPage() {
     LEFT JOIN event_hosts link ON link.host_id = host.id
     LEFT JOIN curated_event_records event ON event.slug = link.event_slug
       AND (event.status = 'published' OR (event.status = 'scheduled' AND datetime(event.scheduled_publish_at) <= CURRENT_TIMESTAMP))
-    WHERE host.id != 'host:becore-preview-desk'
+    WHERE host.id != 'host:becore-preview-desk' AND host.verification_status = 'verified'
     GROUP BY host.id ORDER BY nextEventAt IS NULL, nextEventAt, host.name
   `).all<HostRow>();
   return <main className="hosts-page hosts-box-office">
