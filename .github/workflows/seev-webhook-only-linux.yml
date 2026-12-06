@@ -14,12 +14,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      BECORE_RELEASE_SHA: 8c8441f620118c508b98fc24832b776dc0db8ada
+      BECORE_RELEASE_SHA: 640fcaf4d02de26ad468b0f6366db3d632432f1b
       BECORE_TRUSTED_BASE: 78799f643909452de46b36fb3c0e3c4b8c730382
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 8c8441f620118c508b98fc24832b776dc0db8ada
+          ref: 640fcaf4d02de26ad468b0f6366db3d632432f1b
           fetch-depth: 0
           persist-credentials: false
       - name: Verify exact source and select trusted audit
@@ -28,8 +28,9 @@ jobs:
           unset "${!GIT_@}"
           export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
           test "$(git rev-parse HEAD)" = "$BECORE_RELEASE_SHA"
-          test "$(git rev-parse 'HEAD^{tree}')" = 9501c74182cb979a85f69dedd770d94a510d91fa
-          test "$(git rev-parse 'HEAD^')" = "$BECORE_TRUSTED_BASE"
+          test "$(git rev-parse 'HEAD^{tree}')" = bf15143364ff165b86697a00b7dcf084e84d8bc5
+          test "$(git rev-parse 'HEAD^')" = 8c8441f620118c508b98fc24832b776dc0db8ada
+          test "$(git rev-parse 'HEAD^^')" = "$BECORE_TRUSTED_BASE"
           git merge-base --is-ancestor "$BECORE_TRUSTED_BASE" origin/main
           test -z "$(git status --porcelain --untracked-files=all)"
           git show "$BECORE_TRUSTED_BASE:scripts/audit-release-dependencies.py" > "$RUNNER_TEMP/tickets-approved-audit.py"
@@ -68,11 +69,13 @@ jobs:
           done
           tar -C dist-vps -czf tickets-vps-runtime.tar.gz .
           sha256sum tickets-vps-runtime.tar.gz > tickets-vps-runtime.tar.gz.sha256
+          cp "$RUNNER_TEMP/seev-webhook-audit/npm-audit.json" npm-audit.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: seev-webhook-only-linux-8c8441f6
+          name: seev-webhook-only-linux-640fcaf4
           path: |
             tickets-vps-runtime.tar.gz
             tickets-vps-runtime.tar.gz.sha256
+            npm-audit.json
           if-no-files-found: error
           retention-days: 5
