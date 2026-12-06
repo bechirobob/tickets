@@ -72,7 +72,7 @@ export default function EventScreen({ event, host, hosts, registration, promoter
             <Image src="/announcements/clubhouse-flyer-mark.webp" alt="Clubhouse Inc" width={111} height={82} unoptimized />
             <Image src="/announcements/yorke-way-flyer-mark.webp" alt="The Yorke Way" width={105} height={93} unoptimized />
           </div> : null}
-          <h1 id="event-title">{event.title}</h1>
+          <h1 id="event-title" data-long-title={event.title.length > 32 || undefined}>{event.title}</h1>
           <div className="event-detail-facts">
             {start && event.startsAt ? <div className="event-date-line">
               <CalendarDays size={17} aria-hidden="true" />

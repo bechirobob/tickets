@@ -66,6 +66,10 @@
   color: var(--ticket-ink);
 }
 
+:is(.discovery-directory, .discovery-home) .discovery-explorer .drop-no-match :is(h3, button) {
+  color: inherit;
+}
+
 :is(.discovery-directory, .discovery-home) .discovery-search input::placeholder,
 :is(.discovery-directory, .discovery-home) .discovery-explorer :is(.discovery-date, .discovery-selects label) {
   color: var(--ticket-muted);
@@ -143,6 +147,7 @@
 
 :is(.discovery-directory, .discovery-home) .discovery-grid .drop-card .drop-card__body h3 a { color: inherit; }
 :is(.discovery-directory, .discovery-home) .discovery-grid .drop-card .drop-card__body h3 {
+  color: inherit;
   overflow-wrap: anywhere;
   font: 720 clamp(1.25rem, 2.7vw, 2.5rem)/1 var(--ticket-display);
   letter-spacing: -.048em;
@@ -244,11 +249,17 @@
   }
   :is(.discovery-directory, .discovery-home) .discovery-grid .drop-card__image { aspect-ratio: auto; }
   :is(.discovery-directory, .discovery-home) .discovery-grid .drop-card__body { padding: 12px; }
+}
+
+@media (max-width: 700px) {
   .rsvp-signup .rsvp-signup__event {
-    grid-template-columns: minmax(0, 1fr) minmax(48px, 24%);
+    grid-template-columns: minmax(0, 1fr) clamp(48px, 18vw, 72px);
     gap: 12px;
     align-items: start;
   }
+  .rsvp-signup .rsvp-signup__identity h1 { font-size: clamp(1.375rem, 5.5vw, 2.125rem); }
+  .rsvp-signup .rsvp-signup__poster { grid-column: 2; grid-row: 1; }
+  .rsvp-signup .rsvp-signup__poster img { height: 72px; }
   .rsvp-signup .rsvp-signup__facts { grid-template-columns: minmax(0, 1fr); }
 }
 
