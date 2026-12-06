@@ -112,7 +112,17 @@
 :is(.discovery-directory, .discovery-home) .discovery-grid[data-count="1"] .drop-card {
   display: grid;
   grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
-  align-items: center;
+  grid-template-rows: auto;
+  grid-row: auto;
+  align-items: stretch;
+}
+:is(.discovery-directory, .discovery-home) .discovery-grid[data-count="1"] .drop-card__body {
+  display: flex;
+  flex-direction: column;
+  grid-template-rows: none;
+  grid-row: auto;
+  gap: 8px;
+  justify-content: center;
 }
 
 :is(.discovery-directory, .discovery-home) .discovery-grid .drop-card__image {
@@ -244,11 +254,27 @@
   :is(.discovery-directory, .discovery-home) .discovery-grid .drop-card,
   :is(.discovery-directory, .discovery-home) .discovery-grid[data-count="1"] .drop-card {
     display: grid;
-    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
-    align-items: center;
+    grid-template-columns: 108px minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-row: auto;
+    align-items: stretch;
+    margin-bottom: 0;
   }
-  :is(.discovery-directory, .discovery-home) .discovery-grid .drop-card__image { aspect-ratio: auto; }
-  :is(.discovery-directory, .discovery-home) .discovery-grid .drop-card__body { padding: 12px; }
+  :is(.discovery-directory, .discovery-home) .discovery-grid .drop-card[data-colour-scheme] .drop-card__image {
+    aspect-ratio: auto;
+    height: auto;
+    min-height: 148px;
+    align-self: stretch;
+  }
+  :is(.discovery-directory, .discovery-home) .discovery-grid .drop-card__body {
+    display: flex;
+    flex-direction: column;
+    grid-template-rows: none;
+    grid-row: auto;
+    gap: 4px;
+    justify-content: center;
+    padding: 12px 12px 12px 10px;
+  }
 }
 
 @media (max-width: 700px) {
