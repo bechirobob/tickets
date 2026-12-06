@@ -18716,5 +18716,46 @@ class GuestListAdmissionTests(unittest.TestCase):
                 release.verify_guest_list_host_scope(release.SEEV_RELEASE_LIVE, lane, paths, **flags)
 
 
+class GuestListVisualAdmissionTests(unittest.TestCase):
+    def test_visual_release_requires_the_exact_code_only_candidate_and_owner_receipt(self):
+        changed = ['app/globals.css', 'components/EventCard.tsx']
+        delta = release.hashlib.sha256(('\n'.join(changed) + '\n').encode()).hexdigest()
+        expected = release.SEEV_WEBHOOK_SOURCE
+        source = release.GUEST_LIST_VISUAL_SOURCE
+        tree = release.GUEST_LIST_VISUAL_TREE
+        branch = release.GUEST_LIST_VISUAL_BRANCH
+        lane = dict(head_branch=branch, event='workflow_dispatch', schema='tickets-parallel-candidate/v2',
+                    workflow_blob=release.SEEV_RELEASE_BROWSER_WORKFLOW, audit_trusted_base=release.SEEV_RELEASE_LIVE)
+        approval = dict(pullRequest=496, reviewedHead='a' * 40, reviewer='bechirobob', mergeCommit='b' * 40)
+        proof = dict(candidateSha=source, sourceTree=tree, candidateTree=tree,
+                     candidateVerification=lane, guestListVisualApproval=approval)
+        flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared=False)
+
+        self.assertTrue(release.admitted_parallel_ref('workflow_dispatch', branch))
+        self.assertFalse(release.admitted_parallel_ref('push', branch))
+        with patch.object(release, 'GUEST_LIST_VISUAL_DELTA', delta):
+            release.verify_guest_list_visual_host_scope(expected, source, proof, changed[::-1], **flags)
+            for wrong_proof in (
+                dict(proof, candidateSha='0' * 40),
+                dict(proof, sourceTree='0' * 40),
+                dict(proof, candidateTree='0' * 40),
+                dict(proof, guestListVisualApproval=None),
+                dict(proof, guestListVisualApproval=dict(approval, reviewer='contributor')),
+                dict(proof, candidateVerification=dict(lane, event='push')),
+                dict(proof, candidateVerification=dict(lane, audit_trusted_base=expected)),
+                dict(proof, candidateVerification=dict(lane, workflow_blob='0' * 40)),
+            ):
+                with self.subTest(proof=wrong_proof), self.assertRaises(release.ReleaseError):
+                    release.verify_guest_list_visual_host_scope(expected, source, wrong_proof, changed, **flags)
+            with self.assertRaises(release.ReleaseError):
+                release.verify_guest_list_visual_host_scope(release.SEEV_RELEASE_LIVE, source, proof, changed, **flags)
+            for name in ('lib/seevplus.ts', 'drizzle/9999_other.sql', changed[0]):
+                with self.subTest(path=name), self.assertRaises(release.ReleaseError):
+                    release.verify_guest_list_visual_host_scope(expected, source, proof, changed + [name], **flags)
+            for key in flags:
+                with self.subTest(flag=key), self.assertRaises(release.ReleaseError):
+                    release.verify_guest_list_visual_host_scope(expected, source, proof, changed, **dict(flags, **{key: True}))
+
+
 if __name__ == "__main__":
     unittest.main()
