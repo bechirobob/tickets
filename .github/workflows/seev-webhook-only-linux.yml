@@ -16,7 +16,6 @@ jobs:
     env:
       BECORE_RELEASE_SHA: 8c8441f620118c508b98fc24832b776dc0db8ada
       BECORE_TRUSTED_BASE: 78799f643909452de46b36fb3c0e3c4b8c730382
-      BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/seev-webhook-audit
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -39,11 +38,14 @@ jobs:
           node-version: 24.22.1
       - name: Audit locked dependencies
         id: audit
+        env:
+          BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/seev-webhook-audit
         run: python3 -I "$RUNNER_TEMP/tickets-approved-audit.py" --phase preinstall
       - run: npm ci --no-audit
       - name: Verify the installed dependencies
         env:
           BECORE_PREINSTALL_RECEIPT_SHA256: ${{ steps.audit.outputs.audit_receipt_sha256 }}
+          BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/seev-webhook-audit
         run: python3 -I "$RUNNER_TEMP/tickets-approved-audit.py" --phase postinstall
       - name: Verify Seev tests and VPS packaging
         run: |
