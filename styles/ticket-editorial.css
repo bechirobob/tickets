@@ -75,6 +75,35 @@
   color: var(--ticket-muted);
 }
 
+:is(.discovery-directory, .discovery-home) .discovery-grid .drop-card .drop-card__body > .drop-card__quip {
+  color: var(--event-ink, var(--ticket-ink));
+}
+
+:is(.discovery-directory, .discovery-home) .discovery-explorer .discovery-refinements {
+  align-items: end;
+}
+
+@media (min-width: 900px) {
+  :is(.discovery-directory, .discovery-home) .drop-explorer--full .discovery-refinements {
+    flex-wrap: nowrap;
+  }
+
+  :is(.discovery-directory, .discovery-home) .drop-explorer--full .discovery-selects {
+    flex: 1 1 auto;
+    flex-basis: auto;
+    width: auto;
+    max-width: none;
+    margin-block: 0;
+  }
+
+  :is(.discovery-directory, .discovery-home) .drop-explorer--full .discovery-result-count,
+  :is(.discovery-directory, .discovery-home) .drop-explorer--full .discovery-date {
+    flex: 0 0 auto;
+    align-self: end;
+    margin-bottom: 8px;
+  }
+}
+
 :is(.discovery-directory, .discovery-home) .discovery-explorer .discovery-selects option {
   background: var(--ticket-paper);
   color: var(--ticket-ink);
