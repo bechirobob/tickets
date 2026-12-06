@@ -16,7 +16,8 @@ export function isEventColourScheme(value: string): value is EventColourScheme {
 }
 
 export function eventColourScheme(event: EventPresentation): EventColourScheme {
-  return event.colourScheme && isEventColourScheme(event.colourScheme) ? event.colourScheme : defaultSchemes[event.vibe] ?? "midnight";
+  if (event.colourScheme && isEventColourScheme(event.colourScheme)) return event.colourScheme;
+  return Object.hasOwn(defaultSchemes, event.vibe) ? defaultSchemes[event.vibe] : "midnight";
 }
 
 export function eventPresentationVariables(event: EventPresentation) {

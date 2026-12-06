@@ -7,6 +7,7 @@ import { Browser } from '@capacitor/browser';
 import { eventPresentationStyle } from '../../lib/event-presentation';
 import { RefreshCw } from 'lucide-react';
 import '../../styles/customer.css';
+import '../../styles/ticket-editorial.css';
 import HomeScreen from '../../app/home-screen';
 import EventsScreen from '../../app/events/events-screen';
 import EventScreen from '../../app/event/[slug]/event-screen';
