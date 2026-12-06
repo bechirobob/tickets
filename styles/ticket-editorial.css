@@ -147,6 +147,7 @@
 
 :is(.discovery-directory, .discovery-home) .discovery-grid .drop-card .drop-card__body h3 a { color: inherit; }
 :is(.discovery-directory, .discovery-home) .discovery-grid .drop-card .drop-card__body h3 {
+  color: inherit;
   overflow-wrap: anywhere;
   font: 720 clamp(1.25rem, 2.7vw, 2.5rem)/1 var(--ticket-display);
   letter-spacing: -.048em;
