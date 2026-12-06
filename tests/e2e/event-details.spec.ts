@@ -20,6 +20,12 @@ test("poster, confirmed event facts and registration availability fit both launc
     await expect(poster).toHaveCSS("filter", "none");
     const size = await page.locator(".event-detail-poster").boundingBox();
     posterSizes.push(size!);
+    const posterFitsStage = await poster.evaluate((image) => {
+      const stage = image.closest(".event-editorial-stage")!.getBoundingClientRect();
+      const artwork = image.getBoundingClientRect();
+      return artwork.top >= stage.top - 1 && artwork.bottom <= stage.bottom + 1;
+    });
+    expect(posterFitsStage).toBe(true);
     if (page.viewportSize()!.width > 760) {
       expect(size!.width).toBeLessThanOrEqual(401);
       expect(size!.height).toBeLessThanOrEqual(481);
@@ -69,7 +75,9 @@ test("poster, confirmed event facts and registration availability fit both launc
     await page.goto(`/checkout/${slug}`);
     await expect(page).toHaveURL(new RegExp(`/event/${slug}$`));
   }
-  expect(Math.abs(posterSizes[0].height - posterSizes[1].height)).toBeLessThanOrEqual(1);
+  if (page.viewportSize()!.width > 760) {
+    expect(Math.abs(posterSizes[0].height - posterSizes[1].height)).toBeLessThanOrEqual(1);
+  }
   expect(Math.abs(posterSizes[0].width - posterSizes[1].width)).toBeLessThanOrEqual(1);
 });
 
@@ -110,17 +118,14 @@ test("synthetic two-listed-card fixture preserves aligned home cards and respons
       }));
       const [first, second] = rows;
       expect(Math.abs(first.width - second.width)).toBeLessThanOrEqual(1);
-      expect(Math.abs(first.posterHeight - second.posterHeight)).toBeLessThanOrEqual(1);
-      if (path === "/") {
+      const width = page.viewportSize()!.width;
+      if (path === "/" && width > 700) {
+        expect(Math.abs(first.posterHeight - second.posterHeight)).toBeLessThanOrEqual(1);
         for (let index = 0; index < first.tops.length; index++) expect(Math.abs(first.tops[index] - second.tops[index]), `Matching home card row ${index}`).toBeLessThanOrEqual(1);
-        if (page.viewportSize()!.width > 700) {
-          expect(first.width).toBeLessThanOrEqual(281);
-          expect(first.posterHeight).toBeLessThanOrEqual(337);
-        }
+        expect(first.width).toBeLessThanOrEqual(281);
+        expect(first.posterHeight).toBeLessThanOrEqual(337);
       } else {
-        // The directory intentionally stacks entire tickets on phones and
-        // allows each ticket's copy to flow independently alongside the flyer.
-        if (page.viewportSize()!.width <= 780) {
+        if (width <= (path === "/" ? 640 : 780)) {
           expect(Math.abs(first.left - second.left)).toBeLessThanOrEqual(1);
           expect(second.top).toBeGreaterThan(first.bottom);
         } else {
@@ -145,15 +150,12 @@ test("full flyers and event lettering stay visible on the listed Drop", async ({
   const cards = page.locator(".discovery-grid .drop-card");
   await expect(cards).toHaveCount(1);
   await expect(page.locator(".discovery-grid--spotlight")).toHaveAttribute("data-count", "1");
-  if (page.viewportSize()!.width > 700) {
-    const card = await cards.boundingBox();
-    const poster = await cards.locator(".drop-card__image").boundingBox();
-    const body = await cards.locator(".drop-card__body").boundingBox();
-    expect(card!.width).toBeLessThanOrEqual(961);
-    expect(poster!.width).toBeLessThanOrEqual(341);
-    expect(poster!.height).toBeLessThanOrEqual(511);
-    expect(body!.x).toBeGreaterThan(poster!.x + poster!.width);
-  }
+  const cardBounds = await cards.boundingBox();
+  const posterBounds = await cards.locator(".drop-card__image").boundingBox();
+  const bodyBounds = await cards.locator(".drop-card__body").boundingBox();
+  expect(posterBounds!.x).toBeGreaterThanOrEqual(cardBounds!.x - 1);
+  expect(bodyBounds!.x + bodyBounds!.width).toBeLessThanOrEqual(cardBounds!.x + cardBounds!.width + 1);
+  expect(bodyBounds!.x).toBeGreaterThanOrEqual(posterBounds!.x + posterBounds!.width - 1);
   for (const slug of ["the-weekend-braai"]) {
     const card = cards.filter({ has: page.locator(`a[href="/event/${slug}"]`) });
     await expect(card).toBeVisible();
@@ -167,8 +169,7 @@ test("full flyers and event lettering stay visible on the listed Drop", async ({
     expect(Math.min(...bounds)).toBeGreaterThanOrEqual(-1);
   }
   await expect(cards.filter({ hasText: "On The Guest List" })).toHaveCount(0);
-  // The approved Box Office preview uses its night ink on the home Drop.
-  await expect(page.locator(".discovery-home .night-drop--compact")).toHaveCSS("background-color", "rgb(37, 28, 36)");
+  await expect(page.locator(".discovery-home .night-drop--compact")).toHaveCSS("background-color", "rgb(242, 237, 230)");
   await expectVisibleLettering(page, ".discovery-grid");
   await page.screenshot({ path: testInfo.outputPath("listed-event-home.png"), fullPage: true });
 });

@@ -79,21 +79,24 @@ export default function PaymentReturn() {
   }, [reference, claim, resumeCheckout]);
 
   return (
-    <main className="payment-return payment-return--box-office" data-payment-state={state}>
+    <main className="payment-return payment-return--box-office ticket-outcome" data-payment-state={state}>
       <header className="payment-outcome-header"><Link href="/" aria-label="BeCore Tickets home" className="night-brand-link"><BrandLogo /></Link></header>
-      <div>
-      {state === "ready" ? <CheckCircle2 size={45} /> : <Clock3 size={45} />}
-      <p className="eyebrow">{state === "ready" ? "Payment confirmed" : state === "failed" ? "Payment not confirmed" : "Processing"}</p>
-      <h1>{state === "ready" ? "All sorted." : state === "failed" ? "A small hold-up." : "Confirming your payment"}</h1>
-      <p role="status" aria-atomic="true">{message}</p>
-      <BookingProgress active={state === "ready" ? "Confirmation" : "Processing"} />
-      {state === "ready" ? <div className="payment-confirmation-stub">
-        <strong>BeCore Tickets</strong>
-        <Link href={eventSlug ? `/my-nights/${encodeURIComponent(eventSlug)}?welcome=1` : "/my-nights"}>Open My Night</Link>
-      </div> : <>
-        <Link href="/my-nights">Open My Nights</Link>
-        <span><ShieldCheck size={15} /> Once payment clears, your ticket is right here.</span>
-      </>}
-    </div></main>
+      <div className="ticket-outcome__body">
+        <div className="ticket-outcome__icon" aria-hidden="true">
+          {state === "ready" ? <CheckCircle2 size={24} /> : <Clock3 size={24} />}
+        </div>
+        <p className="eyebrow">{state === "ready" ? "Payment confirmed" : state === "failed" ? "Payment not confirmed" : "Processing"}</p>
+        <h1>{state === "ready" ? "All sorted." : state === "failed" ? "A small hold-up." : "Confirming your payment"}</h1>
+        <p role="status" aria-atomic="true">{message}</p>
+        <BookingProgress active={state === "ready" ? "Confirmation" : "Processing"} />
+        {state === "ready" ? <div className="payment-confirmation-stub">
+          <strong>BeCore Tickets</strong>
+          <Link href={eventSlug ? `/my-nights/${encodeURIComponent(eventSlug)}?welcome=1` : "/my-nights"}>Open My Night</Link>
+        </div> : <>
+          <Link href="/my-nights" className="ticket-outcome__secondary">Open My Nights</Link>
+          <span><ShieldCheck size={15} /> Once payment clears, your ticket is right here.</span>
+        </>}
+      </div>
+    </main>
   );
 }

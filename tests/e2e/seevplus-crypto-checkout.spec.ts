@@ -11,7 +11,7 @@ test("USDC stays explicit, preserves details and safely retries without changing
     await stopped;
     await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Test payment stopped before contacting SeevPlus." }) });
   });
-  await page.goto("/checkout/after-dark-osu");
+  await page.goto("/checkout/after-dark-osu?step=payment&tier=general&quantity=1");
   await page.getByLabel("Full name").fill("Crypto Test Buyer");
   await page.getByLabel("Phone number").fill("0240000000");
   await page.getByLabel("Email address").fill("crypto-test@example.com");
@@ -28,7 +28,7 @@ test("USDC stays explicit, preserves details and safely retries without changing
   await expect(page.getByRole("radiogroup", { name: "Choose mobile money service" })).toHaveCount(0);
   await expect(page.getByText(/Use only the asset and network shown there/)).toBeVisible();
   const pay = page.getByRole("button", { name: /Continue to USDC payment/ });
-  await expect(pay).toContainText("GH₵");
+  await expect(page.locator(".checkout-final-total")).toContainText("GH₵");
   await pay.click();
   await expect(page.locator("#checkout-payment-message")).toHaveText("Tick the ticket terms, refund rules and privacy checkbox to continue.");
   expect(requests).toHaveLength(0);
@@ -36,7 +36,7 @@ test("USDC stays explicit, preserves details and safely retries without changing
   await pay.click();
   await expect.poll(() => requests.length).toBe(1);
   await expect(page.getByRole("radio", { name: /Mobile Money/ })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Making it official…" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Preparing payment…" })).toBeDisabled();
   releasePayment();
   await expect(page.locator("#checkout-payment-message")).toHaveText("Test payment stopped before contacting SeevPlus.");
   expect(requests[0].body).toMatchObject({ paymentProvider: "seevplus", paymentMethod: "crypto", acceptedPolicies: true });
@@ -54,6 +54,6 @@ test("USDC stays explicit, preserves details and safely retries without changing
   expect((await new AxeBuilder({ page }).include(".payment-methods").analyze()).violations).toEqual([]);
   await page.screenshot({ path: `test-results/seevplus-crypto-${test.info().project.name}.png`, fullPage: true });
   await page.getByRole("radio", { name: /Cards Visa/ }).check();
-  await expect(page.getByText("Paystack handles the money. We handle the night.")).toBeVisible();
+  await expect(page.getByText("Paystack handles your payment.")).toBeVisible();
   await expect(page.getByLabel("Full name")).toHaveValue("Crypto Test Buyer");
 });

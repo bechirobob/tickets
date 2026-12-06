@@ -1,0 +1,9 @@
+import Image from "next/image";
+import { eventImageUrl } from "./event-images";
+
+export default function EventPassIdentity({ title, image, date, venue }: { title: string; image?: string | null; date: string; venue: string }) {
+  return <div className="event-pass-identity">
+    {image ? <Image src={eventImageUrl(image, 120, 78)} width={42} height={65} alt="" unoptimized /> : null}
+    <div><strong>{title}</strong><small>{date} · {venue}</small></div>
+  </div>;
+}

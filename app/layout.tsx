@@ -14,6 +14,7 @@ import "./brand-arrival.css";
 import InputModality from "./input-modality";
 import StaffAppSession from "./staff-app-session";
 import "../styles/input-modality.css";
+import "../styles/ticket-editorial.css";
 import "./scan/scanner-app.css";
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content", themeColor: "#281b2b" };

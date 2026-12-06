@@ -5,6 +5,8 @@ import InstallmentBalance from "./installment-balance";
 import SegmentedControl from "../../segmented-control";
 import ConfirmationNotifications from "../../confirmation-notifications";
 import Link from "next/link";
+import EventPassIdentity from "../../event-pass-identity";
+import { guestListFeeLabel, guestListSlug } from "../../../lib/guest-list";
 import BrandLogo from "../../brand-logo";
 import PublicNavigation from "../../mobile-navigation";
 import NotificationBell from "../../notification-bell";
@@ -139,6 +141,7 @@ function humanTicket(value: string) {
 
 export default function NightHub({ event }: { event: EventSummary }) {
   const params = useSearchParams();
+  const isGuestList = event.slug === guestListSlug;
   const [experience, setExperience] = useState<Experience | null>(null);
   const [orders, setOrders] = useState<TicketOrder[]>([]);
   const [selectedTicket, setSelectedTicket] = useState(0);
@@ -147,6 +150,7 @@ export default function NightHub({ event }: { event: EventSummary }) {
   const [bookingOpen, setBookingOpen] = useState(() => params.get("view") === "purchase");
   const [perksOpen, setPerksOpen] = useState(() => params.get("view") === "perks");
   const requestedView = params.get("view");
+  const guestListReceipt = isGuestList && requestedView === "purchase";
   const [previousRequestedView, setPreviousRequestedView] = useState(requestedView);
   if (requestedView !== previousRequestedView) {
     setPreviousRequestedView(requestedView);
@@ -304,7 +308,7 @@ export default function NightHub({ event }: { event: EventSummary }) {
     );
 
   return (
-    <main className="night-hub night-hub--member">
+    <main className={`night-hub night-hub--member ticket-pass-surface${guestListReceipt ? " ticket-receipt-view" : ""}`}>
       <OfflineTicketSaver
         ownerId={offlineOwnerId}
         event={{
@@ -319,8 +323,8 @@ export default function NightHub({ event }: { event: EventSummary }) {
         tickets={tickets}
       />
       <header className="night-hub__header">
-        <Link href="/my-nights">
-          <ArrowLeft size={16} /> My Nights
+        <Link href={guestListReceipt ? `/my-nights/${guestListSlug}` : "/my-nights"}>
+          <ArrowLeft size={16} /> {guestListReceipt ? "Ticket" : "My Nights"}
         </Link>
         <Link href="/" className="brand-mark"><BrandLogo /></Link>
         <span className="night-hub__header-actions">
@@ -356,13 +360,15 @@ export default function NightHub({ event }: { event: EventSummary }) {
         <div hidden={view !== "passes"} className="night-view-panel">
           <div className="night-ticket-layout">
           <div className="night-passes">
-            <header className="night-pass-heading"><div><h2>{tickets.length > 1 ? "Your passes" : "Your pass"}</h2><p>Ready when you are.</p></div>{tickets.length > 1 ? <div className="night-pass-picker"><button type="button" aria-label="Previous ticket" disabled={selectedTicket === 0} onClick={() => setSelectedTicket(value => value - 1)}><ChevronLeft size={18} /></button><label><span className="sr-only">Choose ticket</span><select value={selectedTicket} onChange={e => setSelectedTicket(Number(e.target.value))}>{tickets.map((ticket, index) => <option key={ticket.id} value={index}>Ticket {index + 1} of {tickets.length}</option>)}</select></label><button type="button" aria-label="Next ticket" disabled={selectedTicket >= tickets.length - 1} onClick={() => setSelectedTicket(value => value + 1)}><ChevronRight size={18} /></button></div> : null}</header>
+            <header className="night-pass-heading"><div><h2>{tickets.length > 1 ? "Your passes" : "Your pass"}</h2>{isGuestList ? <p>Show your current QR code at the door.</p> : <p>Ready when you are.</p>}</div>{tickets.length > 1 ? <div className="night-pass-picker"><button type="button" aria-label="Previous ticket" disabled={selectedTicket === 0} onClick={() => setSelectedTicket(value => value - 1)}><ChevronLeft size={18} /></button><label><span className="sr-only">Choose ticket</span><select value={selectedTicket} onChange={e => setSelectedTicket(Number(e.target.value))}>{tickets.map((ticket, index) => <option key={ticket.id} value={index}>Ticket {index + 1} of {tickets.length}</option>)}</select></label><button type="button" aria-label="Next ticket" disabled={selectedTicket >= tickets.length - 1} onClick={() => setSelectedTicket(value => value + 1)}><ChevronRight size={18} /></button></div> : null}</header>
             <div className="night-passes__tickets">
               {!tickets.length ? <p className="night-passes__empty">No entry passes here yet. Your booking details are below.</p> : null}
               {tickets.map((ticket, index) => (
                 <article key={ticket.id} hidden={index !== selectedTicket} className={`night-entry-pass${ticket.status === "issued" && ticket.qrPayload && ticket.gateCode ? " night-entry-pass--issued" : ""}`}>
+                  <EventPassIdentity title={event.title} image={event.image} date={event.fullDate} venue={event.venue} />
+                  <div className="ticket-perforation" aria-hidden="true" />
                   <header className="night-entry-pass__head"><span>Ticket {index + 1}</span><span className="night-entry-pass__state">{ticket.status === "issued" ? <><Check size={13} /> Ready for entry</> : humanTicket(ticket.status)}</span></header>
-                  <b>{humanTicket(ticket.ticketType)}</b>
+                  <b>{isGuestList ? orders.find(order => order.tickets.some(pass => pass.id === ticket.id))?.tierName ?? humanTicket(ticket.ticketType) : humanTicket(ticket.ticketType)}</b>
                   {ticket.status === "issued" && ticket.qrPayload && ticket.gateCode ? (
                     <>
                       <QrPass
@@ -445,8 +451,12 @@ export default function NightHub({ event }: { event: EventSummary }) {
               ))}
             </div>
           </details>
-          <details className="night-purchase night-hub__disclosure" open={bookingOpen} onToggle={(event) => setBookingOpen(event.currentTarget.open)}>
-            <summary><CircleDollarSign size={18} /> Booking &amp; help</summary>
+          {guestListReceipt ? <header className="ticket-receipt-heading">
+            <EventPassIdentity title={event.title} image={event.image} date={event.fullDate} venue={event.venue} />
+            <h1>Payment receipt</h1>
+          </header> : null}
+          <details id={isGuestList ? "booking-receipt" : undefined} className="night-purchase night-hub__disclosure" open={bookingOpen || guestListReceipt} onToggle={(event) => setBookingOpen(event.currentTarget.open)}>
+            <summary><CircleDollarSign size={18} /> {isGuestList ? "Booking receipt" : <>Booking &amp; help</>}</summary>
             {orders.some((order) => order.canViewPurchase) ? (
               orders
                 .filter((order) => order.canViewPurchase)
@@ -475,7 +485,7 @@ export default function NightHub({ event }: { event: EventSummary }) {
                         <dd>{money(order.faceAmountMinor, order.currency)}</dd>
                       </div>
                       <div>
-                        <dt>Booking fee</dt>
+                        <dt>{isGuestList ? guestListFeeLabel : "Booking fee"}</dt>
                         <dd>{money(order.bookingFeeMinor, order.currency)}</dd>
                       </div>
                       <div>
@@ -507,6 +517,7 @@ export default function NightHub({ event }: { event: EventSummary }) {
             )}
             <SupportCentre slug={event.slug} />
           </details>
+          {guestListReceipt ? <Link className="ticket-receipt-back" href={`/my-nights/${guestListSlug}`}><Ticket size={17} aria-hidden="true" /> Open digital ticket</Link> : null}
             </aside>
           </div>
         </div>
