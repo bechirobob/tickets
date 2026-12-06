@@ -95,8 +95,16 @@ async function expectPublishedShukoListing(page: Page, event: PublicEvent, booki
       await checkout.getByRole("button", { name: "Continue to checkout", exact: true }).click();
       await expect(page).toHaveURL(url => url.pathname === checkoutPath && url.searchParams.get("step") === "payment" && url.searchParams.get("quantity") === "1");
       await expect(checkout.getByRole("heading", { level: 1, name: "Checkout", exact: true })).toBeVisible();
-      await expect(checkout.getByRole("radio", { name: /^Mobile Money/ })).toBeVisible();
-      await expect(checkout.getByRole("radio", { name: /^Cards/ })).toBeVisible();
+      const mobileMoney = checkout.getByRole("radio", { name: /^Mobile Money/ });
+      const cards = checkout.getByRole("radio", { name: /^Cards/ });
+      if (process.env.E2E_BASE_URL) {
+        await expect(mobileMoney).toBeVisible();
+        await expect(cards).toBeVisible();
+      } else {
+        // The default browser worker has no payment provider bindings.
+        await expect(checkout.getByRole("status").getByRole("heading", { name: "Tickets are taking a breather." })).toBeVisible();
+        await expect(mobileMoney.or(cards)).toHaveCount(0);
+      }
       await checkout.getByRole("button", { name: "Back to tickets", exact: true }).click();
       await expect(selection).toBeVisible();
       await expect(quantity).toHaveText("1");
