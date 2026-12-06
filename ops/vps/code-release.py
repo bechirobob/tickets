@@ -8,10 +8,11 @@ snapshots, and never edits the private credential bridge or original handover fi
 import argparse
 import builtins
 import copy
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, contextmanager
 from datetime import datetime, timezone
 import fcntl
 import hashlib
+import hmac
 import json
 import os
 import pwd
@@ -1234,16 +1235,21 @@ def configuration(raw):
 
 
 def enable_crypto_bytes(raw):
+    return replace_configuration_value(raw, "SEEV_CRYPTO_ENABLED", "true")
+
+
+def replace_configuration_value(raw, name, value):
     """Change only the selected JSON value's bytes; preserve all other bytes."""
     values = configuration(raw)
     text = raw.decode("utf-8")
     decoder = json.JSONDecoder()
+    replacement = json.dumps(value)
     index = text.index("{") + 1
     while True:
         while text[index].isspace():
             index += 1
         if text[index] == "}":
-            addition = ("," if values else "") + '"SEEV_CRYPTO_ENABLED":"true"'
+            addition = ("," if values else "") + json.dumps(name) + ":" + replacement
             result = text[:index] + addition + text[index:]
             break
         key, index = decoder.raw_decode(text, index)
@@ -1255,14 +1261,14 @@ def enable_crypto_bytes(raw):
             index += 1
         start = index
         _, index = decoder.raw_decode(text, index)
-        if key == "SEEV_CRYPTO_ENABLED":
-            result = text[:start] + '"true"' + text[index:]
+        if key == name:
+            result = text[:start] + replacement + text[index:]
             break
         while text[index].isspace():
             index += 1
         if text[index] == ",":
             index += 1
-    expected = dict(values, SEEV_CRYPTO_ENABLED="true")
+    expected = dict(values, **{name: value})
     require(configuration(result.encode()) == expected, "Configuration edit was not isolated.")
     return result.encode()
 
@@ -1272,6 +1278,13 @@ def first_host_account_from_stdin(stream):
     raw = stream.read(128)
     require(re.fullmatch(rb"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\n?", raw),
             "First host activation requires one private canonical account UUID on stdin.")
+    return raw.rstrip(b"\n").decode("ascii")
+
+
+def seev_webhook_secret_from_stdin(stream):
+    raw = stream.read(128)
+    require(re.fullmatch(rb"[A-Za-z0-9_-]{43}\n?", raw),
+            "Seev webhook activation requires one private signing key on stdin.")
     return raw.rstrip(b"\n").decode("ascii")
 
 
@@ -5065,6 +5078,22 @@ SEEV_RELEASE_BRANCH = 'release/seev-hermes-verifier-20261201'
 SEEV_RELEASE_BROWSER_WORKFLOW = '9437b186644e1b44820fd7ae02bd4a129b97269a'
 SEEV_RELEASE_LIVE = '78799f643909452de46b36fb3c0e3c4b8c730382'
 SEEV_RELEASE_LIVE_TREE = 'bba11bdd667f7b0963ae45f72187c00e1c615792'
+SEEV_WEBHOOK_BRANCH = 'release/seev-webhook-only-runtime'
+SEEV_WEBHOOK_SOURCE = '640fcaf4d02de26ad468b0f6366db3d632432f1b'
+SEEV_WEBHOOK_TREE = 'bf15143364ff165b86697a00b7dcf084e84d8bc5'
+SEEV_WEBHOOK_CHANGED = frozenset({
+    'docs/runbooks/seevplus.md',
+    'lib/seevplus.ts',
+    'package-lock.json',
+    'package.json',
+    'runtime/vps/package.json',
+    'tests/e2e/shuko-announcement.spec.ts',
+    'tests/e2e/shuko-catalogue-lock.ts',
+    'tests/e2e/shuko-checkout-flyer.spec.ts',
+    'tests/seevplus.test.ts',
+    'tests/tooling-glob.test.mjs',
+    'vendor/minimatch-compat/package.json',
+})
 SEEV_RELEASE_DELTA = frozenset({
     '.github/workflows/browser-audit.yml',
     '.github/workflows/deploy.yml',
@@ -5106,6 +5135,28 @@ def verify_seev_host_browser_scope(expected, proof):
     verify_seev_browser_scope(expected, candidate,
                               parallel_v1=(candidate.get('schema') == 'tickets-parallel-candidate/v2'
                                            and candidate.get('workflow_blob') == SEEV_RELEASE_BROWSER_WORKFLOW))
+
+
+def verify_seev_webhook_host_scope(expected, source, proof, changes):
+    lane = proof.get('candidateVerification') or {}
+    approval = proof.get('seevWebhookApproval')
+    require(expected == SEEV_RELEASE_LIVE and source == SEEV_WEBHOOK_SOURCE
+            and proof.get('sourceTree') == proof.get('candidateTree') == SEEV_WEBHOOK_TREE
+            and proof.get('candidateSha') == source
+            and len(changes) == len(SEEV_WEBHOOK_CHANGED) and set(changes) == SEEV_WEBHOOK_CHANGED
+            and not migration_plan(changes),
+            'Webhook cutover must use its exact live base, runtime tree, and file inventory.')
+    require(type(approval) is dict and set(approval) == {'pullRequest', 'reviewedHead', 'reviewer', 'mergeCommit'}
+            and type(approval['pullRequest']) is int and 0 < approval['pullRequest'] < 10 ** 20
+            and approval['reviewer'] == 'bechirobob'
+            and all(isinstance(approval[key], str) and SHA.fullmatch(approval[key])
+                    for key in ('reviewedHead', 'mergeCommit')),
+            'Webhook cutover requires the independently reviewed and merged approval receipt.')
+    require(type(lane) is dict and lane.get('schema') == 'tickets-parallel-candidate/v2'
+            and lane.get('head_branch') == SEEV_WEBHOOK_BRANCH and lane.get('event') == 'workflow_dispatch'
+            and lane.get('workflow_blob') == SEEV_RELEASE_BROWSER_WORKFLOW
+            and lane.get('audit_trusted_base') == expected,
+            'Webhook cutover requires the exact manually dispatched browser evidence.')
 
 
 def verify_seev_release_source(expected, source, changed):
@@ -5792,7 +5843,8 @@ def validate_retry_parallel_proof(proof, *, repository, candidate, tree, run_id,
     return proof
 
 
-def validate_parallel_proof(proof, *, repository, candidate, tree, run_id, attempt, baseline=None):
+def validate_parallel_proof(proof, *, repository, candidate, tree, run_id, attempt, baseline=None,
+                            seev_webhook=False):
     """Standalone host shape/binding gate, never a replacement for collection."""
     if type(proof) is dict and proof.get("schema") == "tickets-parallel-candidate-retry/v3":
         return validate_retry_parallel_proof(proof, repository=repository, candidate=candidate, tree=tree,
@@ -5823,7 +5875,8 @@ def validate_parallel_proof(proof, *, repository, candidate, tree, run_id, attem
                 "run_id": int(run_id), "run_attempt": attempt}
     require(all(proof[key] == value for key, value in expected.items())
             and number(proof["run_id"]) and number(proof["run_attempt"]) and sha(proof["workflow_blob"])
-            and admitted_parallel_ref(proof["event"], proof["head_branch"]),
+            and (proof["event"] == "workflow_dispatch" and proof["head_branch"] == SEEV_WEBHOOK_BRANCH
+                 if seev_webhook else admitted_parallel_ref(proof["event"], proof["head_branch"])),
             "Parallel proof does not bind the exact candidate workflow.")
     artifact = proof["artifact"]
     require(type(artifact) is dict and set(artifact) == {"id", "name", "size_in_bytes", "digest",
@@ -6723,6 +6776,31 @@ class System:
             require(response.geturl() == base + path, "Unexpected health/route redirect.")
             return response.status, response.read(1024 * 1024)
 
+    def verify_seev_webhook(self, secret):
+        # The handler returns OK for this authenticated event before reading or
+        # writing payments. Test header precedence on loopback without a charge.
+        url = "http://127.0.0.1:3119/api/payments/seevplus/webhook"
+        body = b'{"event":"release.verification","env":"production","data":{"transaction":{"env":"production"}}}'
+        timestamp = str(int(time.time()))
+        digest = hmac.new(secret.encode("ascii"), timestamp.encode("ascii") + b"." + body,
+                          hashlib.sha256).hexdigest()
+        valid = "v1=" + digest
+        invalid = "v1=" + ("1" if digest[0] == "0" else "0") + digest[1:]
+        headers = {"Host": HOST, "Content-Type": "application/json", "X-Seev-Timestamp": timestamp}
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRouteRedirect())
+        for signatures, expected in (({"X-Seev-Signature-Current": invalid, "X-Seev-Signature": valid},
+                                      (401, b"Invalid signature")),
+                                     ({"X-Seev-Signature-Current": valid}, (200, b"OK")),
+                                     ({"X-Seev-Signature": valid}, (200, b"OK"))):
+            request = urllib.request.Request(url, data=body, headers={**headers, **signatures})
+            try:
+                response = opener.open(request, timeout=15)
+            except urllib.error.HTTPError as exc:
+                response = exc
+            with response:
+                require(response.geturl() == url and (response.status, response.read(64)) == expected,
+                        "No-charge Seev webhook verification failed.")
+
     def application_uid(self):
         return pwd.getpwnam("becore-tickets").pw_uid
 
@@ -6876,10 +6954,12 @@ class AuditReleaseApproval:
 
 
 class Deployment:
+    seev_webhook = False
+
     def __init__(self, *, source, expected, run_id, attempt, archive, provenance,
                  archive_digest, provenance_digest, enable_crypto=False, enable_first_host=False,
                  first_host_account_id=None, recover_prepared=None,
-                 root=Path("/"), system=None, audit_report=None):
+                 root=Path("/"), system=None, audit_report=None, seev_webhook=False, seev_webhook_secret=None):
         require(SHA.fullmatch(source) and SHA.fullmatch(expected) and source != expected,
                 "Distinct exact release SHAs required.")
         require(NUMBER.fullmatch(run_id) and NUMBER.fullmatch(attempt), "Invalid deployment identity.")
@@ -6907,6 +6987,14 @@ class Deployment:
             "firstHostScopeSha256": hashlib.sha256(("puro-exceso-20261024\0" + first_host_account_id).encode()).hexdigest()}
             if enable_first_host else {})
         self.enable_crypto = enable_crypto
+        require(not seev_webhook or not (enable_crypto or enable_first_host or recover_prepared),
+                "Webhook cutover cannot be combined with another activation or recovery.")
+        require(seev_webhook_secret is None or (seev_webhook and isinstance(seev_webhook_secret, str)
+                and re.fullmatch(r"[A-Za-z0-9_-]{43}", seev_webhook_secret)),
+                "Invalid private Seev signing key input.")
+        self.seev_webhook = seev_webhook
+        self.seev_webhook_secret = seev_webhook_secret
+        self.webhook_evidence = {"seevWebhookOnly": True} if seev_webhook else {}
         self.root, self.system = Path(root), system or System()
         self.home = self.root / "srv/becore-tickets"
         self.releases = self.home / "releases"
@@ -6968,34 +7056,40 @@ class Deployment:
                 and SHA.fullmatch(self.proof.get("sourceTree", ""))
                 and self.proof.get("candidateTree") == self.proof["sourceTree"],
                 "Release provenance does not match the transaction.")
+        changes = self.proof.get("changedFiles", [])
+        require(isinstance(changes, list) and all(isinstance(name, str) for name in changes),
+                "Release changed-file manifest is invalid.")
+        if self.seev_webhook:
+            verify_seev_webhook_host_scope(self.expected, self.source, self.proof, changes)
         if "candidateVerification" in self.proof:
             validate_parallel_proof(self.proof["candidateVerification"], repository=self.proof.get("repository"),
                                     candidate=self.proof.get("candidateSha"), tree=self.proof["sourceTree"],
-                                    run_id=self.proof.get("candidateRun"), attempt=self.proof.get("candidateAttempt"))
+                                    run_id=self.proof.get("candidateRun"), attempt=self.proof.get("candidateAttempt"),
+                                    seev_webhook=self.seev_webhook)
             require(self.proof["candidateVerification"]["audit_trusted_base"] != self.source,
                     "Parallel source cannot be its own trusted control baseline.")
         lane = self.proof.get('candidateVerification') or {}
         guest_list = lane.get('head_branch') == GUEST_LIST_BRANCH
-        if not guest_list:
+        if not (guest_list or self.seev_webhook):
             verify_seev_host_browser_scope(self.expected, self.proof)
         self.audit_raw = self.verify_dependency_audit()
         receipt = self.proof.get("dependencyAudit")
         require(type(receipt) is dict and receipt.get("status") in ("clean", "known-advisory-exception"),
                 "Release dependency audit status is missing or unrecognized.")
+        if self.seev_webhook:
+            require(receipt["status"] == "clean" and receipt.get("npmExitCode") == 0,
+                    "Webhook cutover requires a clean dependency audit without exception.")
         self.approval = None
         if receipt["status"] == "known-advisory-exception":
             self.approval = AuditReleaseApproval(self.journal.parent, self.proof, self.run_id, self.attempt)
             self.approval.check_available()
         else:
             require("auditRelease" not in self.proof, "A clean release cannot carry an audit exception grant.")
-        changes = self.proof.get("changedFiles", [])
-        require(isinstance(changes, list) and all(isinstance(name, str) for name in changes),
-                "Release changed-file manifest is invalid.")
         if guest_list:
             verify_guest_list_host_scope(
                 self.expected, lane, changes, enable_crypto=self.enable_crypto,
                 enable_first_host=self.enable_first_host, recover_prepared=self.recover_prepared)
-        elif self.expected == SEEV_RELEASE_LIVE:
+        elif self.expected == SEEV_RELEASE_LIVE and not self.seev_webhook:
             require(len(changes) == len(set(changes))
                     and set(changes) == SEEV_RELEASE_DELTA | SEEV_RELEASE_CONTROLS
                     and not migration_plan(changes)
@@ -7123,6 +7217,12 @@ class Deployment:
                     "Existing production Seev configuration is not ready.")
         self.system.verify_effective_config(self.before["config"])
         self.next_config = enable_crypto_bytes(self.before["config"]) if self.enable_crypto else self.before["config"]
+        if self.seev_webhook:
+            require(config.get("SEEV_ENVIRONMENT") == "production" and bool(config.get("SEEV_WEBHOOK_SECRET")),
+                    "Existing production Seev webhook configuration is not ready.")
+            if self.seev_webhook_secret is not None and self.seev_webhook_secret != config["SEEV_WEBHOOK_SECRET"]:
+                self.next_config = replace_configuration_value(
+                    self.before["config"], "SEEV_WEBHOOK_SECRET", self.seev_webhook_secret)
         if self.enable_first_host:
             require(self.expected == FIRST_HOST_RELEASE_BASELINE
                     and len(changes) == len(set(changes))
@@ -7474,13 +7574,15 @@ class Deployment:
             "source": self.source, "previous": self.expected,
             "archiveSha256": self.archive_digest, "provenanceSha256": self.provenance_digest,
             "cryptoEnabledRequested": self.enable_crypto, "dataMigration": bool(self.migrations),
-            **self.first_host_evidence})
+            **self.first_host_evidence, **self.webhook_evidence})
 
     def preserved(self):
         require(self.file(self.handoff, private=True, owner=self.system.application_uid()) == self.before["handoff"], "Handoff state changed.")
         require(self.file(self.bridge) == self.before["bridge"], "Private credential bridge changed.")
 
     def transact(self):
+        require(not self.seev_webhook or self.seev_webhook_secret is not None,
+                "Webhook cutover cannot start without its private signing key.")
         self.preflight()
         # This data-only correction needs the new opening-time enforcement and
         # flyer asset. Commit the independently verified compatible runtime
@@ -7491,7 +7593,8 @@ class Deployment:
             self.quarantine_prepared()
         self.snapshot.mkdir(mode=0o700)
         for name, raw in self.before.items():
-            atomic_write(self.snapshot / (name + ".before"), raw)
+            if name != "config" or not self.seev_webhook:
+                atomic_write(self.snapshot / (name + ".before"), raw)
         write_json(self.snapshot / "pointers.before.json", self.links)
         write_json(self.snapshot / "modes.before.json", self.modes)
         atomic_write(self.snapshot / "provenance.json", self.provenance.read_bytes())
@@ -7544,6 +7647,8 @@ class Deployment:
                         require(status == 200 and hashlib.sha256(body).hexdigest() == expected_digest,
                                 "Compatible event flyer verification failed: " + path)
             self.system.verify_effective_config(self.next_config)
+            if self.seev_webhook:
+                self.system.verify_seev_webhook(self.seev_webhook_secret)
             self.preserved()
             require(self.file(self.config, private=True) == self.next_config, "Configuration drifted during release.")
             require(self.file(self.journal, private=True) == self.before["journal"], "Handover journal drifted.")
@@ -7561,6 +7666,7 @@ class Deployment:
                 "revision": self.source, "archiveSha256": self.archive_digest,
                 "provenanceSha256": self.provenance_digest,
                 "cryptoEnabledRequested": self.enable_crypto,
+                **self.webhook_evidence,
                 **({"firstHostEnabledRequested": True} if self.enable_first_host else {})}
             if self.migrations and not pink_after_code:
                 key = "reviewedDataMigrations" if any(item.get("kind") for item in self.migrations) else "additiveMigrations"
@@ -7579,6 +7685,7 @@ class Deployment:
                 # Restore only bytes/pointers owned by this transaction. An outside
                 # update must survive even when it is what caused the release to fail.
                 conflicts = []
+                rollback_config = self.before["config"]
                 for path, original, written, mode in (
                     (self.override, self.before["override"], self.next_override, self.modes["override"]),
                     (self.config, self.before["config"], self.next_config, 0o600),
@@ -7588,6 +7695,11 @@ class Deployment:
                         present = self.file(path, private=(path != self.override))
                         if present != original:
                             require(written is not None and present == written, "External file drift preserved.")
+                            if path == self.config and self.seev_webhook:
+                                # The approved key remains in place even when the
+                                # previous code must be restored after activation.
+                                rollback_config = present
+                                continue
                             atomic_write(path, original, mode)
                     except Exception:
                         conflicts.append(path.name)
@@ -7605,7 +7717,7 @@ class Deployment:
                 self.system.restart()
                 require(self.system.property("WorkingDirectory") == str(self.old_release), "Rollback unit did not load.")
                 ready(self.system, self.expected)
-                self.system.verify_effective_config(self.before["config"])
+                self.system.verify_effective_config(rollback_config)
                 self.preserved()
                 self.evidence("rolled-back")
                 if self.approval is not None:
@@ -7613,6 +7725,8 @@ class Deployment:
             except BaseException as rollback_failure:
                 self.evidence("rollback-needs-attention")
                 raise ReleaseError("Rollback verification failed; inspect private release evidence.") from rollback_failure
+            if rollback_config != self.before["config"]:
+                raise ReleaseError("Candidate failed; previous code restored and the approved signing key retained.") from failure
             raise ReleaseError("Candidate failed; previous release restored and verified.") from failure
 
         # The code transaction is committed. A failure from here must retain
@@ -7640,10 +7754,35 @@ class Deployment:
         return {"released": self.source, "previous": self.expected, "active": True,
                 "runtime": "vps", "publicVerified": True, "dataMigration": bool(self.migrations),
                 "cryptoEnabledRequested": self.enable_crypto,
+                **({"seevWebhookVerified": True} if self.seev_webhook else {}),
                 **({"firstHostEnabledRequested": True} if self.enable_first_host else {})}
+
+    def verify_seev_webhook(self):
+        require(os.geteuid() == 0, "Root access required.")
+        require(self.seev_webhook and self.seev_webhook_secret is None,
+                "Webhook preflight does not accept a signing key.")
+        with self.deployment_lock():
+            self.preflight()
+            with tarfile.open(self.archive, "r:gz") as archive:
+                members = {str(PurePosixPath(item.name)): item for item in self.archive_members(archive)}
+                require(all(name in members and members[name].isfile()
+                            for name in ("release.json", "bin/node", "server.mjs")),
+                        "Runtime manifest or executables missing or unsafe.")
+                manifest = members["release.json"]
+                require(0 < manifest.size <= 65536, "Runtime manifest size is invalid.")
+                with archive.extractfile(manifest) as stream:
+                    value = strict_json(stream.read())
+                require(isinstance(value, dict) and value.get("revision") == self.source and value.get("dirty") is False,
+                        "Manifest does not identify a clean exact release.")
+        return {"verified": self.source, "previous": self.expected, "seevWebhookOnly": True}
 
     def apply(self):
         require(os.geteuid() == 0, "Root access required.")
+        with self.deployment_lock():
+            return self.transact()
+
+    @contextmanager
+    def deployment_lock(self):
         fd = os.open(self.lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "a") as lock:
             require(stat.S_ISREG(os.fstat(lock.fileno()).st_mode), "Deployment lock must be regular.")
@@ -7653,7 +7792,7 @@ class Deployment:
                 raise ReleaseError("Another Tickets deployment holds the lock.") from exc
             self._deployment_lock_fd = lock.fileno()
             try:
-                return self.transact()
+                yield
             finally:
                 self._deployment_lock_fd = None
 
@@ -7669,9 +7808,12 @@ def main():
     verify.add_argument("--audit-directory")
     verify.add_argument("--candidate-mode", choices=("legacy", "parallel-v1", "parallel-retry-v3"), default="legacy")
     apply = commands.add_parser("apply")
-    for name in ("source", "expected", "run-id", "attempt", "archive", "provenance", "archive-digest", "provenance-digest"):
-        apply.add_argument("--" + name, required=True)
-    apply.add_argument("--audit-report", required=True)
+    webhook_apply = commands.add_parser("apply-seev-webhook")
+    webhook_verify = commands.add_parser("verify-seev-webhook")
+    for deploy in (apply, webhook_apply, webhook_verify):
+        for name in ("source", "expected", "run-id", "attempt", "archive", "provenance",
+                     "archive-digest", "provenance-digest", "audit-report"):
+            deploy.add_argument("--" + name, required=True)
     apply.add_argument("--enable-crypto", choices=("true", "false"), default="false")
     apply.add_argument("--enable-first-host", choices=("true", "false"), default="false")
     apply.add_argument("--recover-prepared", default="",
@@ -7684,17 +7826,25 @@ def main():
             verify_ci(args)
         else:
             values = vars(args)
-            values.pop("command")
-            values["enable_crypto"] = values["enable_crypto"] == "true"
-            values["enable_first_host"] = values["enable_first_host"] == "true"
-            if values["enable_first_host"]:
-                require(not values["enable_crypto"], "First host activation cannot be combined with crypto activation.")
-                values["first_host_account_id"] = first_host_account_from_stdin(sys.stdin.buffer)
+            command = values.pop("command")
+            if command == "apply":
+                values["enable_crypto"] = values["enable_crypto"] == "true"
+                values["enable_first_host"] = values["enable_first_host"] == "true"
+                if values["enable_first_host"]:
+                    require(not values["enable_crypto"], "First host activation cannot be combined with crypto activation.")
+                    values["first_host_account_id"] = first_host_account_from_stdin(sys.stdin.buffer)
+            else:
+                values["seev_webhook"] = True
+                if command == "apply-seev-webhook":
+                    values["seev_webhook_secret"] = seev_webhook_secret_from_stdin(sys.stdin.buffer)
+
             def interrupted(_number, _frame):
                 raise ReleaseError("Release interrupted.")
             signal.signal(signal.SIGTERM, interrupted)
             signal.signal(signal.SIGINT, interrupted)
-            print(json.dumps(Deployment(**values).apply(), sort_keys=True))
+            deployment = Deployment(**values)
+            result = deployment.verify_seev_webhook() if command == "verify-seev-webhook" else deployment.apply()
+            print(json.dumps(result, sort_keys=True))
     except BaseException as exc:
         # Do not print exception chains, commands, systemctl output or config values.
         print(str(exc) if isinstance(exc, ReleaseError) else "Release failed; inspect private evidence.", file=sys.stderr)

@@ -131,6 +131,16 @@ def restore_seev_stage_workflow(name, raw):
 
 
 def restore_workflow(name, raw):
+    if name == '.github/workflows/deploy.yml' and digest(raw) == 'f5e05f00a9029693061a706bccb6d9080869ac99':
+        webhook_paths = (
+            b"      - 'ops/vps/seev_webhook_release.py'\n"
+            b"      - 'ops/vps/test_seev_webhook_admission.py'\n"
+            b"      - 'ops/vps/test_seev_webhook_release.py'\n"
+            b"      - 'docs/runbooks/seevplus.md'\n"
+        )
+        assert raw.count(webhook_paths) == 1
+        raw = raw.replace(webhook_paths, b'', 1)
+        assert digest(raw) == 'ed39d4f2b0819059ada8168bf8e817c8f46a76d3'
     if name not in BASE_WORKFLOWS or b'Classify exact recovery maintenance' not in raw:
         return raw
     raw = restore_seev_stage_workflow(name, raw)

@@ -49,6 +49,30 @@ provider test delivery or approved replay of an existing event to verify the
 cutover without a charge. Check that the old key is rejected without logging
 any secret or signature. Do not restore the exposed key as a rollback.
 
+## One-time VPS webhook-only release
+
+This release uses the exact [Git diff](https://github.com/bechirobob/tickets/compare/78799f643909452de46b36fb3c0e3c4b8c730382...640fcaf4d02de26ad468b0f6366db3d632432f1b),
+[Linux runtime](https://github.com/bechirobob/tickets/actions/runs/47666666140)
+and [browser verification](https://github.com/bechirobob/tickets/actions/runs/47666432922).
+It preserves checkout routing and payment enablement. It has no migration
+and does not deploy to Cloudflare or change the provider's signing key.
+
+The repository owner signs off in GitHub with **Files changed → Review changes
+→ Approve → Submit review** on the release-control PR. A comment or approval of
+an older revision does not count. Wait for the exact candidate checks, then
+merge that approved release-control PR to main. Merging authorizes the
+operator; it does not restart the VPS.
+
+On the release workstation, fetch current main and the PR head. Run
+`python3 -IB ops/vps/seev_webhook_release.py --pr <PR> --apply <existing-env-file>`
+from the exact approved controls. The operator confirms the review and merged
+bytes again, authenticates both runs, and verifies the VPS preflight before
+reading the key. Only the webhook secret is streamed over the pre-existing
+`BenjiSSH` connection; keep it out of shell arguments and release artifacts.
+Afterward, check the public health and exact revision. A signed loopback probe
+checks the verifier without creating a charge; a provider test delivery is
+separate evidence of provider-to-VPS delivery.
+
 ## Verification before activation
 
 1. Apply `0033_seevplus_checkout.sql` to the isolated test database, build, and
