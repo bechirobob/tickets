@@ -46,7 +46,6 @@
 .hosts-box-office__list {
   display: grid;
   gap: 14px;
-  max-width: 630px;
 }
 
 .host-ticket {
@@ -186,16 +185,21 @@ body .hosts-box-office :is(.host-ticket__cta, .host-profile__empty .ticket-actio
 .hosts-box-office .host-events article img { object-fit: contain; }
 
 @media (max-width: 600px) {
-  .host-ticket--profile { grid-template-columns: minmax(0, 1fr); }
-  .host-ticket--profile .host-ticket__stub {
+  .host-ticket--profile,
+  .host-ticket--directory { grid-template-columns: minmax(0, 1fr); }
+  .host-ticket--profile .host-ticket__stub,
+  .host-ticket--directory .host-ticket__stub {
     justify-items: start;
     padding: 12px 16px;
     background: radial-gradient(circle, var(--host-stitch) 1px, transparent 1.5px) left top / 8px 4px repeat-x, var(--host-stub);
     border-radius: 0 0 11px 11px;
   }
   .host-ticket--profile .host-ticket__stub::before,
-  .host-ticket--profile .host-ticket__stub::after { top: -6px; bottom: auto; }
-  .host-ticket--profile .host-ticket__stub::after { left: auto; right: -6px; }
+  .host-ticket--profile .host-ticket__stub::after,
+  .host-ticket--directory .host-ticket__stub::before,
+  .host-ticket--directory .host-ticket__stub::after { top: -6px; bottom: auto; }
+  .host-ticket--profile .host-ticket__stub::after,
+  .host-ticket--directory .host-ticket__stub::after { left: auto; right: -6px; }
   .host-ticket .host-portrait--profile { width: 88px; --host-seal-size: 32px; }
 }
 

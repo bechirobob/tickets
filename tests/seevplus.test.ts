@@ -339,6 +339,18 @@ describe("Seev USDC checkout", () => {
     ]) expect(seevCryptoAvailable({ ...runtime, ...override }, false)).toBe(false);
   });
 
+  it('disables new customer USDC orders even if the old runtime flag is on', async () => {
+    const previousEnvironment = runtime.ENVIRONMENT;
+    runtime.ENVIRONMENT = 'production';
+    try {
+      const response = await initialize(request({paymentMethod:'crypto'}));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({error:expect.stringContaining('turned off')});
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(await env.DB.prepare('SELECT 1 FROM orders WHERE event_slug=?').bind(slug).first()).toBeNull();
+    } finally { runtime.ENVIRONMENT = previousEnvironment; }
+  });
+
   it.each(["disabled", "sandbox", "test event", "missing key", "missing webhook"])("rejects crypto before creating an order when %s", async (condition) => {
     if (condition === "disabled") runtime.SEEV_CRYPTO_ENABLED = "false";
     if (condition === "sandbox") runtime.SEEV_ENVIRONMENT = "sandbox";
@@ -541,6 +553,98 @@ it.each(['cancelled','postponed'])('never lets an existing waitlist offer bypass
   expect(response.ok).toBe(false);
   expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM orders WHERE waitlist_entry_id=?').bind(offer.id).first()).toEqual({n:0});
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+describe('table deposits without a per-event setting',()=>{
+  it('only creates one payable checkout when the buyer switches to full payment', async () => {
+    await env.DB.prepare("UPDATE event_ticket_tiers SET name='VIP Table',price_minor=320000 WHERE event_slug=?").bind(slug).run();
+    const [deposit, full] = await Promise.all([
+      initialize(request({quantity:1,paymentChoice:'installment'})),
+      initialize(request({quantity:1,paymentChoice:'balance'})),
+    ]);
+    expect([deposit.status,full.status].sort()).toEqual([200,409]);
+    const orders = await env.DB.prepare('SELECT COUNT(*) AS count FROM orders WHERE event_slug=?').bind(slug).first();
+    expect(orders).toEqual({count:1});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends a first deposit received after the event starts to staff review', async () => {
+    await env.DB.prepare("UPDATE event_ticket_tiers SET name='VIP Table',price_minor=320000 WHERE event_slug=?").bind(slug).run();
+    const response = await initialize(request({quantity:1,paymentChoice:'installment'}));
+    expect(response.status).toBe(200);
+    const {reference} = await response.json() as {reference:string};
+    const orderId = createBody.meta.orderId;
+    const plan = await env.DB.prepare("SELECT json_extract(settlement_snapshot_json,'$.tableBalanceDueAt') AS deadline FROM installment_plans WHERE order_id=?").bind(orderId).first<{deadline:string}>();
+    const completedAt = Date.parse(plan!.deadline) + 1000;
+    verifyOverrides = {id:providerReference};
+    const clock = vi.spyOn(Date,'now').mockReturnValue(completedAt);
+    try {
+      expect((await webhook(await signedWebhook({data:{transaction:{reference:providerReference,env:'sandbox',status:'completed',updatedAt:new Date(completedAt).toISOString()}}}))).status).toBe(200);
+    } finally { clock.mockRestore(); }
+    expect(await order(reference)).toMatchObject({status:'payment_pending'});
+    expect(await ticketCount(reference)).toBe(0);
+    expect(await env.DB.prepare('SELECT state,provider_transaction_id AS transactionId FROM installment_charges WHERE order_id=?').bind(orderId).first()).toEqual({state:'review',transactionId:providerReference});
+    expect(await env.DB.prepare('SELECT status FROM inventory_reservations WHERE order_id=?').bind(orderId).first()).toEqual({status:'held'});
+  });
+
+  it.each(['on time','late','unproven'])('sends only 40%, holds the table and handles a balance: %s', async (timing) => {
+    await env.DB.prepare("UPDATE event_ticket_tiers SET name='VIP Table',price_minor=320000 WHERE event_slug=?").bind(slug).run();
+    const response = await initialize(request({quantity:1,paymentChoice:'installment'}));
+    expect(response.status).toBe(200);
+    const payload = await response.json() as {reference:string;amountDueMinor:number;totalAmountMinor:number};
+    const total = await env.DB.prepare('SELECT total_amount_minor AS amount FROM orders WHERE reference=?')
+      .bind(payload.reference).first<{amount:number}>();
+    expect(createBody.amount).toBe(Math.round(total!.amount * 0.4));
+    expect(payload).toMatchObject({amountDueMinor:createBody.amount,totalAmountMinor:total!.amount});
+    const depositReturn = new URL(createBody.redirect_url);
+    verifyOverrides = {id:providerReference};
+    expect((await webhook(await signedWebhook())).status).toBe(200);
+    expect(await order(payload.reference)).toMatchObject({status:'part_paid'});
+    expect(await ticketCount(payload.reference)).toBe(0);
+    expect(await env.DB.prepare('SELECT status FROM inventory_reservations WHERE order_id=?')
+      .bind(createBody.meta.orderId).first()).toEqual({status:'consumed'});
+    const claim = await claimTickets(new Request(`${origin}/api/customer/session`, {method:'POST',
+      headers:{origin,'content-type':'application/json'},
+      body:JSON.stringify({reference:payload.reference,claim:depositReturn.searchParams.get('claim')})}));
+    expect(claim.status).toBe(200);
+    const balancePath = `/my-nights/${slug}/balance`;
+    expect(await claim.json()).toMatchObject({balanceUrl:balancePath});
+    const sessionCookie = claim.headers.get('set-cookie')!.split(';')[0];
+    const {POST: payBalance} = await import('../app/api/payments/installments/route');
+    const orderId = createBody.meta.orderId;
+    const balanceRequest = (choice: string, session?: string) => new Request(`${origin}/api/payments/installments`, {method:'POST',
+      headers:{origin,'content-type':'application/json','idempotency-key':crypto.randomUUID(),...(session ? {cookie:session} : {})},
+      body:JSON.stringify({orderId,choice})});
+    expect((await payBalance(balanceRequest('balance'))).status).toBe(401);
+    expect((await payBalance(balanceRequest('installment',sessionCookie))).status).toBe(400);
+    providerReference = `PAY-${crypto.randomUUID()}`;
+    verifyOverrides = {id:providerReference};
+    const deposit = createBody.amount;
+    const balance = await payBalance(balanceRequest('balance',sessionCookie));
+    expect(balance.status).toBe(200);
+    expect(createBody.amount).toBe(total!.amount-deposit);
+    expect(new URL(createBody.redirect_url).pathname).toBe(balancePath);
+    const checkout = await balance.json();
+    const providerCalls = fetchMock.mock.calls.length;
+    const resumed = await payBalance(balanceRequest('balance',sessionCookie));
+    expect(resumed.status).toBe(200);
+    expect(await resumed.json()).toEqual(checkout);
+    expect(fetchMock.mock.calls).toHaveLength(providerCalls);
+    const plan = await env.DB.prepare("SELECT json_extract(settlement_snapshot_json,'$.tableBalanceDueAt') AS deadline FROM installment_plans WHERE order_id=?").bind(orderId).first<{deadline:string}>();
+    const clock = timing === 'on time' ? undefined : vi.spyOn(Date,'now').mockReturnValue(Date.parse(plan!.deadline)+1000);
+    try {
+      const eventId = crypto.randomUUID();
+      const delivery = timing === 'late' ? {data:{transaction:{reference:providerReference,env:'sandbox',status:'completed',updatedAt:new Date(Date.now()).toISOString()}}} : {};
+      const confirmBalance = () => signedWebhook(delivery).then(req => {req.headers.set('x-seev-event-id',eventId);return webhook(req);});
+      expect((await confirmBalance()).status).toBe(200);
+      expect((await confirmBalance()).status).toBe(200);
+    } finally { clock?.mockRestore(); }
+    expect(await order(payload.reference)).toMatchObject({status:timing === 'on time'?'paid':'part_paid'});
+    expect(await ticketCount(payload.reference)).toBe(timing === 'on time'?1:0);
+    const charge = await env.DB.prepare('SELECT state FROM installment_charges WHERE order_id=? AND provider_reference=?').bind(orderId,providerReference).first();
+    expect(charge).toEqual({state:timing === 'on time'?'confirmed':'review'});
+    expect(await env.DB.prepare('SELECT status FROM inventory_reservations WHERE order_id=?').bind(orderId).first()).toEqual({status:'consumed'});
+  });
 });
 
 describe('opt-in SeevCash payment plans',()=>{
