@@ -1235,7 +1235,14 @@ test('challenging a dispute points to the provider workflow without claiming evi
 });
 
 test('fee effective time retains the locale date and day-period without clipping', async ({ page }, info) => {
-  await page.goto('/admin/fees');
+  // The server-rendered field is visible before React controls its value.
+  const [settings] = await Promise.all([
+    page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/config/booking-fee' && response.request().method() === 'GET',
+    ),
+    page.goto('/admin/fees'),
+  ]);
+  expect(settings.ok()).toBe(true);
   const input = page.getByLabel('Effective from');
   await expect(input).toBeVisible();
   await input.fill('2026-10-02T13:45');
