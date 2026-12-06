@@ -26,7 +26,7 @@ import runtime_release as runtime
 REPO_ID = 1330037012
 OWNER = "bechirobob"
 OWNER_ID = 85619137
-REVIEW_BRANCH = "review/seev-webhook-only-release"
+REVIEW_BRANCH = "review/seev-webhook-evidence-fix"
 CANDIDATE_BRANCH = "release/seev-webhook-only-runtime"
 BASE = "78799f643909452de46b36fb3c0e3c4b8c730382"
 SOURCE = "640fcaf4d02de26ad468b0f6366db3d632432f1b"
@@ -106,6 +106,25 @@ def approve_source(client, number):
     return {"pullRequest": number, "reviewedHead": head, "reviewer": OWNER, "mergeCommit": merge}
 
 
+def browser_run_timestamps(client, run):
+    created = verifier.timestamp(run["created_at"])
+    started = verifier.timestamp(run["run_started_at"])
+    if created <= started:
+        return run
+
+    # GitHub can create attempt 1 one second after the workflow itself started.
+    # Use workflow creation only when both authenticated endpoint identities agree.
+    workflow = client.api(f"actions/runs/{BROWSER_RUN}")
+    endpoint_fields = {"created_at", "jobs_url", "logs_url"}
+    require(run["run_attempt"] == 1 and created - started == 10**9
+            and {key: value for key, value in workflow.items() if key not in endpoint_fields}
+            == {key: value for key, value in run.items() if key not in endpoint_fields}
+            and all(workflow[side]["id"] == REPO_ID for side in ("repository", "head_repository"))
+            and verifier.timestamp(workflow["created_at"]) == started,
+            "The workflow and first-attempt timestamps cannot be reconciled.")
+    return workflow
+
+
 def browser_proof(client, directory):
     require(collector.commit_tree(ROOT, SOURCE) == TREE, "Candidate tree differs.")
     collector.git(ROOT, "merge-base", "--is-ancestor", BASE, SOURCE)
@@ -116,12 +135,20 @@ def browser_proof(client, directory):
     run, jobs = collector.authenticated_inventory(client, candidate=SOURCE, run_id=BROWSER_RUN, attempt=1)
     require(run["head_branch"] == CANDIDATE_BRANCH and run["event"] == "workflow_dispatch",
             "Wrong canonical browser dispatch.")
+    run = browser_run_timestamps(client, run)
     expected = dict(repository=runtime.REPOSITORY, source_sha=SOURCE, source_tree=TREE, audit_trusted_base=BASE,
                     workflow_blob=blob, run_id=BROWSER_RUN, run_attempt=1, now=datetime.now(timezone.utc))
     verifier.verify_run_jobs(run, jobs, workflow, **expected)
     directory.mkdir(mode=0o700)
     with collector.Directory(directory) as evidence:
-        collector.stream_logs(client, evidence, jobs)
+        for job in jobs:
+            identifier = collector.number(job["id"])
+            name = f"job-{identifier}.log"
+            evidence.check()
+            # This directory is private and anchored by Directory. Use a real
+            # path for the streaming client; macOS does not have /proc/self/fd.
+            client.stream(f"actions/jobs/{identifier}/logs", directory / name, max_size=collector.MAX_LOG)
+            evidence.read(name, collector.MAX_LOG)
         logs, _ = collector.read_logs(evidence, jobs)
     artifact = verifier.producer_artifact_id(run, jobs, logs, workflow, **expected)
     return verifier.verify_evidence(run, jobs, client.api(f"actions/artifacts/{artifact}"), logs, workflow, **expected)
