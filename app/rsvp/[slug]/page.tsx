@@ -32,9 +32,11 @@ export default async function EventRegistrationPage({params}:{params:Promise<{sl
     <header><Link href="/events"><ArrowLeft size={16} aria-hidden="true"/>The Drop</Link><Link href="/" aria-label="BeCore Tickets"><BrandLogo/></Link><Link href={`/event/${encodeURIComponent(slug)}`}>Event details<ArrowUpRight size={15} aria-hidden="true"/></Link></header>
     <div className="rsvp-signup__layout">
       <section className="rsvp-signup__event" aria-labelledby="rsvp-event-title">
+        <div className="rsvp-signup__identity">
+          <p className="eyebrow">{label} · {event.vibe}</p><h1 id="rsvp-event-title">{event.title}</h1>
+          <div className="rsvp-signup__facts"><p><CalendarDays size={17} aria-hidden="true"/><span>{event.fullDate}{event.startsAt?<small>{event.time} · Accra time</small>:null}</span></p><p><MapPin size={17} aria-hidden="true"/><span>{event.venue}<small>{event.area}</small></span></p></div>
+        </div>
         <a className="rsvp-signup__poster" href={eventImageUrl(event.image,1440,90)} target="_blank" rel="noreferrer" aria-label={`View full flier for ${event.title}`}><Image src={eventImageUrl(event.image,960,82)} width={960} height={1423} sizes="(max-width: 700px) 90vw, 400px" alt={`Event flier for ${event.title}`} priority unoptimized/></a>
-        <p className="eyebrow">{label} · {event.vibe}</p><h1 id="rsvp-event-title">{event.title}</h1>
-        <div className="rsvp-signup__facts"><p><CalendarDays size={17} aria-hidden="true"/><span>{event.fullDate}{event.startsAt?<small>{event.time} · Accra time</small>:null}</span></p><p><MapPin size={17} aria-hidden="true"/><span>{event.venue}<small>{event.area}</small></span></p></div>
       </section>
       <section className="rsvp-signup__response" aria-label="Guest registration">
     {!sharing.ready?<section className="rsvp-signup__notice"><h2>{unavailable}</h2><p>The latest word from the host is on the event page.</p><Link href={`/event/${encodeURIComponent(slug)}`}>View event</Link></section>:settings.mode==='paid'?<section className="rsvp-signup__notice"><h2>This one needs a ticket</h2><p>Pick your ticket, bring your people. You’re in once payment clears.</p><Link className="ticket-action" href={`/checkout/${encodeURIComponent(slug)}`}>Choose tickets</Link></section>:<RegistrationForm eventSlug={slug} mode={settings.mode} maxPartySize={settings.maxPartySize} approvalRequired={Boolean(settings.approvalRequired)} schedulePending={!event.startsAt} roomAccess={Boolean(settings.roomAccess)} initiallyOpen deadline={settings.closesAt??undefined}/>}

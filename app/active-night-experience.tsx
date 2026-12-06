@@ -83,7 +83,7 @@ export default function ActiveNightExperience({ events }: { events: CustomerEven
   const [observedAt] = useState(() => Date.now());
   const active = events.find((event) => event.eventState !== "cancelled" && event.eventState !== "postponed" && (!event.startsAt || Date.parse(event.endsAt ?? event.startsAt) > observedAt)) ?? null;
   const heroImage = active?.image ?? fallbackImage;
-  const theme = sceneThemes[active?.vibe ?? "Late night"];
+  const theme = sceneThemes[active?.vibe ?? "Late night"] ?? sceneThemes["Late night"];
   const sceneStyle = {
     "--acid": theme.acid,
     "--signal": theme.signal,

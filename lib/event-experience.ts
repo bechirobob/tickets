@@ -67,10 +67,10 @@ export async function findPrimaryHost(db: D1Database, eventSlug: string): Promis
 
 /** Public event hosts, including secondary hosts. Never infer from event copy. */
 export async function findEventHosts(db: D1Database, eventSlug: string): Promise<PublicHost[]> {
-  // Correct the public attribution without rewriting the listing's host records.
+  // This listing credits the person only; the host profile retains its own brand.
   if (eventSlug === guestListSlug) {
     const host = await findPrimaryHost(db, eventSlug);
-    return host ? [host] : [];
+    return host ? [{ ...host, brandName: null, brandLogoUrl: null }] : [];
   }
   const rows = await db.prepare(`
     SELECT host.id, host.slug, host.name, host.bio, host.city,

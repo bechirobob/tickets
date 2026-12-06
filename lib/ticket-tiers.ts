@@ -14,6 +14,10 @@ export type TicketTier = {
   roomBadge: "VIP" | null;
 };
 
+export function isTableTier(tier: Pick<TicketTier, "name" | "roomBadge"> & { admissionsPerUnit?: number }): boolean {
+  return /\btable\b/iu.test(tier.name) || (tier.roomBadge === "VIP" && (tier.admissionsPerUnit ?? 1) > 1);
+}
+
 export function formatGhanaCedis(amountMinor: number) {
   return `GH₵${(amountMinor / 100).toLocaleString("en-GH", {
     minimumFractionDigits: 0,

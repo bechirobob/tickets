@@ -1,4 +1,5 @@
 export const eventColourSchemes = {
+  sage: { label: "Sage & cream", paper: "#fbf9f1", ink: "#18281e", muted: "#47574b", accent: "#233a2a", wash: "#e4e9dc", secondary: "#47574b", dark: "#233a2a" },
   blush: { label: "Blush, white & sage", paper: "#fff9f8", ink: "#39232e", muted: "#71525f", accent: "#983b60", wash: "#f3dce3", secondary: "#536953", dark: "#39232e" },
   sunset: { label: "Champagne & terracotta", paper: "#fcf5eb", ink: "#382c22", muted: "#6f5947", accent: "#984a2f", wash: "#ebd7b7", secondary: "#61705a", dark: "#382c22" },
   midnight: { label: "Charcoal & citrus", paper: "#f2f3e9", ink: "#242c20", muted: "#59604c", accent: "#526421", wash: "#dde4c6", secondary: "#66652d", dark: "#242c20" },

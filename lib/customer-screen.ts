@@ -51,7 +51,7 @@ export type CustomerEventScreen = {
 };
 
 export type CustomerEvent = Omit<CuratedEvent, 'price' | 'bookingFeeBasisPoints' | 'capacity' | 'ticketTiers'> & {
-  ticketTiers: Array<Pick<TicketTier, 'id' | 'recordId' | 'name' | 'description' | 'priceMinor' | 'status' | 'roomBadge'> & { scarcityLabel?: string }>;
+  ticketTiers: Array<Pick<TicketTier, 'id' | 'recordId' | 'name' | 'description' | 'priceMinor' | 'status' | 'roomBadge'> & { admissionsPerUnit?: number; scarcityLabel?: string }>;
 };
 
 /** Public display projection. Raw stock and operational pricing stay server-side. */
@@ -66,7 +66,7 @@ export function customerEvent(e: CuratedEvent): CustomerEvent {
     image: e.image, note: e.note, quip: e.quip, sequence: e.sequence, registrationMode: e.registrationMode,
     ticketTiers: e.ticketTiers.filter(tier => tier.status !== 'hidden').map(tier => ({
       id: tier.id, recordId: tier.recordId, name: tier.name, description: tier.description,
-      priceMinor: tier.priceMinor, status: tier.status, roomBadge: tier.roomBadge,
+      priceMinor: tier.priceMinor, status: tier.status, roomBadge: tier.roomBadge, admissionsPerUnit: tier.admissionsPerUnit,
       scarcityLabel: tier.status === 'available' && tier.remainingAdmissions <= Math.max(5, Math.ceil(tier.capacityAdmissions * 0.1)) ? `Only ${tier.remainingAdmissions} left` : undefined,
     })),
   };

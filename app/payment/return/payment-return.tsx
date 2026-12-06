@@ -3,13 +3,13 @@
 import BookingProgress from "../../booking-progress";
 import BrandLogo from "../../brand-logo";
 import Link from "next/link";
-import GuestListIdentity from "../../guest-list-identity";
+import EventPassIdentity from "../../event-pass-identity";
 import { guestListSlug } from "../../../lib/guest-list";
 import { AlertCircle, CheckCircle2, Clock3, ShieldCheck, Smartphone, Ticket } from "lucide-react";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
-export default function PaymentReturn({ identity }: { identity: ComponentProps<typeof GuestListIdentity> | null }) {
+export default function PaymentReturn({ identity }: { identity: ComponentProps<typeof EventPassIdentity> | null }) {
   const params = useSearchParams();
   const reference = params.get("reference") ?? "";
   const claim = params.get("claim") ?? "";
@@ -96,53 +96,41 @@ export default function PaymentReturn({ identity }: { identity: ComponentProps<t
     return () => { cancelled = true; controller.abort(); clearTimeout(timer); };
   }, [reference, claim, resumeCheckout, identity]);
 
-  if (identity) {
-    const ready = state === "ready" && eventSlug === guestListSlug;
-    const retry = state === "cancelled" || state === "declined";
-    const title = ready ? "Payment confirmed" : state === "cancelled" ? "Payment cancelled"
-      : state === "declined" ? "Payment didn’t go through" : state === "failed" ? "Payment not confirmed"
-      : prompt ? "Approve your payment" : "We’re checking your payment";
-    const detail = ready ? "Your ticket is ready." : state !== "checking" ? message
-      : prompt ? "Check your phone for the Mobile Money prompt. Keep this page open while we confirm payment."
-      : "Keep this page open. If you’ve already paid, please wait instead of starting another payment.";
-    return <main className="guest-list guest-list-outcome" data-payment-state={state}>
-      <header className="guest-list-masthead"><div className="guest-list-shell guest-list-masthead__inner">
-        <Link href="/" aria-label="BeCore Tickets home" className="brand-mark"><BrandLogo /></Link>
-      </div></header>
-      <section className="guest-list-status-card" aria-labelledby="guest-list-outcome-title">
-        {ready ? null : <GuestListIdentity {...identity} />}
-        <span className="guest-list-status-icon">{ready ? <CheckCircle2 /> : retry ? <AlertCircle /> : prompt && state === "checking" ? <Smartphone /> : <Clock3 />}</span>
-        <h1 id="guest-list-outcome-title">{title}</h1>
-        <p role="status" aria-atomic="true">{detail}</p>
-        {ready ? <>
-          <div className="guest-list-confirmed-stub"><GuestListIdentity {...identity} /></div>
-          <Link className="guest-list-action" href={`/my-nights/${guestListSlug}?welcome=1`}><Ticket size={18} aria-hidden="true" /> Open digital ticket</Link>
-          <Link className="guest-list-text-link" href={`/my-nights/${guestListSlug}?view=purchase`}>View receipt</Link>
-        </> : <>
-          <p className="guest-list-provider"><ShieldCheck size={16} aria-hidden="true" /> Paystack</p>
-          {retry ? <Link className="guest-list-action" href={`/checkout/${guestListSlug}`}>Return to checkout</Link>
-            : state === "failed" ? <Link className="guest-list-text-link" href="/my-nights">Open My Nights</Link> : null}
-        </>}
-      </section>
-    </main>;
-  }
+  const ready = state === "ready" && (!identity || eventSlug === guestListSlug);
+  const retry = state === "cancelled" || state === "declined";
+  const title = ready ? (identity ? "Payment confirmed" : "All sorted.")
+    : state === "cancelled" ? "Payment cancelled"
+    : state === "declined" ? "Payment didn’t go through"
+    : state === "failed" ? (identity ? "Payment not confirmed" : "A small hold-up.")
+    : prompt ? "Approve your payment" : "Confirming your payment";
+  const detail = identity && ready ? "Your ticket is ready." : message;
+  const ticketHref = eventSlug ? `/my-nights/${encodeURIComponent(eventSlug)}?welcome=1` : "/my-nights";
 
   return (
-    <main className="payment-return payment-return--box-office" data-payment-state={state}>
+    <main className="payment-return payment-return--box-office ticket-outcome" data-payment-state={state}>
       <header className="payment-outcome-header"><Link href="/" aria-label="BeCore Tickets home" className="night-brand-link"><BrandLogo /></Link></header>
-      <div>
-      {state === "ready" ? <CheckCircle2 size={45} /> : <Clock3 size={45} />}
-      <p className="eyebrow">{state === "ready" ? "Payment confirmed" : state === "failed" ? "Payment not confirmed" : "Processing"}</p>
-      <h1>{state === "ready" ? "All sorted." : state === "failed" ? "A small hold-up." : "Confirming your payment"}</h1>
-      <p role="status" aria-atomic="true">{message}</p>
-      <BookingProgress active={state === "ready" ? "Confirmation" : "Processing"} />
-      {state === "ready" ? <div className="payment-confirmation-stub">
-        <strong>BeCore Tickets</strong>
-        <Link href={eventSlug ? `/my-nights/${encodeURIComponent(eventSlug)}?welcome=1` : "/my-nights"}>Open My Night</Link>
-      </div> : <>
-        <Link href="/my-nights">Open My Nights</Link>
-        <span><ShieldCheck size={15} /> Once payment clears, your ticket is right here.</span>
-      </>}
-    </div></main>
+      <div className="ticket-outcome__body" aria-labelledby="payment-outcome-title">
+        {identity && !ready ? <EventPassIdentity {...identity} /> : null}
+        <span className="ticket-outcome__icon" aria-hidden="true">
+          {ready ? <CheckCircle2 /> : retry || state === "failed" ? <AlertCircle /> : prompt ? <Smartphone /> : <Clock3 />}
+        </span>
+        {ready && !identity ? <p className="eyebrow">Payment confirmed</p> : null}
+        <h1 id="payment-outcome-title">{title}</h1>
+        <p role="status" aria-atomic="true">{detail}</p>
+        {identity ? null : <BookingProgress active={ready ? "Confirmation" : "Processing"} />}
+        {ready ? (
+          <div className="payment-confirmation-stub">
+            {identity ? <EventPassIdentity {...identity} /> : <strong>BeCore Tickets</strong>}
+            <Link href={ticketHref}>{identity ? <><Ticket size={18} aria-hidden="true" /> Open digital ticket</> : "Open My Night"}</Link>
+          </div>
+        ) : null}
+        {ready && identity ? <Link className="ticket-outcome__secondary" href={`/my-nights/${guestListSlug}?view=purchase`}>View receipt</Link> : null}
+        {!ready && identity ? <span className="ticket-outcome__provider"><ShieldCheck size={16} aria-hidden="true" /> Paystack</span> : null}
+        {retry && identity
+          ? <Link className="ticket-outcome__primary" href={`/checkout/${guestListSlug}`}>Return to checkout</Link>
+          : !ready && (!identity || state === "failed") ? <Link className="ticket-outcome__secondary" href="/my-nights">Open My Nights</Link> : null}
+        {!ready && !identity ? <span><ShieldCheck size={15} aria-hidden="true" /> Once payment clears, your ticket is right here.</span> : null}
+      </div>
+    </main>
   );
 }

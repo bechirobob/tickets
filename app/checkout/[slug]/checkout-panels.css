@@ -1,146 +1,339 @@
-/* This skin is scoped to the booking route. All checkout controls retain their handlers. */
-.checkout-box-office { --booking-accent: var(--event-accent, #863b25); }
-.checkout-box-office .checkout-layout { grid-template-columns: minmax(0, 1fr) minmax(290px, 360px); gap: 24px; width: min(1120px, calc(100% - 48px)); align-items: start; margin-inline: auto; padding-block: 32px 64px; }
-.checkout-box-office .checkout-main { min-width: 0; padding: 0; }
-.checkout-box-office .checkout-step small { color: var(--booking-accent); }
-.checkout-box-office .checkout-step h1 { font-size: clamp(28px, 4vw, 42px); }
-.checkout-box-office .checkout-step h2, .checkout-box-panel > h2 { font-size: 21px; margin: 0; }
-.checkout-box-office .checkout-step p { margin: 8px 0 0; color: var(--muted); line-height: 1.5; }
-.checkout-box-office .checkout-event-name { font-size: 17px; }
-.checkout-box-office .checkout-box-panel { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
-.checkout-box-office :is(.ticket-tier-list, .form-grid, .payment-methods) { margin-top: 16px; }
-.checkout-box-office :is(.checkout-tier__choice, .payment-method-choice) { min-height: 48px; }
-.checkout-box-office .checkout-tier__choice > b { text-align: end; white-space: normal; }
-.checkout-box-office .checkout-tier__choice > span { overflow-wrap: anywhere; }
-.checkout-box-office .checkout-tier.selected .checkout-tier__choice > i { border-color: var(--booking-accent); background: var(--booking-accent); }
-.checkout-box-office .payment-method-choice input { accent-color: var(--booking-accent); }
-.checkout-box-office .order-summary { min-width: 0; padding: 16px 0 0; background: transparent; color: var(--ink); --action-surface: var(--booking-accent); --action-ink: #fff; }
-.checkout-box-office .order-summary::before {
-  content: ""; display: block; width: 62px; height: 6px; margin-bottom: 13px; color: var(--muted);
-  background: radial-gradient(circle at 4px 3px, currentColor 1.5px, transparent 1.9px) 0 0 / 9px 6px repeat-x;
-}
-.checkout-box-office .order-summary h2 { font-size: 23px; overflow-wrap: anywhere; }
-.checkout-box-office .summary-lines { margin-top: 22px; border-top: 0; }
-.checkout-box-office .summary-lines > :is(span, strong) { gap: 12px; padding-block: 11px; }
-.checkout-box-office .summary-lines b { flex: none; }
-.checkout-box-office .summary-lines > span:has(+ .checkout-final-total) { border-bottom: 0; }
-.checkout-box-office .checkout-final-total { border-top: 1px solid var(--line); margin-top: 8px; font-size: 20px; }
-.checkout-box-office .pay-button { white-space: normal; text-wrap: balance; }
-.checkout-box-office .payment-message:empty { padding: 0; margin: 0; }
-@media (max-width: 740px) {
-  .checkout-box-office .checkout-layout { grid-template-columns: minmax(0, 1fr); width: min(100% - 32px, 580px); gap: 20px; padding-block: 22px 42px; }
+.editorial-checkout.checkout-page {
+  --checkout-paper: var(--ticket-paper, #fbf9f1);
+  --checkout-page: var(--ticket-page, #f1f1e9);
+  --checkout-stage: var(--event-wash, #e4e9dc);
+  --checkout-border: var(--ticket-rule, #bfc7b7);
+  --checkout-radius: var(--ticket-radius, 14px);
+  --booking-accent: var(--event-accent, #233a2a);
+  --booking-on-accent: var(--event-paper, #fbf9f1);
+  --paper: var(--checkout-paper);
+  --white: var(--checkout-paper);
+  --ink: var(--event-ink, var(--ticket-ink, #18281e));
+  --muted: var(--event-muted, var(--ticket-muted, #47574b));
+  --line: var(--checkout-border);
+  --orange: var(--booking-accent);
+  --focus-ring: var(--ink);
+  --checkout-error: #852e2a;
+  min-height: 100svh;
+  background: var(--checkout-page);
+  color: var(--ink);
+  color-scheme: light;
 }
 
-.checkout-box-office .order-summary .eyebrow,
-.checkout-box-office .order-summary .secure-note,
-.checkout-box-office .order-summary > p:not(.eyebrow):not(.secure-note):not(.payment-message) { color: var(--muted); }
-.checkout-box-office .summary-lines,
-.checkout-box-office .summary-lines > span { border-color: var(--line); }
-.checkout-box-office .order-summary .pay-button {
-  background: var(--booking-accent); color: #fff; border-color: var(--booking-accent);
+@font-face {
+  font-family: "Shuko Display";
+  src: url("/announcements/shuko-display.woff") format("woff");
+  font-display: swap;
 }
-.checkout-box-office .order-summary .pay-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--booking-accent) 88%, var(--ink));
+
+.editorial-checkout.shuko-checkout {
+  --checkout-paper: #211f1e;
+  --checkout-page: #232120;
+  --checkout-stage: #332e26;
+  --checkout-border: #655b4e;
+  --booking-accent: #ffe37c;
+  --booking-on-accent: #232120;
+  --ink: #fff3d9;
+  --muted: #cebea9;
+  --checkout-error: #ffb18b;
+  background-image: linear-gradient(#0007, #0007), url("/announcements/shuko-paper.webp");
+  color-scheme: dark;
 }
-.checkout-box-office .payment-message:not(:empty) {
-  background: transparent; color: var(--ink); padding-inline: 0;
+
+.editorial-checkout .checkout-header {
+  height: 68px;
+  color: var(--ink);
+  background: var(--checkout-paper);
 }
-.checkout-box-office :is(.form-grid,.checkout-coupon) input:not([type="checkbox"]):not([type="radio"]) {
-  border: 0; border-bottom: 1px solid var(--muted); border-radius: 0; background: transparent;
-  color: var(--ink); min-height: 44px; padding-inline: 2px; box-shadow: none;
+.editorial-checkout .checkout-header .checkout-back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: .9rem;
+  text-align: start;
+  white-space: nowrap;
 }
+.editorial-checkout .checkout-header > span { font-size: .88rem; }
+.editorial-checkout :is(.checkout-work-head, .checkout-layout) {
+  width: min(1090px, calc(100% - 2 * var(--ticket-gutter, 40px)));
+  margin-inline: auto;
+}
+.editorial-checkout .checkout-work-head { padding-top: clamp(18px, 4vw, 38px); }
+.editorial-checkout .checkout-work-head h1 {
+  margin: 0;
+  font-family: var(--ticket-display, inherit);
+  font-size: clamp(2.3rem, 4.8vw, 4.4rem);
+  font-weight: 730;
+  line-height: 1.02;
+  letter-spacing: -.045em;
+}
+.shuko-checkout .checkout-work-head h1 {
+  color: var(--booking-accent);
+  font-family: "Shuko Display", system-ui, sans-serif;
+  text-transform: uppercase;
+}
+.checkout-progress {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0;
+  margin: 0 0 16px;
+  list-style: none;
+  font-size: .86rem;
+  color: var(--muted);
+}
+.checkout-progress li + li::before { content: "/"; margin-inline-end: 18px; color: var(--muted); }
+.checkout-progress li[aria-current] { color: var(--ink); font-weight: 730; }
+.editorial-checkout .checkout-layout {
+  min-height: 0;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(24px, 5vw, 70px);
+  padding-block: 22px 58px;
+}
+.editorial-checkout .checkout-main { min-width: 0; padding: 0; }
+.editorial-checkout .preview-checkout-note { color: var(--muted); }
+.editorial-checkout .preview-checkout-note strong { color: var(--ink); }
+.checkout-tier-groups > section + section { margin-top: 26px; }
+.checkout-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 5px 12px;
+  padding-block: 0 9px;
+  border-bottom: 1px solid var(--line);
+}
+.checkout-group-head h2 { margin: 0; font-size: 1.3rem; letter-spacing: -.03em; color: inherit; }
+.checkout-group-head > span { color: var(--muted); font-size: .82rem; }
+.editorial-tier {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 68px;
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.editorial-tier.is-picked { background: var(--checkout-stage); }
+.editorial-tier--table {
+  display: block;
+  min-height: auto;
+  padding: 0;
+}
+.checkout-tier-detail { min-width: 0; overflow-wrap: anywhere; }
+.checkout-tier-detail :is(strong, small) { display: block; }
+.checkout-tier-detail small { margin-top: 3px; color: var(--muted); font-size: .82rem; }
+.editorial-tier b { font-variant-numeric: tabular-nums; text-align: end; }
+.editorial-tier.sold-out b { color: var(--muted); }
+.checkout-tier-quantity {
+  display: grid;
+  grid-template-columns: 44px 23px 44px;
+  align-items: center;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.checkout-tier-quantity button {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+}
+.checkout-tier-quantity button:hover:not(:disabled) { background: var(--checkout-paper); }
+.checkout-tier-quantity button:disabled { opacity: .5; }
+.checkout-table-choice {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto 19px;
+  width: 100%;
+  min-height: 62px;
+  padding: 8px;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+}
+.checkout-table-choice:hover:not(:disabled) { background: var(--checkout-stage); }
+.checkout-table-icon { display: grid; place-items: center; color: var(--ink); }
+.checkout-table-check { display: grid; place-items: center; width: 19px; height: 19px; border: 1px solid var(--muted); border-radius: 50%; }
+.checkout-table-check svg { visibility: hidden; }
+.checkout-table-choice[aria-pressed="true"] .checkout-table-check { background: var(--booking-accent); color: var(--booking-on-accent); }
+.checkout-table-choice[aria-pressed="true"] .checkout-table-check svg { visibility: visible; }
+.editorial-tier--table .checkout-tier-quantity { width: fit-content; margin: 0 8px 8px auto; }
+
+.editorial-checkout .checkout-summary {
+  position: static;
+  min-width: 0;
+  padding: 0 16px 16px;
+  border: 0;
+  border-radius: var(--checkout-radius);
+  background: var(--checkout-paper);
+  color: var(--ink);
+}
+.checkout-event-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  margin: 0 -16px 16px;
+  border-radius: var(--checkout-radius) var(--checkout-radius) 0 0;
+  background: var(--checkout-stage);
+  line-height: 1.35;
+}
+.checkout-event-mark {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: 0 0 40px;
+  height: 60px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--checkout-paper);
+  font-weight: 750;
+}
+.checkout-event-mark img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--checkout-stage); }
+.checkout-event-name :is(strong, small) { display: block; overflow-wrap: anywhere; }
+.checkout-event-name small { margin-top: 3px; color: var(--muted); font-size: .81rem; }
+.editorial-checkout .checkout-summary h2 { margin: 0 0 7px; font-size: 1.2rem; letter-spacing: -.02em; }
+.editorial-checkout .summary-lines { margin-top: 8px; border: 0; }
+.editorial-checkout .summary-lines > :is(span, strong) {
+  gap: 8px;
+  padding-block: 7px;
+  border-bottom: 0;
+  font-size: .92rem;
+  font-variant-numeric: tabular-nums;
+}
+.editorial-checkout .summary-lines b { flex: none; white-space: nowrap; }
+.editorial-checkout .summary-lines .checkout-final-total { border-top: 1px solid var(--line); font-size: 1.08rem; }
+.editorial-checkout .summary-lines > label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.editorial-checkout .checkout-discount { margin: 12px 0 4px; border: 0; }
+.editorial-checkout .checkout-discount summary { color: var(--ink); text-underline-offset: .2em; }
+.editorial-checkout .checkout-coupon :is(label, p) { color: var(--muted); }
+.checkout-dock-price { display: none; }
+.editorial-checkout .checkout-summary .pay-button {
+  min-height: 48px;
+  margin: 12px 0 0;
+  padding-inline: 12px;
+  border-color: var(--booking-accent);
+  border-radius: 8px;
+  background: var(--booking-accent);
+  color: var(--booking-on-accent);
+  white-space: normal;
+  text-wrap: balance;
+}
+.editorial-checkout .checkout-summary .pay-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--booking-accent) 89%, var(--booking-on-accent));
+}
+.editorial-checkout .checkout-summary .secure-note { color: var(--muted); }
+.editorial-checkout .payment-message { padding: 0; background: transparent; color: var(--ink); }
+.editorial-checkout .payment-message:empty { margin: 0; }
+
+.editorial-checkout .checkout-box-panel + .checkout-box-panel {
+  margin-top: 21px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.editorial-checkout .checkout-step h2 { font-size: 1.23rem; }
+.editorial-checkout .form-grid { margin-top: 12px; gap: 10px 18px; }
+.editorial-checkout .form-grid > label { min-width: 0; color: var(--ink); }
+.editorial-checkout .form-grid > label:first-child { grid-column: 1 / -1; }
+.editorial-checkout .form-grid .full-field { grid-column: auto; }
+.editorial-checkout :is(.form-grid, .checkout-coupon) input:not([type="checkbox"]):not([type="radio"]) {
+  min-height: 44px;
+  max-width: 100%;
+  padding-inline: 2px;
+  border: 0;
+  border-bottom: 1px solid var(--muted);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  box-shadow: none;
+}
+.editorial-checkout .form-grid input::placeholder { color: var(--muted); }
+.editorial-checkout .form-grid input[aria-invalid="true"] { border-color: var(--checkout-error); }
+.editorial-checkout .checkout-field-error { color: var(--checkout-error); }
+.editorial-checkout .payment-methods { margin-top: 11px; }
+.editorial-checkout .payment-option.selected { border-top-color: var(--line); }
+.editorial-checkout .payment-method-choice {
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  min-height: 55px;
+  gap: 9px;
+}
+.editorial-checkout input:is([type="radio"], [type="checkbox"]) { accent-color: var(--booking-accent); }
+.checkout-method-marks { display: flex; gap: 3px; justify-content: end; }
+.checkout-method-marks img { height: 20px; object-fit: contain; padding: 2px; border-radius: 3px; background: #fff; }
+.editorial-checkout .payment-method-detail {
+  padding: 4px 0 12px 28px;
+  animation: none;
+}
+.editorial-checkout .card-payment-detail { padding: 0; }
+.editorial-checkout .card-payment-detail strong { color: var(--ink); }
+.editorial-checkout .checkout-provider-choice { margin-bottom: 6px; }
+.editorial-checkout .payment-method-detail .secure-note { justify-content: start; color: var(--muted); }
+.editorial-checkout .network-list button { color: var(--ink); }
+
 @media (forced-colors: none) {
-  .checkout-box-office :is(.form-grid,.checkout-coupon) input:not([type="checkbox"]):not([type="radio"]):focus {
-    outline: none; border-bottom:3px solid currentColor;
+  .editorial-checkout :is(.form-grid, .checkout-coupon) input:not([type="checkbox"]):not([type="radio"]):focus {
+    outline: none;
+    border-bottom: 3px solid currentColor;
   }
+  .editorial-checkout :is(.payment-method-choice, .checkout-consent):has(input:focus-visible) > span:first-of-type {
+    text-decoration: underline;
+    text-underline-offset: .25em;
+  }
+  .editorial-checkout :is(.payment-method-choice, .checkout-consent):has(input:focus-visible),
+  .editorial-checkout :is(.payment-method-choice, .checkout-consent) input:focus-visible { outline: none; }
 }
 
-/* The published box-office preview keeps checkout on night paper, with the event as the accent. */
-:is(html,body):has(.checkout-box-office) { background:#241b23; }
-.checkout-page.checkout-box-office {
-  --paper:#241b23; --white:#2b2028; --ink:#fff3e8; --muted:#d5c3cd; --line:#76616e;
-  --booking-accent:var(--event-wash, #ffb18b); --booking-on-accent:var(--event-ink, #2d1721);
-  --action-surface:var(--booking-accent); --action-ink:var(--booking-on-accent);
-  --focus-ring:var(--ink); --orange:var(--booking-accent);
-  color-scheme:dark; background:var(--paper); color:var(--ink);
-}
-.checkout-box-office > .checkout-header { background:var(--paper); color:var(--ink); }
-.checkout-box-office .checkout-event-name { display:flex; align-items:center; gap:10px; margin:0 0 15px; }
-.checkout-box-office .checkout-event-mark {
-  position:relative; display:grid; place-items:center; flex:0 0 40px; height:48px;
-  border-radius:4px; overflow:hidden; color:var(--booking-on-accent); background:var(--booking-accent);
-  font-weight:750; text-transform:uppercase;
-}
-.checkout-box-office .checkout-event-mark img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:var(--paper); }
-.checkout-box-office .checkout-event-name :is(strong,small) { display:block; }
-.checkout-box-office .checkout-event-name small { font-size:13px; margin:2px 0 0; letter-spacing:0; text-transform:none; color:var(--muted); }
-.checkout-box-office .checkout-box-panel, .checkout-box-office .ticket-tier-list,
-.checkout-box-office .payment-option, .checkout-box-office .checkout-discount { border:0; }
-.checkout-box-office .checkout-box-panel { padding-top:0; margin-top:27px; }
-.checkout-box-office .checkout-tier:last-child { border-bottom:0; }
-.checkout-box-office .payment-option + .payment-option { border-top:1px solid var(--line); }
-.checkout-box-office .payment-option:last-of-type { border-bottom:0; }
-.checkout-box-office .payment-method-choice { grid-template-columns:auto auto minmax(0,1fr) auto; }
-.checkout-box-office .checkout-method-marks { justify-self:end; display:flex; gap:3px; }
-.checkout-box-office .checkout-method-marks img { object-fit:contain; max-width:100%; height:20px; border-radius:3px; padding:2px; background:#fff; }
-.checkout-box-office .form-grid label, .checkout-box-office .network-list button,
-.checkout-box-office .card-payment-detail strong { color:var(--ink); }
-.checkout-box-office :is(.checkout-tier__vip,.checkout-field-error) { color:#ffb18b; }
-.checkout-box-office .form-grid input[aria-invalid="true"] { border-color:#ffb18b; }
-.checkout-box-office .order-summary { --action-ink:var(--booking-on-accent); }
-.checkout-box-office .order-summary .pay-button { background:var(--booking-accent); color:var(--booking-on-accent); }
-.checkout-box-office .order-summary .pay-button:hover:not(:disabled) { background:color-mix(in srgb,var(--booking-accent) 90%,#fff); }
-.checkout-box-office .summary-lines > span { border-bottom:0; }
-.checkout-box-office .checkout-discount summary { text-decoration:underline; text-underline-offset:.2em; }
-.checkout-box-office .checkout-quantity-picker { position:relative; display:inline-flex; align-items:center; }
-.checkout-box-office .checkout-quantity-picker svg { position:absolute; right:5px; pointer-events:none; }
-.checkout-box-office .quantity-control select {
-  appearance:none; background:transparent; border:0; border-bottom:1px solid var(--line);
-  border-radius:0; padding-inline:4px 24px;
-}
-.checkout-box-office :is(.form-grid,.checkout-coupon) input::placeholder { color:var(--muted); font-weight:400; }
-.checkout-box-office .checkout-discount summary { list-style:none; }
-.checkout-box-office .checkout-discount summary::-webkit-details-marker { display:none; }
-.checkout-box-office .checkout-discount summary::before { content:"+ "; }
-.checkout-box-office .checkout-discount[open] summary::before { content:"− "; }
-@media (forced-colors:none) {
-  .checkout-box-office .quantity-control select:focus { outline:0; border-bottom:3px solid currentColor; }
-  .checkout-box-office :is(.payment-method-choice,.checkout-consent):has(input:focus-visible) > span:first-of-type {
-    text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:.25em;
+@media (max-width: 760px) {
+  .editorial-checkout .checkout-header { height: 56px; }
+  .editorial-checkout :is(.checkout-work-head, .checkout-layout) { width: min(580px, calc(100% - 32px)); }
+  .editorial-checkout .checkout-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 17px;
+    padding-block: 16px 105px;
   }
-  .checkout-box-office :is(.payment-method-choice,.checkout-consent):has(input:focus-visible),
-  .checkout-box-office :is(.payment-method-choice,.checkout-consent) input:focus-visible { outline:none; }
+  .editorial-checkout .checkout-payment-grid .checkout-summary { grid-row: 1; }
+  .editorial-checkout .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .checkout-summary-action {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 12;
+    gap: 12px;
+    padding: 9px max(16px, env(safe-area-inset-right)) max(9px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    border-top: 1px solid var(--line);
+    background: var(--checkout-paper);
+  }
+  .checkout-dock-price { display: block; font-variant-numeric: tabular-nums; }
+  .checkout-dock-price small { display: block; color: var(--muted); font-size: .8rem; }
+  .checkout-dock-price strong { font-size: 1.1rem; }
+  .editorial-checkout .checkout-summary .pay-button { margin: 0; justify-self: end; width: auto; min-width: 0; }
 }
-@media (max-width:420px) {
-  .checkout-box-office .payment-method-choice { column-gap:7px; }
-  .checkout-box-office .checkout-method-marks img { max-width:23px; }
+@media (max-width: 639px) {
+  .editorial-checkout .checkout-header > span, .editorial-checkout .checkout-back__detail { display: none; }
 }
-
-/* The Shuko selection screen follows the approved poster palette. */
-@font-face { font-family:"Shuko Display"; src:url("/announcements/shuko-display.woff") format("woff"); font-display:swap; }
-.checkout-box-office.shuko-checkout {
-  --booking-accent:#ffe37c; --event-accent:#ffe37c; --ink:#fff3d9; --muted:#cebea9; --line:#655b4e;
-  color:var(--ink); background:#232120; background-image:linear-gradient(#0007,#0007),url("/announcements/shuko-paper.webp");
+@media (max-width: 420px) {
+  .editorial-checkout .payment-method-choice { column-gap: 6px; }
+  .editorial-checkout .checkout-method-marks img { max-width: 22px; }
 }
-.shuko-checkout .checkout-header { background:#211f1e; border-color:var(--line); }
-.shuko-checkout .shuko-edit-pick { border:0; background:none; color:inherit; font:inherit; cursor:pointer; }
-.shuko-checkout.shuko-pick .checkout-step h1 { color:var(--booking-accent); font:800 clamp(2.6rem,6vw,4.8rem)/.9 "Shuko Display",system-ui,sans-serif; text-transform:uppercase; max-width:670px; margin-bottom:.14em; }
-.shuko-checkout .shuko-pick-intro { margin:12px 0; }
-.shuko-checkout .ticket-tier-list { margin-top:12px; border:0; }
-.shuko-checkout .shuko-section-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; border-bottom:1px solid var(--line); padding-bottom:12px; }
-.shuko-checkout .shuko-section-head h2 { margin:0; font-size:clamp(1.18rem,4vw,1.5rem); }
-.shuko-checkout .shuko-section-head > span { color:var(--muted); font-size:.82rem; }
-.shuko-checkout .shuko-table-group { margin-top:28px; }
-.shuko-checkout .shuko-pick-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:10px; align-items:center; min-height:69px; padding:7px 0; border-bottom:1px solid var(--line); }
-.shuko-checkout .shuko-pick-row strong, .shuko-checkout .shuko-pick-row small { display:block; }
-.shuko-checkout .shuko-pick-row small { color:var(--muted); font-size:.82rem; margin-top:4px; }
-.shuko-checkout .shuko-pick-row.is-picked strong, .shuko-checkout .shuko-pick-row.is-picked .shuko-pick-price > b { color:var(--booking-accent); }
-.shuko-checkout .shuko-pick-price { white-space:nowrap; text-align:end; font-variant-numeric:tabular-nums; }
-.shuko-checkout .shuko-pick-row.is-table { grid-template-columns:minmax(0,1fr); }
-.shuko-checkout .shuko-table-choice { width:100%; min-height:52px; display:grid; grid-template-columns:minmax(0,1fr) auto 16px; gap:12px; align-items:center; padding:0; border:0; background:none; color:inherit; text-align:start; font:inherit; cursor:pointer; }
-.shuko-checkout .shuko-table-choice > svg { color:var(--booking-accent); }
-.shuko-checkout .shuko-quantity { display:inline-grid; grid-template-columns:36px 20px 36px; align-items:center; justify-self:end; font-variant-numeric:tabular-nums; text-align:center; }
-.shuko-checkout .shuko-quantity button { display:grid; place-items:center; min-height:44px; border:0; background:none; color:var(--booking-accent); cursor:pointer; }
-.shuko-checkout .shuko-quantity button:disabled { opacity:.5; cursor:default; }
-.shuko-checkout .shuko-quantity output { color:var(--ink); }
-.shuko-checkout .shuko-selection-summary .summary-lines { margin:12px 0 16px; }
+@media (max-width: 350px) {
+  .editorial-tier { grid-template-columns: minmax(0, 1fr) auto; }
+  .editorial-tier > .checkout-tier-quantity { grid-column: 1 / -1; justify-self: end; }
+}
