@@ -2,6 +2,7 @@ import { hashToken, readCookie, touchAttendeeSession } from "../../../../lib/att
 
 type NightRecord = {
   roomAccess: number;
+  tableBalanceDue: number;
   admissionActive: number;
   registrationMode: string;
   eventSlug: string;
@@ -34,6 +35,7 @@ export async function GET(request: Request) {
   const rows = await env.DB.prepare(`
     WITH identity AS MATERIALIZED (
       SELECT p.id AS attendeeId, p.display_name AS attendeeDisplayName,
+             p.normalized_email AS buyerEmail, p.email_verified_at AS emailVerifiedAt, s.id AS sessionId,
              s.last_seen_at AS sessionLastSeenAt
       FROM attendee_sessions s JOIN attendee_profiles p ON p.id = s.attendee_id
       WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND p.status = 'active'
@@ -48,9 +50,19 @@ export async function GET(request: Request) {
         AND ticket.status IN ('issued', 'checked_in', 'voided', 'refunded')
         AND orders.status IN ('paid', 'part_paid', 'refund_pending', 'refunded', 'requires_refund', 'disputed')
       GROUP BY ticket.event_slug
+    ), reserved_tables AS MATERIALIZED (
+      SELECT DISTINCT o.event_slug
+      FROM identity JOIN installment_plans plan ON plan.buyer_email=identity.buyerEmail
+      JOIN orders o ON o.id=plan.order_id AND o.status='part_paid'
+      WHERE CASE WHEN json_valid(plan.settlement_snapshot_json)
+        THEN json_type(plan.settlement_snapshot_json,'$.tableBalanceDueAt')='text' ELSE 0 END
+        AND (identity.emailVerifiedAt IS NOT NULL OR EXISTS(
+          SELECT 1 FROM order_access_grants grant WHERE grant.order_id=o.id
+            AND grant.claimed_at IS NOT NULL AND grant.claimed_session_id=identity.sessionId))
     ), nights AS (
     SELECT event.slug AS eventSlug, event.title, event.starts_at AS sortStartsAt,
            COALESCE(owned.activeAdmission,0) AS admissionActive,
+           reserved_tables.event_slug IS NOT NULL AS tableBalanceDue,
            COALESCE((SELECT mode FROM event_registration_settings WHERE event_slug=event.slug),'paid') AS registrationMode,
            CASE WHEN COALESCE(owned.activeAdmission,0)=0 OR event.event_state NOT IN ('on_sale','sold_out','rescheduled') THEN 0 WHEN COALESCE((SELECT mode FROM event_registration_settings WHERE event_slug = event.slug), 'paid') <> 'rsvp' THEN 1 ELSE COALESCE((SELECT room_access FROM event_registration_settings WHERE event_slug = event.slug), 0) END AS roomAccess,
            CASE WHEN event.schedule_status != 'coming_soon' THEN event.starts_at END AS startsAt,
@@ -64,6 +76,7 @@ export async function GET(request: Request) {
            (SELECT COUNT(*) FROM event_updates update_item WHERE update_item.event_slug = event.slug) AS updateCount,
            (SELECT COUNT(*) FROM event_questions question WHERE question.event_slug = event.slug AND question.status = 'active') AS questionCount
     FROM curated_event_records event
+    LEFT JOIN reserved_tables ON reserved_tables.event_slug=event.slug
     LEFT JOIN owned ON owned.event_slug = event.slug
     LEFT JOIN attendee_event_preferences preference ON preference.event_slug = event.slug AND preference.attendee_id = (SELECT attendeeId FROM identity)
     LEFT JOIN event_hosts host_link ON host_link.event_slug = event.slug AND host_link.is_primary = true
@@ -75,6 +88,7 @@ export async function GET(request: Request) {
         preference.keep_posted = true
         OR (host_follow.attendee_id IS NOT NULL AND COALESCE(privacy.allow_host_updates, true) = true)
         OR owned.ticketCount > 0
+        OR reserved_tables.event_slug IS NOT NULL
       )
     GROUP BY event.slug
     ORDER BY event.starts_at
@@ -99,6 +113,7 @@ export async function GET(request: Request) {
       return {
         ...row,
         roomAccess: Boolean(row.roomAccess),
+        tableBalanceDue: Boolean(row.tableBalanceDue),
         admissionActive: Boolean(row.admissionActive),
         ticketCount,
         purchased,

@@ -1,5 +1,6 @@
 import { installmentSettings } from "../../../lib/installment-settings";
-import { paystackAvailable } from "../../../lib/paystack-environment";
+import { openTableBalanceDeadline } from "../../../lib/event-table-payment-policy";
+import { paystackAvailable, paystackMobileMoneyAllowed } from "../../../lib/paystack-environment";
 import { registrationSettings, registrationsOpen } from "../../../lib/registrations";
 import { seevAvailable, seevCryptoAvailable } from "../../../lib/seevplus";
 import CheckoutForm from "./checkout-form";
@@ -17,6 +18,11 @@ export default async function CheckoutPage({ params }: { params: Promise<{ slug:
   if (!event.ticketTiers.some((tier) => tier.status === "available")) redirect(`/event/${slug}`);
   const { env } = await import("cloudflare:workers");
   const paystackOnly = slug === "shuko-clubhouse";
-  const installment=paystackOnly ? null : await installmentSettings(env.DB,slug);
-  return <CheckoutForm installmentStepMinor={installment?.stepMinor} paystackEnabled={!installment && paystackAvailable(env,event.isTestEvent)} seevEnabled={!paystackOnly && seevAvailable(env, event.isTestEvent)} seevCryptoEnabled={!paystackOnly && !installment && seevCryptoAvailable(env, event.isTestEvent)} slug={slug} event={event} feeBasisPoints={await resolveBookingFee(slug)} />;
+  const installment = paystackOnly ? null : await installmentSettings(env.DB,slug);
+  const seevOn = !paystackOnly && seevAvailable(env, event.isTestEvent);
+  const paystackOn = paystackAvailable(env, event.isTestEvent);
+  const tableDepositsEnabled = seevOn && Boolean(openTableBalanceDeadline(event.startsAt));
+  const testCryptoOn = env.ENVIRONMENT === 'test' && !paystackOnly && seevCryptoAvailable(env, event.isTestEvent);
+  const paystackMoMoOn = paystackOn && !seevOn && (paystackOnly || paystackMobileMoneyAllowed(env, event.isTestEvent));
+  return <CheckoutForm installmentStepMinor={installment?.stepMinor} tableDepositsEnabled={tableDepositsEnabled} paystackEnabled={paystackOn} paystackMobileMoneyEnabled={paystackMoMoOn} seevEnabled={seevOn} seevCryptoEnabled={testCryptoOn} slug={slug} event={event} feeBasisPoints={await resolveBookingFee(slug)} />;
 }

@@ -28,3 +28,11 @@ export function nextInstallmentMinor(totalMinor: number, collectedMinor: number,
   if (!balanceMinor) throw new Error('This booking is already paid.');
   return choice === 'balance' ? balanceMinor : Math.min(stepMinor, balanceMinor);
 }
+
+/** Forty percent of a quoted table total, nearest pesewa, no floating percentage math. */
+export function tableDepositMinor(totalMinor: number) {
+  money(totalMinor);
+  if (totalMinor < 2) return 0;
+  const deposit = Math.floor(totalMinor / 5) * 2 + Math.round((totalMinor % 5) * 2 / 5);
+  return deposit > 0 && deposit < totalMinor ? deposit : 0;
+}
