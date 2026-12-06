@@ -238,7 +238,7 @@ test("The Room reconnects when a ticket holder returns to the page", async () =>
 test("VIP value is visible at decision points without duplicating the interface", async () => {
   const [home, eventPage, checkout, about, help, organizerWorkspace, nightHub, ticketsApi, events, css] = await Promise.all([
     readFile(activeNightUrl, "utf8"),
-    readFile(new URL("../app/event/[slug]/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/event/[slug]/event-ticket-options.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/checkout/[slug]/checkout-form.tsx", import.meta.url), "utf8"),
     readFile(aboutUrl, "utf8"),
     readFile(helpCentreUrl, "utf8"),
@@ -253,7 +253,7 @@ test("VIP value is visible at decision points without duplicating the interface"
   assert.match(home, /aria-label="VIP concierge"/u);
   assert.match(eventPage, /tier\.roomBadge === "VIP"/u);
   assert.match(eventPage, /private line to the host when concierge is open/u);
-  assert.match(checkout, /checkout-tier__vip/u);
+  assert.match(checkout, /tier\.roomBadge === "VIP"[^\n]*private line to the host when concierge is open/u);
   assert.match(about, /bottle service, song suggestions or assistance when the Host enables them/u);
   assert.match(help, /How VIP works inside The Room/u);
   assert.match(organizerWorkspace, /Choose what your VIP guests can request tonight/u);
@@ -471,9 +471,10 @@ test("roadmap 5–7 stays inside compact existing journeys", async () => {
 });
 
 test("checkout conversion actions look and behave like primary controls", async () => {
-  const [css, checkout, layout, paymentRoute] = await Promise.all([
+  const [css, checkout, checkoutCss, layout, paymentRoute] = await Promise.all([
     readFile(cssUrl, "utf8"),
     readFile(new URL("../app/checkout/[slug]/checkout-form.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/checkout/[slug]/checkout-panels.css", import.meta.url), "utf8"),
     readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/api/payments/initialize/route.ts", import.meta.url), "utf8"),
   ]);
@@ -486,7 +487,8 @@ test("checkout conversion actions look and behave like primary controls", async 
   assert.match(checkout, /payment-providers\/mtn-momo\.svg/u);
   assert.match(checkout, /payment-providers\/telecel-cash\.svg/u);
   assert.match(checkout, /payment-providers\/at-money\.svg/u);
-  assert.match(checkout, /<h1>Your tickets<\/h1>/u);
+  assert.match(checkout, /<ActionButton type="button" className="pay-button"[^\n]*onClick=\{continueToPay\}/u);
+  assert.match(checkoutCss, /\.checkout-summary \.pay-button\s*\{[^}]*min-height:\s*48px[^}]*background:\s*var\(--booking-accent\)/su);
   assert.match(checkout, /Mobile Money<small>MTN MoMo, Telecel Cash or AT Money/u);
   assert.match(checkout, /("Card" : "Cards")\}<small>Visa or Mastercard through Paystack/u);
   assert.match(checkout, /useState<"mobile_money" \| "card" \| "crypto" \| null>\(isGuestList && paystackEnabled \? "card" : null\)/u);
@@ -496,7 +498,7 @@ test("checkout conversion actions look and behave like primary controls", async 
   assert.match(checkout, /Paystack to enter your card details securely/u);
   assert.match(checkout, /payment-providers\/visa\.svg/u);
   assert.match(checkout, /payment-providers\/mastercard\.svg/u);
-  assert.match(css, /\.accepted-card-brands img\s*\{[^}]*height:\s*28px/su);
+  assert.match(checkout, /checkout-method-marks" role="img" aria-label="Accepted cards: Visa and Mastercard"/u);
   assert.doesNotMatch(checkout, /cardNumber|card_number|cvv|expiry/iu);
   assert.doesNotMatch(checkout, /Smartphone checkout/u);
   assert.match(checkout, /controller\.abort\(\), 15_000/u);
@@ -1136,22 +1138,20 @@ test("compact booking consent rows preserve alignment and unobstructed evidence"
   assert.doesNotMatch(capture, /addStyleTag|style\.(?:display|visibility)\s*=/u);
 });
 
-test("checkout quantity uses a labelled native dropdown within existing inventory limits", async () => {
+test("checkout quantity uses labelled quantity controls within existing inventory limits", async () => {
   const [checkout, css] = await Promise.all([
     readFile(new URL('../app/checkout/[slug]/checkout-form.tsx', import.meta.url), 'utf8'),
     readFile(new URL('../app/checkout/[slug]/checkout-panels.css', import.meta.url), 'utf8'),
   ]);
-  const dropdown = checkout.match(/<select\s+aria-label=\{`\$\{tier\.name\} quantity`\}[\s\S]*?<\/select>/u)?.[0];
-  assert.ok(dropdown);
-  assert.match(dropdown, /disabled=\{!ready \|\| isPaying\}/u);
-  assert.match(dropdown, /Array\.from\(\{ length: maxUnits\(tier\) \}/u);
-  assert.match(dropdown, /Math\.min\(maxUnits\(tier\), Number\(event\.target\.value\)\)/u);
-  assert.match(checkout, /function maxUnits\(tier: TicketTier\)\s*\{\s*return Math\.max\(1, Math\.min\(tier\.maxUnitsPerOrder, Math\.floor\(tier\.remainingAdmissions \/ tier\.admissionsPerUnit\)\)\)/u);
-  assert.match(checkout, /function chooseTier\(tierId: typeof selectedTierId, units = 1\)\s*\{\s*setSelectedTierId\(tierId\);\s+setQuantity\(units\)/u);
-  assert.match(checkout, /onClick=\{\(\) => chooseTier\(tier\.id\)\}/u);
-  assert.match(checkout, /selected && !soldOut &&/u);
-  assert.match(css, /\.quantity-control select \{[^}]*appearance:none;[^}]*border-bottom:1px solid/u);
-  assert.doesNotMatch(css, /\.quantity-control button/u);
+  const group = checkout.match(/<div className="checkout-tier-quantity"[^>]*>[\s\S]*?<\/div>/u)?.[0];
+  assert.ok(group);
+  assert.match(group, /role="group" aria-label=\{`\$\{tier\.name\} quantity`\}/u);
+  assert.match(group, /Remove one[^\n]*disabled=\{!ready \|\| units === 0\}/u);
+  assert.match(group, /Add one[^\n]*disabled=\{!ready \|\| units >= maxUnits\(tier\)\}/u);
+  assert.match(group, /<output[^>]*>\{units\}<\/output>/u);
+  assert.match(checkout, /Math\.min\(tier\.maxUnitsPerOrder, Math\.floor\(tier\.remainingAdmissions \/ tier\.admissionsPerUnit\)\)/u);
+  assert.match(checkout, /tier\.status !== "available" \|\| units < 0 \|\| units > maxUnits\(tier\)/u);
+  assert.match(css, /\.checkout-tier-quantity button \{[^}]*min-height:\s*44px/u);
 });
 
 test("mobile checkout header hides optional reassurance without suppressing the logo or back link", async () => {
@@ -1170,11 +1170,13 @@ test("mobile checkout header hides optional reassurance without suppressing the 
 test("checkout keeps semantic section headings without decorative step numbers", async () => {
   const checkout = await readFile(new URL('../app/checkout/[slug]/checkout-form.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(checkout, /<span>[123]<\/span><div><small>/u);
-  assert.match(checkout, /<h1>Your tickets<\/h1>/u);
+  assert.match(checkout, /<ol className="checkout-progress" aria-label="Checkout progress">/u);
+  assert.match(checkout, /<li aria-current=\{paymentStep \? "step" : undefined\}>Checkout/u);
+  assert.match(checkout, /<h1[^>]*>\{choosingTickets \? selectionHeading : "Checkout"\}/u);
   assert.match(checkout, /className="checkout-event-name">[\s\S]*?<strong>\{event.title\}<\/strong>/u);
-  assert.match(checkout, /<h2 id="ticket-selection">Choose tickets<\/h2>/u);
-  assert.match(checkout, /<h2 id="delivery-title">Where to send your tickets<\/h2>/u);
-  assert.match(checkout, /<h2 id="payment-title">How would you like to pay\?<\/h2>/u);
+  assert.match(checkout, /<h2 id="checkout-admissions">Admission<\/h2>/u);
+  assert.match(checkout, /<h2 id="delivery-title">Contact details<\/h2>/u);
+  assert.match(checkout, /<h2 id="payment-title">Payment method<\/h2>/u);
   assert.match(checkout, /event.isTestEvent \? <div className="preview-checkout-note"/u);
 });
 

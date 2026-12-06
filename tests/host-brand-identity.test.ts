@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { GET } from '../app/api/public/events/route';
 import { findEventHosts, findHostBySlug, findPrimaryHost, listEventHosts, listHostEventSlugs } from '../lib/event-experience';
+import { guestListSlug } from '../lib/guest-list';
 import type { CustomerEventScreen } from '../lib/customer-screen';
 import type { PublicCatalogue } from '../lib/public-event';
 
@@ -84,6 +85,13 @@ describe('host-owned brand identity', () => {
     expect((await listEventHosts(env.DB, [slug])).get(slug)).toMatchObject(yorkeIdentity);
     expect(await listHostEventSlugs(env.DB, yorkeIdentity.id)).toContain(slug);
     expect(await env.DB.prepare('SELECT * FROM curated_event_records WHERE slug = ?').bind(slug).first()).toEqual(before);
+  });
+
+  it('credits only Kofi Bills on the canonical Guest List event and leaves his profile identity intact', async () => {
+    expect(await findEventHosts(env.DB, guestListSlug)).toEqual([
+      expect.objectContaining({ ...yorkeIdentity, role: 'Host', brandName: null, brandLogoUrl: null }),
+    ]);
+    expect(await findHostBySlug(env.DB, yorkeIdentity.slug)).toMatchObject(yorkeIdentity);
   });
 
   it('includes branded secondary hosts and orders primary first, then remaining hosts by name', async () => {

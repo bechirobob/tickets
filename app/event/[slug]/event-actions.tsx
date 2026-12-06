@@ -57,9 +57,11 @@ export default function EventActions({ title, eventSlug }: { title: string; even
     }
   }
 
+  const copyLabel = busy && lastAction === "copy" ? "Copying…" : "Copy Link";
+  const shareLabel = busy ? "Opening…" : "Share";
   return <div className="event-share" onKeyDown={(event) => { if (event.key === "Escape" && outcome) { event.stopPropagation(); closeFeedback(); } }}>
-    <button ref={copyButton} type="button" className="icon-text" onClick={() => void share(true)} disabled={!ready || busy} aria-busy={!ready || (busy && lastAction === "copy")}><Link2 size={17} /> {busy && lastAction === "copy" ? "Copying…" : "Copy Link"}</button>
-    <button ref={shareButton} type="button" className="icon-text" onClick={() => void share()} disabled={!ready || busy} aria-busy={!ready || busy} aria-expanded={outcome !== null} aria-controls={outcome ? "event-share-feedback" : undefined}><Share2 size={17} /> {busy ? "Opening…" : "Share"}</button>
+    <button ref={copyButton} type="button" className="icon-text" onClick={() => void share(true)} disabled={!ready || busy} aria-label={copyLabel} aria-busy={!ready || (busy && lastAction === "copy")}><Link2 size={17} aria-hidden="true" /><span>{copyLabel}</span></button>
+    <button ref={shareButton} type="button" className="icon-text" onClick={() => void share()} disabled={!ready || busy} aria-label={shareLabel} aria-busy={!ready || busy} aria-expanded={outcome !== null} aria-controls={outcome ? "event-share-feedback" : undefined}><Share2 size={17} aria-hidden="true" /><span>{shareLabel}</span></button>
     {outcome && <div id="event-share-feedback" className="event-share__feedback">
       <p role="status">{outcome === "copied" ? "Link copied. Send it to the usual suspects." : "The copy button’s sitting this one out. Select the link below to copy it."}</p>
       {outcome === "manual" && <label>Event link<input readOnly value={shareUrl} onFocus={(event) => event.currentTarget.select()} onClick={(event) => event.currentTarget.select()} /></label>}

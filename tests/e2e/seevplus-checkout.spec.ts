@@ -18,7 +18,7 @@ test("SeevPlus stays compact and sends the selected provider without exposing cr
   await page.route(url => url.pathname.endsWith(".js"), async route => { await scriptsReady; await route.continue(); });
   const paymentButton = page.locator(".order-summary button.pay-button");
   try {
-    await page.goto("/checkout/after-dark-osu", { waitUntil: "commit" });
+    await page.goto("/checkout/after-dark-osu?step=payment&tier=general&quantity=1", { waitUntil: "commit" });
     await expect(page.getByLabel("Full name")).toBeDisabled();
     await expect(paymentButton).toBeDisabled();
     await expect(paymentButton).toHaveAttribute("aria-busy", "true");
@@ -100,5 +100,5 @@ test("SeevPlus stays compact and sends the selected provider without exposing cr
   await page.screenshot({ path: `test-results/seevplus-${test.info().project.name}.png`, fullPage: true });
   await page.getByRole("radio", { name: "Card", exact: false }).first().check();
   await expect(chooser).toHaveCount(0);
-  await expect(page.getByText("Paystack handles the money. We handle the night.")).toBeVisible();
+  await expect(page.getByText("Paystack handles your payment.")).toBeVisible();
 });

@@ -5,9 +5,30 @@ import type { PublicEvent } from "../../lib/public-event";
 import { test, expect, expectWebsiteDiscovery } from "./catalogue";
 import { expectVisibleLettering } from "./text-visibility";
 import { matchesEventWindow } from "../../lib/event-discovery";
+import { guestListSlug } from "../../lib/guest-list";
 
 test.use({ serviceWorkers: "block" });
 test.beforeEach(async ({ page }) => { await page.emulateMedia({ reducedMotion: "reduce" }); });
+
+async function expectEditorialStageLayout(page: Page) {
+  const stage = page.locator(".event-editorial-stage");
+  const overview = (await stage.locator(".event-detail-overview").boundingBox())!;
+  const poster = (await stage.locator(".event-detail-poster > img").boundingBox())!;
+  const frame = (await stage.boundingBox())!;
+  if (page.viewportSize()!.width <= 760) {
+    expect(poster.y).toBeGreaterThanOrEqual(overview.y + overview.height - 1);
+    expect(poster.y + poster.height).toBeLessThanOrEqual(frame.y + frame.height + 1);
+  } else {
+    expect(poster.x).toBeGreaterThanOrEqual(overview.x + overview.width - 1);
+  }
+  const strip = stage.locator(".event-entry-strip");
+  const dock = page.locator("nav.customer-dock");
+  if (await strip.isVisible() && await dock.isVisible()) {
+    const stripFrame = (await strip.boundingBox())!;
+    const dockFrame = (await dock.boundingBox())!;
+    expect(stripFrame.y + stripFrame.height).toBeLessThanOrEqual(dockFrame.y + 1);
+  }
+}
 
 async function expectPublishedShukoListing(page: Page, event: PublicEvent, bookingOpen: boolean, info: TestInfo) {
   const viewport = page.viewportSize()!;
@@ -42,6 +63,7 @@ async function expectPublishedShukoListing(page: Page, event: PublicEvent, booki
       await expect(image).toHaveAttribute("src", source);
       await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
     }
+    await expectEditorialStageLayout(page);
     await expect(listing.locator("time")).toHaveAttribute("datetime", event.startsAt!);
     const calendar = await page.request.get(`/api/calendar/${event.slug}`);
     if (event.eventState === "cancelled" || event.eventState === "postponed") {
@@ -73,8 +95,16 @@ async function expectPublishedShukoListing(page: Page, event: PublicEvent, booki
       await checkout.getByRole("button", { name: "Continue to checkout", exact: true }).click();
       await expect(page).toHaveURL(url => url.pathname === checkoutPath && url.searchParams.get("step") === "payment" && url.searchParams.get("quantity") === "1");
       await expect(checkout.getByRole("heading", { level: 1, name: "Checkout", exact: true })).toBeVisible();
-      await expect(checkout.getByRole("radio", { name: /^Mobile Money/ })).toBeVisible();
-      await expect(checkout.getByRole("radio", { name: /^Cards/ })).toBeVisible();
+      const mobileMoney = checkout.getByRole("radio", { name: /^Mobile Money/ });
+      const cards = checkout.getByRole("radio", { name: /^Cards/ });
+      if (process.env.E2E_BASE_URL) {
+        await expect(mobileMoney).toBeVisible();
+        await expect(cards).toBeVisible();
+      } else {
+        // The default browser worker has no payment provider bindings.
+        await expect(checkout.getByRole("status").getByRole("heading", { name: "Tickets are taking a breather." })).toBeVisible();
+        await expect(mobileMoney.or(cards)).toHaveCount(0);
+      }
       await checkout.getByRole("button", { name: "Back to tickets", exact: true }).click();
       await expect(selection).toBeVisible();
       await expect(quantity).toHaveText("1");
@@ -97,18 +127,26 @@ test("published event details agree with the catalogue and remain readable", asy
       continue;
     }
     await page.goto(`/event/${event.slug}`);
-    await expect(page.getByRole("heading", { level: 1, name: event.title, exact: true })).toBeVisible();
+    const stage = page.locator(".event-editorial-stage");
+    await expect(stage.getByRole("heading", { level: 1, name: event.title, exact: true })).toBeVisible();
+    await expect(stage.locator(".event-detail-overview + .event-detail-poster")).toBeVisible();
     const poster = page.locator(".event-detail-poster img");
     await expect(poster).toBeVisible();
     await expect.poll(() => poster.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
     await expect(poster).toHaveCSS("object-fit", "contain");
     await expect(poster).toHaveCSS("filter", "none");
+    await expectEditorialStageLayout(page);
     const bounds = await page.locator(".event-detail-poster").boundingBox();
     if (page.viewportSize()!.width > 760) {
       expect(bounds!.width).toBeLessThanOrEqual(401);
       expect(bounds!.height).toBeLessThanOrEqual(481);
     }
     await expect(page.locator(".event-detail-preview")).toHaveCount(0);
+    if (event.slug === guestListSlug) {
+      await expect(stage.getByRole("link", { name: "Kofi Bills", exact: true })).toHaveAttribute("href", "/hosts/kofi-bills");
+      await expect(page.locator(".event-host")).toHaveCount(1);
+      await expect(page.locator(".event-host .host-brand-eyebrow")).toHaveCount(0);
+    }
     if (event.isVerified) await expect(page.locator(".event-detail-verified")).toContainText("Verified event");
     if (event.colourScheme) await expect(page.locator(".poster-event-page")).toHaveAttribute("data-colour-scheme", event.colourScheme);
     const wash = await page.locator(".poster-event-page").evaluate(el => getComputedStyle(el).getPropertyValue("--event-wash").trim());
@@ -161,33 +199,33 @@ test("discovery shows the available catalogue with full flyers and aligned rows"
       expect(path).toBe("/");
       await expect(cards).toHaveCount(1);
     }
-    const rows = await cards.evaluateAll(elements => elements.map(card => ({
-      top: card.getBoundingClientRect().top,
-      width: card.getBoundingClientRect().width,
-      poster: card.querySelector(".drop-card__image")!.getBoundingClientRect().height,
-      posterRight: card.querySelector(".drop-card__image")!.getBoundingClientRect().right,
-      posterWidth: card.querySelector(".drop-card__image")!.getBoundingClientRect().width,
-      bodyLeft: card.querySelector(".drop-card__body")!.getBoundingClientRect().left,
-      cells: Array.from(card.querySelector(".drop-card__body")!.children).map(child => child.getBoundingClientRect().top),
-    })));
+    const rows = await cards.evaluateAll(elements => elements.map(card => {
+      const bounds = card.getBoundingClientRect();
+      const poster = card.querySelector(".drop-card__image")!.getBoundingClientRect();
+      const info = card.querySelector(".drop-card__body")!.getBoundingClientRect();
+      return {
+        top: bounds.top,
+        left: bounds.left,
+        right: bounds.right,
+        bottom: bounds.bottom,
+        width: bounds.width,
+        poster: { right: poster.right, bottom: poster.bottom, width: poster.width },
+        info: { left: info.left, top: info.top, right: info.right },
+      };
+    }));
     for (const row of rows) {
-      if (page.viewportSize()!.width > 700) {
-        if (spotlight) {
-          expect(row.width).toBeLessThanOrEqual(961);
-          expect(row.posterWidth).toBeLessThanOrEqual(341);
-          expect(row.poster).toBeLessThanOrEqual(511);
-          expect(row.bodyLeft).toBeGreaterThan(row.posterRight);
-        } else if (path === "/events" && expected.length === 1) {
-          expect(row.width).toBeCloseTo(360, 0);
-          expect(row.poster).toBeLessThanOrEqual(433);
-        } else {
-          expect(row.width).toBeLessThanOrEqual(281);
-          expect(row.poster).toBeLessThanOrEqual(337);
-        }
+      expect(row.left).toBeGreaterThanOrEqual(-1);
+      expect(row.info.right).toBeLessThanOrEqual(row.right + 1);
+      expect(row.poster.bottom).toBeLessThanOrEqual(row.bottom + 1);
+      if (spotlight || path === "/events" || page.viewportSize()!.width <= 640) {
+        expect(row.info.left).toBeGreaterThanOrEqual(row.poster.right - 1);
+      } else {
+        expect(row.info.top).toBeGreaterThanOrEqual(row.poster.bottom - 1);
       }
       for (const peer of rows.filter(peer => Math.abs(peer.top - row.top) <= 1)) {
         expect(Math.abs(row.width - peer.width)).toBeLessThanOrEqual(1);
-        row.cells.forEach((top, index) => expect(Math.abs(top - peer.cells[index])).toBeLessThanOrEqual(1));
+        expect(Math.abs(row.poster.width - peer.poster.width)).toBeLessThanOrEqual(1);
+        expect(Math.abs(row.info.top - peer.info.top)).toBeLessThanOrEqual(1);
       }
     }
     await expectVisibleLettering(page, ".discovery-grid");

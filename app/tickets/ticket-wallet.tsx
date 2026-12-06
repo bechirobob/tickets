@@ -1,7 +1,7 @@
 "use client";
 
 
-import GuestListIdentity from "../guest-list-identity";
+import EventPassIdentity from "../event-pass-identity";
 import { guestListFeeLabel, guestListSlug } from "../../lib/guest-list";
 import BrandLogo from "../brand-logo";
 import Link from "next/link";
@@ -133,14 +133,12 @@ export default function TicketWallet() {
       {wallet?.orders.map((order) => {
         const detail = order.event ?? { title: order.eventSlug.replaceAll("-", " "), date: "Event date confirmed in your order", venue: "See event details", state: "unavailable" };
         const isGuestList = order.eventSlug === guestListSlug;
-        return <article className={`wallet-order${isGuestList ? " guest-list" : ""}`} key={order.orderId}>
+        return <article className="wallet-order ticket-pass-surface" key={order.orderId}>
           <header><div><small><BadgeCheck size={12} /> Paid and verified · {order.quantity} {order.quantity === 1 ? "admission" : "admissions"}</small><h2>{detail.title}</h2>{order.bookedFor ? <p>Booked for {order.bookedFor}</p> : null}<p><CalendarDays size={15} /> {detail.date}</p><p><MapPin size={15} /> {detail.venue}</p></div>{order.roomAccess ? <Link href={`/room/${order.eventSlug}`}><MessageCircle size={16} /> Enter The Room</Link> : null}</header>
           <div className="wallet-passes">
             {order.tickets.map((ticketItem, index) => <section className={`wallet-pass wallet-pass--${ticketItem.status}${ticketItem.status === "issued" && ticketItem.qrPayload && ticketItem.gateCode ? " wallet-pass--box-office" : ""}`} key={ticketItem.id}>
-              {isGuestList ? <>
-                <GuestListIdentity title={detail.title} image={order.event?.image} date={detail.date} venue={detail.venue} />
-                <div className="guest-list-perforation" aria-hidden="true" />
-              </> : null}
+              <EventPassIdentity title={detail.title} image={order.event?.image} date={detail.date} venue={detail.venue} />
+              <div className="ticket-perforation" aria-hidden="true" />
               <div><span>Pass {index + 1} of {order.tickets.length}</span><b>{ticketItem.ticketType.replaceAll("-", " ")}</b></div>
               {ticketItem.qrPayload && ticketItem.gateCode ? <><QrPass payload={ticketItem.qrPayload} label={`Entry QR code for pass ${index + 1}`} /><code>{ticketItem.gateCode}</code><p>Brightness up. Screenshot confidence down. Opening the wallet refreshes this moving pass.</p><WalletProviderActions ticketId={ticketItem.id} /></> : ticketItem.status === "checked_in" ? <div className="wallet-admitted"><CheckCircle2 size={34} /><b>You&apos;re in</b><span>{ticketItem.checkedInAt ? paidDate(ticketItem.checkedInAt) : "Entry recorded. Go enjoy yourself."}</span></div> : ticketItem.status === "unavailable" ? <p className="wallet-pass-error">This pass is paused because the event is {detail.state}. Watch your email; the Host owes you the next move.</p> : <p className="wallet-pass-error">This pass is being dramatic. Reload before arriving at the gate.</p>}
             </section>)}

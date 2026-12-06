@@ -64,9 +64,9 @@ await page.route(`${origin}/api/public/events`, route => route.fulfill({json:cat
 async function routeNativeArtwork(targetPage) {
   if (candidate) {
     // Native catalogue URLs point to production. During a candidate comparison,
-    // load its host artwork from the real candidate server and preserve headers.
+    // load its host and campaign artwork from the candidate and preserve headers.
     // This keeps a not-yet-deployed public-image policy from mixing revisions.
-    await targetPage.route(`${origin}/hosts/*`, async route => {
+    await targetPage.route(url => url.origin === origin && /^\/(hosts|announcements)\//.test(url.pathname), async route => {
       const source = new URL(new URL(route.request().url()).pathname, websiteOrigin).href;
       const response = await route.fetch({url:source});
       await route.fulfill({response});

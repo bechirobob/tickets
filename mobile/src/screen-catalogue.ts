@@ -63,7 +63,7 @@ function event(value: unknown): CustomerEvent {
     slug: slug(e.slug), title: text(e.title), image: https(new URL(text(e.image), WEB_ORIGIN).href)!, venue: text(e.venue), venueMapUrl: https(e.venueMapUrl), area: text(e.area),
     shortDate: text(e.shortDate), fullDate: text(e.fullDate), day: text(e.day), time: text(e.time), startsAt: date(e.startsAt), endsAt: date(e.endsAt),
     scheduleStatus: choice(e.scheduleStatus, ['confirmed', 'coming_soon', 'end_pending']),
-    vibe: choice(e.vibe, ['Late night', 'Day party', 'Alté', 'Amapiano']),
+    vibe: text(e.vibe),
     eventState: choice(e.eventState, ['on_sale', 'sold_out', 'cancelled', 'postponed', 'rescheduled']),
     registrationMode: choice(e.registrationMode ?? 'paid', ['paid', 'rsvp', 'interest']),
     isVerified: boolean(e.isVerified), isTestEvent: false,
@@ -76,6 +76,7 @@ function event(value: unknown): CustomerEvent {
       return {
         id: text(tier.id), recordId: text(tier.recordId), name: text(tier.name), description: text(tier.description),
         priceMinor: integer(tier.priceMinor), scarcityLabel: tier.scarcityLabel === undefined ? undefined : text(tier.scarcityLabel),
+        ...(tier.admissionsPerUnit === undefined ? {} : { admissionsPerUnit: integer(tier.admissionsPerUnit) }),
         status: choice(tier.status, ['available', 'sold_out', 'hidden', 'upcoming', 'closed']), roomBadge: tier.roomBadge === null ? null : choice(tier.roomBadge, ['VIP']),
       };
     }),

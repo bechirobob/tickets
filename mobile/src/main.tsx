@@ -7,6 +7,7 @@ import { Browser } from '@capacitor/browser';
 import { eventPresentationStyle } from '../../lib/event-presentation';
 import { RefreshCw } from 'lucide-react';
 import '../../styles/customer.css';
+import '../../styles/ticket-editorial.css';
 import HomeScreen from '../../app/home-screen';
 import EventsScreen from '../../app/events/events-screen';
 import EventScreen from '../../app/event/[slug]/event-screen';
@@ -116,7 +117,7 @@ function App() {
     return () => { active = false; handles.forEach(handle => void handle.then(listener => listener.remove())); };
   }, [refresh, navigate]);
   useLayoutEffect(() => {
-    window.scrollTo(0, positions.current.get(pathname) ?? 0);
+    window.scrollTo({ top: positions.current.get(pathname) ?? 0, behavior: 'instant' });
     const heading = document.querySelector<HTMLElement>('main h1');
     if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   }, [pathname]);
