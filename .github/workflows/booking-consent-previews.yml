@@ -14,6 +14,7 @@ on:
       - lib/platform-announcements.ts
       - tests/e2e/registration.spec.ts
       - tests/e2e/seevplus-checkout.spec.ts
+      - tests/e2e/checkout-quantity.spec.ts
       - tests/e2e/platform-announcements.spec.ts
       - tests/e2e/booking-consent.ts
       - tests/e2e/analytics-fixture.ts
@@ -190,7 +191,7 @@ jobs:
                   files.append({'file': name, 'browser': browser, 'form': form, 'bytes': len(content), 'sha256': hashlib.sha256(content).hexdigest()})
           for browser in ('desktop-chromium', 'mobile-chromium'):
               root = Path('test-results/ordinary-checkout')
-              matches = [path for path in root.rglob('boxed-ticket-quantity.png') if path.parent.name.endswith('-' + browser)]
+              matches = [path for path in root.rglob('ticket-selection.png') if path.parent.name.endswith('-' + browser)]
               assert len(matches) == 1, (browser, 'Expected one quantity fixture screenshot', matches)
               path = matches[0]
               assert not path.is_symlink() and path.resolve().is_relative_to(root.resolve())

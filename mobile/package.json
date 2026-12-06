@@ -40,7 +40,10 @@
     "vite": "8.2.4"
   },
   "overrides": {
+    "@capacitor/cli": {
+      "tar": "8.0.5"
+    },
     "glob": "14.0.7",
-    "minimatch": "11.0.5"
+    "minimatch": "11.0.10"
   }
 }
