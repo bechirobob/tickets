@@ -1,0 +1,135 @@
+name: Verify isolated Tickets VIP presentation VPS runtime
+
+on:
+  push:
+    branches: [checks/vip-table-presentation-linux]
+    paths: [.github/workflows/tickets-vip-presentation-linux.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    if: github.repository == 'bechirobob/tickets'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      BECORE_RELEASE_SHA: 7217881c5eb6fea06c20c462224d97f14ae50ab1
+      BECORE_RELEASE_TREE: 6b1a97fb1f4ab6f722bf369d278a2e2436fe778e
+      BECORE_TRUSTED_BASE: 0b4e0b914d9e0c6d8977f155b8a207c178eb25cb
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.BECORE_RELEASE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Authenticate candidate and stage the untouched parent audit
+        run: |
+          set -euo pipefail
+          unset "${!GIT_@}"
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+          test "$GITHUB_REF" = refs/heads/checks/vip-table-presentation-linux
+          test "$(git rev-parse --is-shallow-repository)" = false
+          test "$(git rev-parse HEAD)" = "$BECORE_RELEASE_SHA"
+          test "$(git rev-parse refs/remotes/origin/fix/vip-table-presentation)" = "$BECORE_RELEASE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$BECORE_RELEASE_TREE"
+          test "$(git rev-list --parents -n1 HEAD)" = "$BECORE_RELEASE_SHA $BECORE_TRUSTED_BASE"
+          test -z "$(git status --porcelain --untracked-files=all --ignored)"
+          inventory=$(git --no-replace-objects diff --raw --full-index --no-abbrev --no-renames --no-ext-diff --no-textconv --no-color --no-relative -O /dev/null "$BECORE_TRUSTED_BASE" "$BECORE_RELEASE_SHA" -- | sha256sum)
+          test "${inventory%% *}" = bd6a1d16580c1259c2b0adbe7bcdadf6320fddc10963639b67608534dc64fa7d
+          audit=scripts/audit-release-dependencies.py
+          blob=47c7951e8db95ac666680bd2bf32fde3f1748c8e
+          expected=$(printf '100644 blob %s\t%s' "$blob" "$audit")
+          for commit in "$BECORE_TRUSTED_BASE" "$BECORE_RELEASE_SHA"; do
+            test "$(git ls-tree "$commit" -- "$audit")" = "$expected"
+          done
+          umask 077
+          trusted="$RUNNER_TEMP/tickets-vip-presentation-approved-audit.py"
+          git cat-file blob "$blob" > "$trusted"
+          test "$(git hash-object --no-filters "$trusted")" = "$blob"
+          cmp "$trusted" "$audit"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.1
+          architecture: x64
+      - name: Audit locked dependencies
+        id: audit
+        env:
+          BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/tickets-vip-presentation-audit
+        run: python3 -I "$RUNNER_TEMP/tickets-vip-presentation-approved-audit.py" --phase preinstall
+      - run: npm ci --no-audit
+      - name: Verify the installed dependencies
+        env:
+          BECORE_PREINSTALL_RECEIPT_SHA256: ${{ steps.audit.outputs.audit_receipt_sha256 }}
+          BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/tickets-vip-presentation-audit
+        run: python3 -I "$RUNNER_TEMP/tickets-vip-presentation-approved-audit.py" --phase postinstall
+      - run: npm run typecheck
+      - name: Verify VPS presentation, payment regressions and package integrity
+        run: |
+          set -euo pipefail
+          npm exec --no -- vitest run --config vitest.vps.config.ts \
+            tests/vip-table-presentation.test.ts tests/seev-table-completion.test.ts tests/installment-review-refunds.test.ts \
+            tests/installment-policy.test.ts tests/payment-selection.test.ts tests/seevplus.test.ts
+          node --test tests/vps-runtime-packaging.test.mjs tests/vps-database.test.mjs
+      - run: npm run build:vps
+      - name: Package the exact audited VPS runtime
+        run: |
+          set -euo pipefail
+          git diff --exit-code --no-ext-diff HEAD --
+          node scripts/prepare-vps-runtime.mjs
+          git diff --exit-code --no-ext-diff HEAD --
+          mkdir dist-vps/migrations dist-vps/operations
+          git ls-files -z -- drizzle ops/vps | while IFS= read -r -d '' source; do
+            case "$source" in
+              drizzle/*) target="dist-vps/migrations/${source#drizzle/}" ;;
+              ops/vps/*) target="dist-vps/operations/${source#ops/vps/}" ;;
+              *) exit 1 ;;
+            esac
+            test -f "$source" && test ! -L "$source" || exit 1
+            mkdir -p -- "$(dirname -- "$target")"
+            cp -- "$source" "$target"
+          done
+          artifact="$RUNNER_TEMP/tickets-vip-presentation-artifact"
+          mkdir -- "$artifact"
+          tar -C dist-vps -czf "$artifact/tickets-vps-runtime.tar.gz" .
+          (
+            cd "$artifact"
+            sha256sum tickets-vps-runtime.tar.gz > tickets-vps-runtime.tar.gz.sha256
+          )
+          cp -- "$RUNNER_TEMP/tickets-vip-presentation-audit/npm-audit.json" "$artifact/npm-audit.json"
+      - name: Smoke-test the extracted VPS runtime
+        run: |
+          set -euo pipefail
+          artifact="$RUNNER_TEMP/tickets-vip-presentation-artifact"
+          isolated=$(mktemp -d "$RUNNER_TEMP/tickets-vip-presentation-smoke.XXXXXXXX")
+          trap 'rm -rf -- "$isolated"' EXIT
+          (cd "$artifact" && sha256sum --check tickets-vps-runtime.tar.gz.sha256)
+          tar -xzf "$artifact/tickets-vps-runtime.tar.gz" -C "$isolated"
+          diff -qr -- drizzle "$isolated/migrations"
+          "$isolated/bin/node" --input-type=module - "$isolated" <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          const release = JSON.parse(readFileSync(join(process.argv[2], 'release.json'), 'utf8'));
+          assert.equal(release.revision, process.env.BECORE_RELEASE_SHA);
+          assert.equal(release.dirty, false);
+          assert.equal(release.node, 'v24.22.1');
+          assert.equal(process.version, release.node);
+          assert.equal(release.platform.platform, 'linux');
+          assert.equal(release.platform.arch, 'x64');
+          assert.equal(release.platform.libc, 'glibc');
+          NODE
+          TICKETS_VERIFY_DISTRIBUTION="$isolated" TICKETS_VERIFY_TEMP_ROOT="$isolated" \
+            "$isolated/bin/node" scripts/verify-vps-runtime.mjs
+      - uses: actions/upload-artifact@ea165f8d65e75b540449e92b4886f43607fa02
+        with:
+          name: tickets-vip-presentation-linux-${{ env.BECORE_RELEASE_SHA }}
+          path: |
+            ${{ runner.temp }}/tickets-vip-presentation-artifact/tickets-vps-runtime.tar.gz
+            ${{ runner.temp }}/tickets-vip-presentation-artifact/tickets-vps-runtime.tar.gz.sha256
+            ${{ runner.temp }}/tickets-vip-presentation-artifact/npm-audit.json
+          if-no-files-found: error
+          retention-days: 5
