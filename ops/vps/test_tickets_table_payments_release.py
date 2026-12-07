@@ -7,7 +7,6 @@ from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -215,10 +214,12 @@ class LocalCollectorTests(unittest.TestCase):
         subprocess.run(["git", "clone", "--shared", "--quiet", "-c", "core.hooksPath=/dev/null",
                         str(lane.ROOT), str(root)], check=True, capture_output=True)
         self.fixture_git(root, "checkout", "-q", "--detach", pins.MAIN_BASE)
+        # Test the original reviewed controls, never a later main overlay.
+        merged_controls = "dea1e0bfba25ae39ac9c5bace3bb92888af59537"
         for path in lane.CHANGED_CONTROLS:
             target = root / path
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(lane.ROOT / path, target)
+            target.write_bytes(collector.control_blob(lane.ROOT, merged_controls, path)[1])
         self.fixture_git(root, "add", "--", *lane.CHANGED_CONTROLS)
         self.fixture_git(root, "commit", "-qm", "Synthetic local review fixture")
         head = collector.git(root, "rev-parse", "HEAD").decode().strip()

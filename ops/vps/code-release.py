@@ -5384,7 +5384,75 @@ def verify_table_payment_host_scope(expected, source, proof, changed, *, run_id,
             'Table payments require an independent merged owner approval receipt.')
 
 
+VIP_PRESENTATION_BASE = TABLE_PAYMENT_SOURCE
+VIP_PRESENTATION_SOURCE = '7217881c5eb6fea06c20c462224d97f14ae50ab1'
+VIP_PRESENTATION_TREE = '6b1a97fb1f4ab6f722bf369d278a2e2436fe778e'
+VIP_PRESENTATION_BRANCH = 'fix/vip-table-presentation'
+VIP_PRESENTATION_BROWSER_RUN = '47736967227'
+VIP_PRESENTATION_RUNTIME_RUN = '47737374543'
+VIP_PRESENTATION_LINUX_ARTIFACT_ID = 16024222081
+VIP_PRESENTATION_LINUX_ARTIFACT_DIGEST = 'sha256:06720ab6177b44cf48affa400beb3c4b4afc868af7e81a62f350f43001a2c190'
+VIP_PRESENTATION_ARCHIVE_DIGEST = '15035fa1e56c3329087abc6506dc68821163c22455c03a7dc62c715ce846112f'
+VIP_PRESENTATION_MANIFEST_DIGEST = '9e8b2ec36dfff4de73878e7f11dc8bdc715c67f37302d5dbeb755ef2ab3bf49e'
+VIP_PRESENTATION_AUDIT_DIGEST = 'e2cee673d7fc5db8c141d721ffa8f0041662031c615a109ed585e274b4c1fe88'
+VIP_PRESENTATION_DELTA = 'bd6a1d16580c1259c2b0adbe7bcdadf6320fddc10963639b67608534dc64fa7d'
+
+
+def vip_presentation_inventory_paths(inventory):
+    # One ASCII raw Git record per element; do not allow LF folding or quoting.
+    require(type(inventory) is list and len(inventory) == 15 and all(type(line) is str and re.fullmatch(
+        r':(?:000000|100644) 100644 [a-f0-9]{40} [a-f0-9]{40} [AM]\t[A-Za-z0-9_.\[\]/-]+', line)
+        for line in inventory)
+        and hashlib.sha256(('\n'.join(inventory) + '\n').encode()).hexdigest() == VIP_PRESENTATION_DELTA,
+        'VIP presentation requires the exact reviewed raw Git inventory.')
+    return [record.split('\t', 1)[1] for record in inventory]
+
+
+def verify_vip_presentation_host_scope(expected, source, proof, *, run_id, attempt):
+    require((expected, source, run_id, attempt) == (VIP_PRESENTATION_BASE, VIP_PRESENTATION_SOURCE,
+                VIP_PRESENTATION_BROWSER_RUN, '1'), 'VIP presentation requires the exact live transition and attempt.')
+    require(type(proof) is dict and set(proof) == {'version', 'repository', 'source', 'expectedActive',
+            'sourceTree', 'candidateTree', 'candidateSha', 'ancestryVerified', 'archiveSha256',
+            'candidateVerification', 'dependencyAudit', 'candidateRun', 'candidateAttempt',
+            'runtimeRun', 'runtimeAttempt', 'changedFiles', 'migrations', 'vipPresentationInventory',
+            'vipPresentationApproval', 'vipPresentationRuntime'}
+            and proof['candidateSha'] == proof['source'] == source and proof['expectedActive'] == expected
+            and proof['sourceTree'] == proof['candidateTree'] == VIP_PRESENTATION_TREE
+            and proof['candidateRun'] == run_id and type(proof['candidateAttempt']) is int
+            and proof['candidateAttempt'] == 1 and proof['runtimeRun'] == VIP_PRESENTATION_RUNTIME_RUN
+            and type(proof['runtimeAttempt']) is int and proof['runtimeAttempt'] == 1
+            and proof['repository'] == 'bechirobob/tickets' and type(proof['version']) is int
+            and proof['version'] == 1 and proof['ancestryVerified'] is True
+            and proof['archiveSha256'] == VIP_PRESENTATION_ARCHIVE_DIGEST,
+            'VIP presentation has incomplete or wrong exact producer provenance.')
+    paths = vip_presentation_inventory_paths(proof['vipPresentationInventory'])
+    require(proof['changedFiles'] == paths and len(set(paths)) == len(paths)
+            and proof['migrations'] == migration_plan(paths) == [],
+            'VIP presentation cannot change configuration, payment logic, or apply migrations.')
+    lane = proof['candidateVerification']
+    require(type(lane) is dict and lane.get('head_branch') == VIP_PRESENTATION_BRANCH
+            and lane.get('schema') == 'tickets-parallel-candidate/v2',
+            'VIP presentation requires the pinned first-attempt browser proof.')
+    validate_parallel_proof(lane, repository=proof['repository'], candidate=source, tree=VIP_PRESENTATION_TREE,
+                            run_id=run_id, attempt=1)
+    approval = proof['vipPresentationApproval']
+    require(type(approval) is dict and set(approval) == {'pullRequest', 'reviewedHead', 'reviewer', 'mergeCommit'}
+            and type(approval['pullRequest']) is int and 0 < approval['pullRequest'] < 10 ** 20
+            and approval['reviewer'] == 'bechirobob'
+            and all(type(approval[key]) is str and SHA.fullmatch(approval[key])
+                    and approval[key] not in (expected, source) for key in ('reviewedHead', 'mergeCommit'))
+            and approval['reviewedHead'] != approval['mergeCommit'],
+            'VIP presentation requires the independently approved and merged controls receipt.')
+    runtime = proof['vipPresentationRuntime']
+    require(type(runtime) is dict and set(runtime) == {'artifactId', 'artifactDigest', 'manifestSha256'}
+            and type(runtime['artifactId']) is int and runtime['artifactId'] == VIP_PRESENTATION_LINUX_ARTIFACT_ID
+            and runtime['artifactDigest'] == VIP_PRESENTATION_LINUX_ARTIFACT_DIGEST
+            and runtime['manifestSha256'] == VIP_PRESENTATION_MANIFEST_DIGEST,
+            'VIP presentation requires the authenticated Linux archive receipt.')
+
+
 def vetted_changes(expected, source, *, guest_list=False):
+    require(source != VIP_PRESENTATION_SOURCE, 'VIP presentation requires dedicated manual host admission.')
     require(expected != TABLE_PAYMENT_BASE and source != TABLE_PAYMENT_SOURCE,
             'Table payments require dedicated manual host admission.')
     subprocess.run(["git", "--no-replace-objects", "merge-base", "--is-ancestor", expected, source], check=True,
@@ -6024,10 +6092,14 @@ def validate_parallel_proof(proof, *, repository, candidate, tree, run_id, attem
     expected = {"repository": repository, "source_sha": candidate, "source_tree": tree,
                 "workflow": ".github/workflows/candidate-parallel-checks.yml", "workflow_sha": candidate,
                 "run_id": int(run_id), "run_attempt": attempt}
+    vip_presentation = (candidate, tree, run_id, attempt, proof['audit_trusted_base'], proof['workflow_blob'],
+                        proof['event'], proof['head_branch']) == (
+        VIP_PRESENTATION_SOURCE, VIP_PRESENTATION_TREE, VIP_PRESENTATION_BROWSER_RUN, 1, SEEV_RELEASE_LIVE,
+        SEEV_RELEASE_BROWSER_WORKFLOW, 'workflow_dispatch', VIP_PRESENTATION_BRANCH)
     require(all(proof[key] == value for key, value in expected.items())
             and number(proof["run_id"]) and number(proof["run_attempt"]) and sha(proof["workflow_blob"])
             and (proof["event"] == "workflow_dispatch" and proof["head_branch"] == SEEV_WEBHOOK_BRANCH
-                 if seev_webhook else admitted_parallel_ref(proof["event"], proof["head_branch"])),
+                 if seev_webhook else (vip_presentation or admitted_parallel_ref(proof["event"], proof["head_branch"]))),
             "Parallel proof does not bind the exact candidate workflow.")
     if proof['head_branch'] == TABLE_PAYMENT_BRANCH:
         require(candidate == TABLE_PAYMENT_SOURCE and tree == TABLE_PAYMENT_TREE and attempt == 1
@@ -6128,6 +6200,7 @@ def verify_parallel_candidate(args, candidate, jobs, source_tree):
 
 def verify_ci(args):
     require(SHA.fullmatch(args.source) and SHA.fullmatch(args.expected), "Exact SHAs required.")
+    require(args.source != VIP_PRESENTATION_SOURCE, 'VIP presentation requires dedicated manual host admission.')
     require(os.environ.get("GITHUB_REF") == "refs/heads/main", "Dispatch must target main.")
     require(git("rev-parse", "HEAD") == args.source and not git("status", "--porcelain"),
             "Release checkout must be clean and exact.")
@@ -6137,6 +6210,9 @@ def verify_ci(args):
     metadata = Path(args.metadata)
     runtime = strict_json((metadata / "runtime.json").read_bytes())
     candidate = strict_json((metadata / "candidate.json").read_bytes())
+    require(candidate.get('head_branch') != VIP_PRESENTATION_BRANCH
+            and candidate.get('head_sha') != VIP_PRESENTATION_SOURCE,
+            'VIP presentation requires dedicated manual host admission.')
     require(candidate.get('head_branch') != TABLE_PAYMENT_BRANCH,
             'Table payments require dedicated manual host admission.')
     verify_run(runtime, workflow="vps-runtime.yml", source=args.source, repository=args.repository)
@@ -7172,16 +7248,26 @@ class AuditReleaseApproval:
 
 class Deployment:
     seev_webhook = False
+    vip_presentation = False
 
     def __init__(self, *, source, expected, run_id, attempt, archive, provenance,
                  archive_digest, provenance_digest, enable_crypto=False, enable_first_host=False,
                  first_host_account_id=None, recover_prepared=None,
-                 root=Path("/"), system=None, audit_report=None, seev_webhook=False, seev_webhook_secret=None):
+                 root=Path("/"), system=None, audit_report=None, seev_webhook=False, seev_webhook_secret=None,
+                 vip_presentation=False):
         require(SHA.fullmatch(source) and SHA.fullmatch(expected) and source != expected,
                 "Distinct exact release SHAs required.")
         require(NUMBER.fullmatch(run_id) and NUMBER.fullmatch(attempt), "Invalid deployment identity.")
         require(DIGEST.fullmatch(archive_digest) and DIGEST.fullmatch(provenance_digest),
                 "Verified artifact and provenance digests required.")
+        require(type(vip_presentation) is bool and (source == VIP_PRESENTATION_SOURCE) == vip_presentation,
+                "VIP presentation requires its dedicated deployment command and exact source.")
+        if vip_presentation:
+            require(expected == VIP_PRESENTATION_BASE and run_id == VIP_PRESENTATION_BROWSER_RUN and attempt == '1'
+                    and not (enable_crypto or enable_first_host or first_host_account_id or recover_prepared
+                             or seev_webhook or seev_webhook_secret),
+                    "VIP presentation prohibits configuration, payment, webhook and recovery flags.")
+        self.vip_presentation = vip_presentation
         self.source, self.expected = source, expected
         self.identity = run_id + "-" + attempt
         self.run_id, self.attempt = run_id, attempt
@@ -7256,7 +7342,23 @@ class Deployment:
         require(value.get("revision") == revision and value.get("dirty") is False,
                 "Manifest does not identify a clean exact release.")
 
+    def verify_vip_private_inputs(self):
+        paths = (self.archive, self.provenance, self.audit_report)
+        stage = self.archive.parent
+        require(stage.is_absolute() and stage.resolve(strict=True) == stage
+                and all(path is not None and path.parent == stage for path in paths)
+                and len(set(paths)) == len(paths), "VIP inputs must share one canonical private staging directory.")
+        info = stage.lstat()
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) == 0o700,
+                "VIP staging directory must be owned and mode 0700.")
+        for path in paths:
+            info = path.lstat()
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == os.geteuid()
+                    and stat.S_IMODE(info.st_mode) == 0o600, "VIP inputs must be owned regular 0600 files.")
+
     def preflight(self):
+        if self.vip_presentation:
+            self.verify_vip_private_inputs()
         for directory in (self.home, self.releases, self.journal.parent, self.override.parent):
             require(directory.is_dir() and not directory.is_symlink(), "Unsafe deployment directory.")
         require((not os.path.lexists(self.release) or self.recover_prepared)
@@ -7276,9 +7378,18 @@ class Deployment:
         changes = self.proof.get("changedFiles", [])
         require(isinstance(changes, list) and all(isinstance(name, str) for name in changes),
                 "Release changed-file manifest is invalid.")
+        lane = self.proof.get('candidateVerification') or {}
+        vip_evidence = (any(key.startswith('vipPresentation') for key in self.proof)
+                        or self.proof.get('candidateSha') == VIP_PRESENTATION_SOURCE
+                        or VIP_PRESENTATION_TREE in (self.proof.get('candidateTree'), self.proof.get('sourceTree'))
+                        or lane.get('head_branch') == VIP_PRESENTATION_BRANCH)
+        require(not vip_evidence or self.vip_presentation, "VIP evidence cannot authorize any other deployment lane.")
+        if self.vip_presentation:
+            verify_vip_presentation_host_scope(self.expected, self.source, self.proof,
+                                               run_id=self.run_id, attempt=self.attempt)
         if self.seev_webhook:
             verify_seev_webhook_host_scope(self.expected, self.source, self.proof, changes)
-        if "candidateVerification" in self.proof:
+        if "candidateVerification" in self.proof and not self.vip_presentation:
             validate_parallel_proof(self.proof["candidateVerification"], repository=self.proof.get("repository"),
                                     candidate=self.proof.get("candidateSha"), tree=self.proof["sourceTree"],
                                     run_id=self.proof.get("candidateRun"), attempt=self.proof.get("candidateAttempt"),
@@ -7308,6 +7419,17 @@ class Deployment:
         if self.seev_webhook or guest_list_visual or table_payments:
             require(receipt["status"] == "clean" and receipt.get("npmExitCode") == 0,
                     "This code release requires a clean dependency audit without exception.")
+        if self.vip_presentation:
+            report = strict_json(self.audit_raw)
+            metadata = report.get('metadata') if type(report) is dict else None
+            counts = metadata.get('vulnerabilities') if type(metadata) is dict else None
+            require(receipt['status'] == 'clean' and receipt['npmExitCode'] == 0
+                    and type(counts) is dict and set(counts) == {'info', 'low', 'moderate', 'high', 'critical', 'total'}
+                    and all(type(value) is int and value == 0 for value in counts.values())
+                    and type(report.get('auditReportVersion')) is int and report['auditReportVersion'] == 2
+                    and report.get('vulnerabilities') == {}
+                    and receipt['reportSha256'] == VIP_PRESENTATION_AUDIT_DIGEST,
+                    'VIP presentation requires the pinned clean raw audit report.')
         if table_payments:
             report = strict_json(self.audit_raw)
             metadata = report.get('metadata') if type(report) is dict else None
@@ -7713,6 +7835,20 @@ class Deployment:
             require(all(str(parent) not in seen or seen[str(parent)].isdir()
                         for parent in PurePosixPath(name).parents),
                     "Archive member has a non-directory parent.")
+        if self.vip_presentation:
+            manifest = seen.get('release.json')
+            node = seen.get('bin/node')
+            server = seen.get('server.mjs')
+            require(manifest is not None and manifest.isfile() and 0 < manifest.size <= 65536
+                    and node is not None and node.isfile() and node.size > 0 and node.mode & 0o111
+                    and server is not None and server.isfile() and server.size > 0,
+                    "VIP archive must contain its regular manifest, Node binary and entry point.")
+            with archive.extractfile(manifest) as stream:
+                raw = stream.read()
+            value = strict_json(raw)
+            require(hashlib.sha256(raw).hexdigest() == self.proof['vipPresentationRuntime']['manifestSha256']
+                    and value.get('revision') == self.source and value.get('dirty') is False
+                    and value.get('node') == 'v24.22.1', "VIP runtime manifest does not match the reviewed receipt.")
         return members
 
     def unpack(self):
@@ -8030,6 +8166,11 @@ class Deployment:
         self.verify_exact_archive()
         return {"verified": self.source, "previous": self.expected, "tablePaymentsOnly": True}
 
+    def verify_vip_presentation(self):
+        require(self.vip_presentation, "VIP preflight requires its dedicated deployment command.")
+        self.verify_exact_archive()
+        return {"verified": self.source, "previous": self.expected, "vipPresentationOnly": True}
+
     def apply(self):
         require(os.geteuid() == 0, "Root access required.")
         with self.deployment_lock():
@@ -8066,7 +8207,9 @@ def main():
     webhook_verify = commands.add_parser("verify-seev-webhook")
     visual_verify = commands.add_parser("verify-guest-list-visual")
     table_payment_verify = commands.add_parser("verify-table-payments")
-    for deploy in (apply, webhook_apply, webhook_verify, visual_verify, table_payment_verify):
+    vip_apply = commands.add_parser("apply-vip-presentation", allow_abbrev=False)
+    vip_verify = commands.add_parser("verify-vip-presentation", allow_abbrev=False)
+    for deploy in (apply, webhook_apply, webhook_verify, visual_verify, table_payment_verify, vip_apply, vip_verify):
         for name in ("source", "expected", "run-id", "attempt", "archive", "provenance",
                      "archive-digest", "provenance-digest", "audit-report"):
             deploy.add_argument("--" + name, required=True)
@@ -8083,6 +8226,8 @@ def main():
         else:
             values = vars(args)
             command = values.pop("command")
+            if command in ("apply-vip-presentation", "verify-vip-presentation"):
+                values["vip_presentation"] = True
             if command == "apply":
                 values["enable_crypto"] = values["enable_crypto"] == "true"
                 values["enable_first_host"] = values["enable_first_host"] == "true"
@@ -8105,6 +8250,8 @@ def main():
                 result = deployment.verify_guest_list_visual()
             elif command == "verify-table-payments":
                 result = deployment.verify_table_payments()
+            elif command == "verify-vip-presentation":
+                result = deployment.verify_vip_presentation()
             else:
                 result = deployment.apply()
             print(json.dumps(result, sort_keys=True))

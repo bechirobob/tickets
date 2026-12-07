@@ -257,6 +257,19 @@ function restoreReviewedSeevPolicy(raw, reviewedBlob, priorBlob) {
 
 function restoreReviewedStandbyOverlay(raw) {
   if (gitBlob(raw) === priorRecoveryBlob) return raw;
+  if (gitBlob(raw) === '7aa4edf6bfe69277b442413e9259d45ce9984d4f') {
+    const vipPaths = [
+      '.github/workflows/tickets-vip-presentation-linux.yml',
+      'docs/runbooks/tickets-vip-presentation-host-admission.md',
+      'ops/vps/test_vip_presentation_release.py',
+      'ops/vps/vip_presentation_pins.py',
+      'ops/vps/vip_presentation_release.py',
+    ];
+    const overlay = vipPaths.map(path => `      - '${path}'\n`).join('');
+    assert.equal(raw.split(overlay).length, 2);
+    raw = raw.replace(overlay, '');
+    assert.equal(gitBlob(raw), '1bbc1396dc85ac3ead51c82049db84cd389c8488');
+  }
   if (gitBlob(raw) === '1bbc1396dc85ac3ead51c82049db84cd389c8488') {
     const tablePaymentsPaths = [
       '.github/workflows/tickets-table-payments-linux.yml',
