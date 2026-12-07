@@ -124,7 +124,7 @@ jobs:
           NODE
           TICKETS_VERIFY_DISTRIBUTION="$isolated" TICKETS_VERIFY_TEMP_ROOT="$isolated" \
             "$isolated/bin/node" scripts/verify-vps-runtime.mjs
-      - uses: actions/upload-artifact@ea165f8d65e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: tickets-vip-presentation-linux-${{ env.BECORE_RELEASE_SHA }}
           path: |
