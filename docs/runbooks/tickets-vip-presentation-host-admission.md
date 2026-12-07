@@ -1,0 +1,24 @@
+# VIP table presentation: exact VPS admission
+
+This one-use release lane admits only the VIP presentation candidate `7217881c5eb6fea06c20c462224d97f14ae50ab1` from `fix/vip-table-presentation`. The sole parent and required live revision are `0b4e0b914d9e0c6d8977f155b8a207c178eb25cb`. The exact candidate tree is `6b1a97fb1f4ab6f722bf369d278a2e2436fe778e`; the raw `git diff --raw --full-index --no-abbrev --no-renames --no-ext-diff --no-textconv --no-color --no-relative -O /dev/null <parent> <source> --` has 15 LF-terminated records and SHA-256 `bd6a1d16580c1259c2b0adbe7bcdadf6320fddc10963639b67608534dc64fa7d`. The reviewed source changes presentation and its tests only. No configuration, payment logic, migration plan, feature flags, dependencies, standby, or provider operations are admitted.
+
+## Independent evidence and approval
+
+1. Browser: `47736967227`, attempt `1`, on the separately published candidate; trusted base `78799f643909452de46b36fb3c0e3c4b8c730382` and workflow blob `9437b186644e1b44820fd7ae02bd4a129b97269a`. The existing browser verifier checks all five jobs and shared-build receipts, and verifies the downloaded build against its manifest. A green build alone is insufficient.
+2. Linux: `47737374543`, attempt `1`, on `checks/vip-table-presentation-linux` at `6d96113024fe39faf45d822ab93ef91fe7aca63c`. The reviewed workflow copy is byte-for-byte identical to producer blob `58de841cd2d37ee453f2ebc5d11ef9fca66ff21b`. The superseded run `47737172785` is not accepted. The collector verifies the sole job, all steps, exact uploaded ZIP (`16024222081`), runtime tarball, manifest, and raw clean npm audit. The tarball's historical SQL and operations are byte-compared with candidate Git objects; none of that SQL is applied.
+3. An authorized **non-owner** must open a separate, ready-for-review, same-repository PR from `review/vip-table-presentation-vps` to `main`. The single controls commit must have parent `dea1e0bfba25ae39ac9c5bace3bb92888af59537` (the #504 merge, not its PR head). `bechirobob` must submit a current formal GitHub `APPROVED` review on that exact head before merge. Telegram approval, commit author identity, and previous release approval do not qualify. Check `source_guards`, `staged_layout`, and `verify` in the operator workflow on the exact approved SHA before merging. The collector accepts only a squash or exact-head merge with the identical reviewed tree; the authenticated `main` tip must still be that merge. If `main` or a producer ref has moved, stop instead of substituting refs. Check that the ordinary Cloudflare deploy did not trigger for the merge SHA.
+
+From the trusted fully fetched controls PR checkout, use an existing GitHub token authorized **only** for reading Contents, Actions and Pull Requests. Run `python3 ops/vps/vip_presentation_release.py --pr <number> --check-review` for approval/controls verification or `--verify-only` for approval, controls and both producers. After merge, check out the exact merged tree and use `--prepare-inputs <new-private-directory>` instead. The collector writes only the approved `code-release.py`, verified `tickets-vps-runtime.tar.gz`, `provenance.json` and raw `npm-audit.json` as private files plus a stdout report of their transfer hashes. Downloaded code is never executed by the collector. No collector operation touches the VPS, writes to GitHub, or authorizes activation.
+
+## Host
+
+Transfer the four files to a fresh absolute, canonical, root-owned mode-0700 directory, all mode 0600. Recheck all four SHA-256s against the authenticated collector output on the VPS. Do not run the operator script packaged inside the candidate archive. Use the reviewed staged script via `sudo -n python3 -I` and pass the same pins to both subcommands:
+
+```text
+--source 7217881c5eb6fea06c20c462224d97f14ae50ab1 --expected 0b4e0b914d9e0c6d8977f155b8a207c178eb25cb
+--run-id 47736967227 --attempt 1 --archive <absolute tarball>
+--archive-digest <collector SHA-256> --provenance <absolute provenance.json>
+--provenance-digest <collector SHA-256> --audit-report <absolute npm-audit.json>
+```
+
+Run `verify-vip-presentation` first. It locks and verifies private inputs, the exact scope, existing live configuration and rollback pointers, and the archive without extraction or switching. Re-run the collector into a new private local directory and recheck all original staged input hashes and the live revision before any authorized activation. Use only `apply-vip-presentation`; it repeats preflight under the same lock and uses the existing code-release transaction and rollback. Neither VIP command accepts payment/configuration/webhook or recovery flags. Host receipts bind the collector's inputs but do not replace authenticated GitHub evidence. On success, verify the served revision at `/api/version`, health, current and previous pointers, and the VIP presentation surfaces without making a charge. Leave standby unchanged.

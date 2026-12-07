@@ -116,6 +116,30 @@ test('privacy follow-up rejects a changed production identity and records both s
 test('ordinary deployment excludes only the finite reviewed tooling paths without changing its guards', () => {
   let currentWorkflow = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
   const gitBlob = bytes => createHash('sha1').update(`blob ${Buffer.byteLength(bytes)}\0`).update(bytes).digest('hex');
+  if (gitBlob(currentWorkflow) === '7aa4edf6bfe69277b442413e9259d45ce9984d4f') {
+    const vipPaths = [
+      '.github/workflows/tickets-vip-presentation-linux.yml',
+      'docs/runbooks/tickets-vip-presentation-host-admission.md',
+      'ops/vps/test_vip_presentation_release.py',
+      'ops/vps/vip_presentation_pins.py',
+      'ops/vps/vip_presentation_release.py',
+    ];
+    const ignored = load(currentWorkflow).on.push['paths-ignore'];
+    const matches = (path, rule) => rule.endsWith('/**') ? path.startsWith(rule.slice(0, -2)) : path === rule;
+    const triggers = paths => paths.some(path => !ignored.some(rule => matches(path, rule)));
+    const controls = [...vipPaths, '.github/workflows/deploy.yml', 'ops/vps/code-release.py',
+      'ops/vps/recovery_maintenance_test_support.py', 'ops/vps/test_code_release.py',
+      'ops/vps/test_tickets_table_payments_release.py', 'ops/vps/test_yorkeway_release.py',
+      'tests/browser-environment.test.mjs', 'tests/d1-recovery-privacy.test.mjs'];
+    assert.equal(triggers(controls), false);
+    for (const path of ['app/page.tsx', 'drizzle/0075_installment_review_refunds.sql', ...vipPaths.map(path => `${path}.extra`)]) {
+      assert.equal(triggers([...controls, path]), true, path);
+    }
+    const overlay = vipPaths.map(path => `      - '${path}'\n`).join('');
+    assert.equal(currentWorkflow.split(overlay).length, 2);
+    currentWorkflow = currentWorkflow.replace(overlay, '');
+    assert.equal(gitBlob(currentWorkflow), '1bbc1396dc85ac3ead51c82049db84cd389c8488');
+  }
   if (gitBlob(currentWorkflow) === '1bbc1396dc85ac3ead51c82049db84cd389c8488') {
     const tablePaymentsPaths = [
       '.github/workflows/tickets-table-payments-linux.yml',
