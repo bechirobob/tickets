@@ -4355,6 +4355,27 @@ GUEST_LIST_VISUAL_STAGED_PINS = {name: pin for name, pin in GUEST_LIST_VISUAL_TE
                                 if name.startswith('ops/vps/')}
 
 
+# This review is not an allowance for arbitrary later main snapshots.
+TABLE_PAYMENT_TEST_PINS = {name: ('100644', blob) for name, blob in {
+    '.github/workflows/deploy.yml': '1bbc1396dc85ac3ead51c82049db84cd389c8488',
+    '.github/workflows/tickets-table-payments-linux.yml': 'b39689cd989a290820e62b8e413fdd999b7c9c5b',
+    'docs/runbooks/tickets-table-payments-host-admission.md': 'da8aaa0c08fe5d3988c45f69cee7fc6a186812d4',
+    'ops/vps/code-release.py': '7d73809a29eef5e007cec1201e4925032eb16482',
+    'ops/vps/recovery_maintenance_test_support.py': 'bff52aa17e04e39d2161aa69ad9748285d995180',
+    'ops/vps/test_table_payment_admission.py': '20429e43bb4888b7edc67de3ccd2d39860de8abb',
+    'ops/vps/test_table_payment_migrations.py': '771e98e507593e58917971728ddfe2944271aa16',
+    'ops/vps/test_tickets_table_payments_release.py': 'cc2f17a7bdc90702fb2065f2cd8400af52d39318',
+    'ops/vps/tickets_table_payments_pins.py': '8e24220238d7fa63cee82db94b902160462d9a4b',
+    'ops/vps/tickets_table_payments_release.py': '36dd0703cb37d067f312e21ab2ff379c06edb6fc',
+    'ops/vps/test_yorkeway_release.py': '310550e2934d86dcab9a9db6c14f15e5cead55bc',
+    'tests/browser-environment.test.mjs': '2d0b5f3f9e5d8b98e014f5a3f7368693b2812df2',
+    'tests/d1-recovery-privacy.test.mjs': 'b75820eceab6456340500c7a3cad5ac1f2f6bbbb',
+}.items()}
+TABLE_PAYMENT_OPERATOR_BLOB = TABLE_PAYMENT_TEST_PINS['ops/vps/code-release.py'][1]
+TABLE_PAYMENT_STAGED_PINS = {name: pin for name, pin in TABLE_PAYMENT_TEST_PINS.items()
+                             if name.startswith('ops/vps/') or name == '.github/workflows/deploy.yml'}
+
+
 SEEV_STAGE_TEST_PINS = {'.github/seev-hermes/recipient-20261202.pem': ('100644', '446d62412be4fc754c3ef66315e4d443e3dd312d'),
  '.github/seev-hermes/rollback-rehearsal.patch': ('100644', '213a84bd97275655c6003c67317df4abd54b1c6d'),
  '.github/seev-hermes/stage_evidence.py': ('100644', 'cb642c44e58d34bc26908632fea3604af5ed5bb6'),
@@ -4388,7 +4409,7 @@ def flyer_fixture_tree(root, revision, tree):
 
 
 def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_controls=False,
-                            webhook_controls=False, visual_controls=False):
+                            webhook_controls=False, visual_controls=False, table_payment_controls=False):
     pin = ('100644', digest(BOX_OFFICE_TEST_FILE.read_bytes()))
     test_path = 'ops/vps/test_code_release.py'
     controlled = {**SHUKO_FLYER_TEST_PINS, test_path: pin}
@@ -4417,7 +4438,11 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
                 expected += ({**app, **SEEV_STAGE_TEST_PINS},)
         else:
             expected = (control, app, tooling)
-        if visual_controls:
+        if table_payment_controls:
+            prior = flyer_fixture_tree(root, '2dabe99fe72ca705639bd0161e52e1ca0e66c9bd',
+                                       '11a018b67ffc2f79e25aa8beb8d316d26a56d2f0')
+            expected = ({**prior, **TABLE_PAYMENT_TEST_PINS, test_path: pin},)
+        elif visual_controls:
             prior = flyer_fixture_tree(root, '3c79a4dfe801cb11b6b9b13b8ea011693645e7e2',
                                        '0814993a41e0efb07fecf53c052215aca3ccfab6')
             expected = ({**prior, **GUEST_LIST_VISUAL_TEST_PINS, test_path: pin},)
@@ -4455,6 +4480,8 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
             manifest.update(SEEV_WEBHOOK_STAGED_PINS)
         if visual_controls:
             manifest.update(GUEST_LIST_VISUAL_STAGED_PINS)
+        if table_payment_controls:
+            manifest.update(TABLE_PAYMENT_STAGED_PINS)
         validate_staged_inventory(root, manifest)
     for name, (mode, blob) in manifest.items():
         path = root/name
@@ -4474,6 +4501,9 @@ def box_office_source_family(root):
     operator = root/'ops/vps/code-release.py'
     selected = (root/'ops/vps/test_code_release.py').resolve() == BOX_OFFICE_TEST_FILE
     operator_blob = digest(operator.read_bytes()) if operator.is_file() and not operator.is_symlink() else None
+    if operator_blob == TABLE_PAYMENT_OPERATOR_BLOB:
+        return shuko_flyer_test_family(root, digest, seev_controls=SEEV_CATALOGUE_FIXTURE_CONTROLS,
+                                      webhook_controls=True, visual_controls=True, table_payment_controls=True)
     if operator_blob == GUEST_LIST_VISUAL_OPERATOR_BLOB:
         return shuko_flyer_test_family(root, digest, seev_controls=SEEV_CATALOGUE_FIXTURE_CONTROLS,
                                       webhook_controls=True, visual_controls=True)
@@ -15025,7 +15055,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (GUEST_LIST_VISUAL_OPERATOR_BLOB, SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (TABLE_PAYMENT_OPERATOR_BLOB, GUEST_LIST_VISUAL_OPERATOR_BLOB, SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'

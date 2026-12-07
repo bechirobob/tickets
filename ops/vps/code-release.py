@@ -1035,6 +1035,39 @@ HOST_WRITER_GUARDS = {
     "_bct_guard_hosts_update": "993741626e1e5f828e1dd1c681fed62e180645e837e0bcf95fa709bdbd7285ce",
 }
 HOST_WRITER_CONTROL_SCHEMA = "612caa86b3f0bf636dab09beb9c9bdd8b3fa042cc7ed5917dce0fef9c849f591"
+# Migration-plan entries only, not source-admission grants. Adding these to
+# REVIEWED_MIGRATIONS would also allow their paths in existing release families.
+# The prerequisite hashes describe the existing table DDL from 0072 and 0058.
+TABLE_PAYMENT_CHARGES_SCHEMA = "4f4016e6f8bd5aaaf269057dcd84cb9085f86392f24b0fd3225d2bcdf4ce9ddd"
+TABLE_PAYMENT_MIGRATIONS = {
+    "drizzle/0074_seev_table_completion_proofs.sql": {
+        "blob": "48c59137306d9b7fe46b6d5c72d001032e7fc6c3",
+        "sha256": "63366df5554bef23eb974e6dae71f85d6762ebfda7a26d02452f7fe914ab495b",
+        "schemaSha256": "41d69bc4055f969821664be517e8363869d8524cc57ff30549a3f51ec9068812",
+        "tables": ["seev_table_completion_proofs"],
+        "indexes": {},
+        "triggers": {},
+        "prerequisites": {"installment_charges": TABLE_PAYMENT_CHARGES_SCHEMA},
+    },
+    "drizzle/0075_installment_review_refunds.sql": {
+        "blob": "2161cbdec7a40cbd4c7ba324a73661118a026f11",
+        "sha256": "e54e7bc7e0e16a5669e2d291e905ef6c8382587de2a868e4888d994fc2e5d4f4",
+        "schemaSha256": "26ea3d27980ca69cd734335c8104a83cf9189da9814771d448485e1956ca9da6",
+        "tables": ["installment_review_refunds"],
+        "indexes": {
+            "installment_review_refund_charge": "installment_review_refunds",
+            "installment_review_refund_reference": "installment_review_refunds",
+        },
+        "triggers": {
+            "installment_review_refund_hold": "installment_charges",
+            "installment_review_refund_order_duplicate": "provider_operation_records",
+        },
+        "prerequisites": {
+            "installment_charges": TABLE_PAYMENT_CHARGES_SCHEMA,
+            "provider_operation_records": "5176b009bebf07cf69e8bfe79685b4f773760bb77ac86529785ebffdd6e635f9",
+        },
+    },
+}
 REVIEWED_MIGRATIONS = {
     'drizzle/0072_installment_ledger.sql': {'blob': 'd71c4dd8be6d91118fd2d7cdb50d49d6bff603e8', 'sha256': '165497e7d4f697831fded76931844db59881b3d7af1ef7a89b93888eb0610fbb', 'schemaSha256': '10108367eb200fb039923c674ecea2c0dfed2749ddcfd8cce28fd4a30bcb7da1', 'tables': ['installment_charges', 'installment_checkout_sessions', 'installment_plans']},
     'drizzle/0073_event_installment_settings.sql': {'blob': '446bbe08564d413c848e86c746f60bfcc4fcebd6', 'sha256': '696090871f23aa6ce05cb4dc3878e9da06f0517c9cb0fad22b4699c8420238b9', 'schemaSha256': 'a18608ba532fcc99c04d49e186f3591adbaab1689d907bebabfe08e79c734039', 'tables': ['event_installment_settings']},
@@ -5273,11 +5306,93 @@ def verify_guest_list_visual_host_scope(expected, source, proof, changed, *,
             'Guest List visual release requires the exact manually dispatched browser evidence.')
 
 
+TABLE_PAYMENT_BRANCH = 'release/tickets-table-payments-20261207'
+TABLE_PAYMENT_BASE = GUEST_LIST_VISUAL_SOURCE
+TABLE_PAYMENT_SOURCE = '0b4e0b914d9e0c6d8977f155b8a207c178eb25cb'
+TABLE_PAYMENT_TREE = '9731b3141c5d560763e034ae046d7dfd03611272'
+TABLE_PAYMENT_BROWSER_RUN = '47720290005'
+TABLE_PAYMENT_RUNTIME_RUN = '47720336451'
+# SHA-256 of Git's full raw, no-renames diff (old/new modes and blob IDs,
+# status and path, one LF-terminated record per entry in Git's default order).
+TABLE_PAYMENT_DELTA = '2fe663e4f762bc6bd1f4e462300e778423c37e538fe0d06821dbb79591488681'
+
+
+def table_payment_inventory_paths(inventory):
+    # Keep one record per array element: embedded LF must not let a caller
+    # retain the digest while hiding a path from the changed-files cross-check.
+    require(type(inventory) is list and all(isinstance(line, str) and line.isascii()
+            and '\n' not in line and '\r' not in line and line.count('\t') == 1 for line in inventory)
+            and hashlib.sha256(('\n'.join(inventory) + '\n').encode()).hexdigest() == TABLE_PAYMENT_DELTA,
+            'Table payments require the exact reviewed Git blob and mode inventory.')
+    return [line.rsplit('\t', 1)[1] for line in inventory]
+
+
+def verify_table_payment_release_source(expected, source):
+    """Independent collector check in a full Git checkout; never needed on the VPS."""
+    require((expected, source) == (TABLE_PAYMENT_BASE, TABLE_PAYMENT_SOURCE),
+            'Table payments require the pinned live-to-source transition.')
+    require(git('rev-list', '--parents', '-n', '1', source).split() == [source, expected]
+            and git('rev-parse', source + '^{tree}') == TABLE_PAYMENT_TREE,
+            'Table payments require the exact sole parent and tree.')
+    inventory = git('diff', '--raw', '--full-index', '--no-abbrev', '--no-renames', '--no-ext-diff',
+                    '--no-textconv', '--no-color', '--no-relative', '-O', os.devnull, expected, source, '--').splitlines()
+    return inventory, table_payment_inventory_paths(inventory)
+
+
+def is_table_payment_host_release(expected, source, proof, changed):
+    lane = proof.get('candidateVerification') or {}
+    return (expected == TABLE_PAYMENT_BASE or source == TABLE_PAYMENT_SOURCE
+            or proof.get('candidateSha') == TABLE_PAYMENT_SOURCE
+            or TABLE_PAYMENT_TREE in (proof.get('sourceTree'), proof.get('candidateTree'))
+            or lane.get('head_branch') == TABLE_PAYMENT_BRANCH
+            or 'tablePaymentApproval' in proof or 'tablePaymentInventory' in proof
+            or bool(TABLE_PAYMENT_MIGRATIONS.keys() & set(changed)))
+
+
+def verify_table_payment_host_scope(expected, source, proof, changed, *, run_id, attempt,
+                                    enable_crypto, enable_first_host, recover_prepared, seev_webhook):
+    require((expected, source) == (TABLE_PAYMENT_BASE, TABLE_PAYMENT_SOURCE)
+            and proof.get('candidateSha') == source
+            and proof.get('sourceTree') == proof.get('candidateTree') == TABLE_PAYMENT_TREE
+            and not (enable_crypto or enable_first_host or recover_prepared or seev_webhook),
+            'Table payments require the pinned transition without config changes or prepared recovery.')
+    paths = table_payment_inventory_paths(proof.get('tablePaymentInventory'))
+    plan = migration_plan(TABLE_PAYMENT_MIGRATIONS)
+    require(len(changed) == len(paths) and set(changed) == set(paths)
+            and {path for path in changed if path.startswith('drizzle/')} == TABLE_PAYMENT_MIGRATIONS.keys()
+            and migration_plan(changed) == proof.get('migrations') == plan,
+            'Table payments require the complete reviewed inventory and only migrations 0074/0075.')
+    lane = proof.get('candidateVerification')
+    require(type(lane) is dict and lane.get('schema') == 'tickets-parallel-candidate/v2'
+            and lane.get('head_branch') == TABLE_PAYMENT_BRANCH and lane.get('event') == 'workflow_dispatch'
+            and lane.get('workflow_blob') == SEEV_RELEASE_BROWSER_WORKFLOW
+            and lane.get('audit_trusted_base') == SEEV_RELEASE_LIVE
+            and proof.get('candidateRun') == run_id == TABLE_PAYMENT_BROWSER_RUN and attempt == '1'
+            and type(proof.get('candidateAttempt')) is int and proof['candidateAttempt'] == 1,
+            'Table payments require the exact manual browser run and first attempt.')
+    runtime_run = proof.get('runtimeRun')
+    require(runtime_run == TABLE_PAYMENT_RUNTIME_RUN and runtime_run != run_id
+            and type(proof.get('runtimeAttempt')) is int and proof['runtimeAttempt'] == 1,
+            'Table payments require separate first-attempt Linux runtime evidence.')
+    approval = proof.get('tablePaymentApproval')
+    require(type(approval) is dict and set(approval) == {'pullRequest', 'reviewedHead', 'reviewer', 'mergeCommit'}
+            and type(approval['pullRequest']) is int and 0 < approval['pullRequest'] < 10 ** 20
+            and approval['reviewer'] == 'bechirobob'
+            and all(isinstance(approval[key], str) and SHA.fullmatch(approval[key])
+                    and approval[key] not in (expected, source) for key in ('reviewedHead', 'mergeCommit'))
+            and approval['reviewedHead'] != approval['mergeCommit'],
+            'Table payments require an independent merged owner approval receipt.')
+
+
 def vetted_changes(expected, source, *, guest_list=False):
+    require(expected != TABLE_PAYMENT_BASE and source != TABLE_PAYMENT_SOURCE,
+            'Table payments require dedicated manual host admission.')
     subprocess.run(["git", "--no-replace-objects", "merge-base", "--is-ancestor", expected, source], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=git_environment(), timeout=60)
     verify_changed_modes(expected, source)
     changed = git("diff", "--name-only", expected, source).splitlines()
+    require(not TABLE_PAYMENT_MIGRATIONS.keys() & set(changed),
+            'Table payment migrations require dedicated manual host admission.')
     require(not {"drizzle/0068_room_host_first_posts.sql",
                  "drizzle/0069_event_host_pass_invitations.sql"}.intersection(changed)
             or expected == FIRST_HOST_RELEASE_BASELINE,
@@ -5626,8 +5741,8 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 
 def admitted_parallel_ref(event, branch):
-    # Preserve historical admission; only this reviewed release gains a manual ref.
-    return (branch == GUEST_LIST_VISUAL_BRANCH and event == "workflow_dispatch") or (
+    # Preserve historical admission; scoped release refs are manual only.
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
@@ -5714,6 +5829,9 @@ def verify_parallel_run(run, jobs, *, repository):
             and run.get("repository", {}).get("full_name") == repository
             and run.get("head_repository", {}).get("full_name") == repository,
             "Parallel candidate run identity differs from the exact branch workflow.")
+    require(run['head_branch'] != TABLE_PAYMENT_BRANCH or (run['head_sha'] == TABLE_PAYMENT_SOURCE
+            and str(run.get('id')) == TABLE_PAYMENT_BROWSER_RUN and run.get('run_attempt') == 1),
+            "Table payments browser run is not for the pinned candidate.")
     names = {"build", "desktop-chromium", "mobile-chromium", "mobile-webkit", "tickets-candidate-verified"}
     require(type(jobs) is list and len(jobs) == 5 and all(type(job) is dict for job in jobs),
             "Parallel candidate requires exactly five jobs.")
@@ -5911,6 +6029,12 @@ def validate_parallel_proof(proof, *, repository, candidate, tree, run_id, attem
             and (proof["event"] == "workflow_dispatch" and proof["head_branch"] == SEEV_WEBHOOK_BRANCH
                  if seev_webhook else admitted_parallel_ref(proof["event"], proof["head_branch"])),
             "Parallel proof does not bind the exact candidate workflow.")
+    if proof['head_branch'] == TABLE_PAYMENT_BRANCH:
+        require(candidate == TABLE_PAYMENT_SOURCE and tree == TABLE_PAYMENT_TREE and attempt == 1
+                and run_id == TABLE_PAYMENT_BROWSER_RUN
+                and proof['workflow_blob'] == SEEV_RELEASE_BROWSER_WORKFLOW
+                and proof['audit_trusted_base'] == SEEV_RELEASE_LIVE,
+                'Table payments parallel proof differs from the exact first-attempt candidate.')
     artifact = proof["artifact"]
     require(type(artifact) is dict and set(artifact) == {"id", "name", "size_in_bytes", "digest",
             "archive_sha256", "manifest_sha256", "created_at", "expires_at"}
@@ -6013,6 +6137,8 @@ def verify_ci(args):
     metadata = Path(args.metadata)
     runtime = strict_json((metadata / "runtime.json").read_bytes())
     candidate = strict_json((metadata / "candidate.json").read_bytes())
+    require(candidate.get('head_branch') != TABLE_PAYMENT_BRANCH,
+            'Table payments require dedicated manual host admission.')
     verify_run(runtime, workflow="vps-runtime.yml", source=args.source, repository=args.repository)
     candidate_mode = getattr(args, "candidate_mode", "legacy")
     require(candidate_mode in ("legacy", "parallel-v1", "parallel-retry-v3"), "Unknown candidate verification mode.")
@@ -6166,11 +6292,60 @@ def additive_statements(raw, specification):
 
 
 def migration_plan(changes):
-    return [dict(path=name, **copy.deepcopy(REVIEWED_MIGRATIONS[name]))
-            for name in sorted(set(changes) & REVIEWED_MIGRATIONS.keys())]
+    definitions = REVIEWED_MIGRATIONS | TABLE_PAYMENT_MIGRATIONS
+    return [dict(path=name, **copy.deepcopy(definitions[name]))
+            for name in sorted(set(changes) & definitions.keys())]
+
+
+def verify_table_payment_archive(archive, members):
+    for specification in migration_plan(TABLE_PAYMENT_MIGRATIONS):
+        item = members.get('migrations/' + PurePosixPath(specification['path']).name)
+        require(item is not None and item.isfile() and item.mode == 0o644 and 0 < item.size <= 65536,
+                'Runtime archive is missing a safe reviewed table payment migration.')
+        with archive.extractfile(item) as stream:
+            reviewed_migration(stream.read(), specification)
+
+
+def reviewed_table_payment_migration(raw, specification):
+    path = specification["path"]
+    expected = dict(path=path, **TABLE_PAYMENT_MIGRATIONS[path])
+    require(specification == expected and hashlib.sha256(raw).hexdigest() == expected["sha256"]
+            and hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() == expected["blob"],
+            "Table payment migration differs from exact reviewed bytes.")
+    # Split the pinned migration only. In particular, do not teach the generic
+    # parser to accept these trigger operations or targets.
+    statements, pending = [], ""
+    for character in raw.decode("utf-8"):
+        pending += character
+        if character == ";" and sqlite3.complete_statement(pending):
+            statements.append(pending)
+            pending = ""
+    inventory = {("table", name, name) for name in expected["tables"]}
+    inventory.update(("index", name, target) for name, target in expected["indexes"].items())
+    inventory.update(("trigger", name, target) for name, target in expected["triggers"].items())
+    require(not pending.strip() and len(statements) == len(inventory),
+            "Table payment migration has an unexpected statement inventory.")
+    with closing(sqlite3.connect(":memory:")) as temporary:
+        # Schema-only stand-ins. The actual existing tables are verified in the
+        # database transaction before any DDL runs.
+        temporary.execute("CREATE TABLE installment_charges (id TEXT PRIMARY KEY, state TEXT)")
+        if "provider_operation_records" in expected["prerequisites"]:
+            temporary.execute("CREATE TABLE provider_operation_records "
+                              "(id TEXT PRIMARY KEY, provider TEXT, kind TEXT, case_reference TEXT)")
+        before = schema_rows(temporary)
+        for statement in statements:
+            temporary.execute(statement)
+        after = schema_rows(temporary)
+        rows = [row for row in after if row not in before]
+    require(all(row in after for row in before) and len(rows) == len(inventory)
+            and {row[:3] for row in rows} == inventory and schema_digest(rows) == expected["schemaSha256"],
+            "Table payment migration schema differs from the exact reviewed schema.")
+    return statements, rows
 
 
 def reviewed_migration(raw, specification):
+    if specification.get("path") in TABLE_PAYMENT_MIGRATIONS:
+        return reviewed_table_payment_migration(raw, specification)
     if specification.get("path") in INSTALLMENT_MIGRATIONS:
         expected = dict(path=specification["path"], **REVIEWED_MIGRATIONS[specification["path"]])
         require(specification == expected and hashlib.sha256(raw).hexdigest() == expected["sha256"]
@@ -6625,8 +6800,11 @@ def migrate_database(database, staging, migrations):
                     "Unsafe live database sidecar.")
     reviewed, additions, corrections, transitions = [], [], [], []
     host_brand = None
+    table_payment_prerequisites = {}
     for specification, raw in migrations:
         statements, rows = reviewed_migration(raw, specification)
+        if specification.get("path") in TABLE_PAYMENT_MIGRATIONS:
+            table_payment_prerequisites.update(specification["prerequisites"])
         if specification.get("path") == HOST_BRAND_IDENTITY_PATH:
             require(len(migrations) == 1, "Host brand identity must be the only migration in its release.")
             host_brand = (specification, statements)
@@ -6668,6 +6846,12 @@ def migrate_database(database, staging, migrations):
         write_json(staging / "result.json", {"phase": "backed-up", "backupSha256": digest_file(backup)})
         connection.execute("BEGIN IMMEDIATE")
         before = schema_rows(connection)
+        if table_payment_prerequisites:
+            tables = {name: sql for kind, name, _, sql in before if kind == "table"}
+            for name, digest in table_payment_prerequisites.items():
+                sql = tables.get(name)
+                require(isinstance(sql, str) and hashlib.sha256(sql.encode()).hexdigest() == digest,
+                        "Table payment migration prerequisite differs from reviewed schema: " + name)
         present = [row for row in before if row[1] in names]
         # Reapplication is a no-op only when every reviewed object matches exactly.
         require(not present or sorted(present) == sorted(additions),
@@ -7109,15 +7293,28 @@ class Deployment:
             verify_guest_list_visual_host_scope(
                 self.expected, self.source, self.proof, changes, enable_crypto=self.enable_crypto,
                 enable_first_host=self.enable_first_host, recover_prepared=self.recover_prepared)
+        table_payments = is_table_payment_host_release(self.expected, self.source, self.proof, changes)
+        if table_payments:
+            verify_table_payment_host_scope(
+                self.expected, self.source, self.proof, changes, run_id=self.run_id, attempt=self.attempt,
+                enable_crypto=self.enable_crypto, enable_first_host=self.enable_first_host,
+                recover_prepared=self.recover_prepared, seev_webhook=self.seev_webhook)
         if not (guest_list or self.seev_webhook):
             verify_seev_host_browser_scope(self.expected, self.proof)
         self.audit_raw = self.verify_dependency_audit()
         receipt = self.proof.get("dependencyAudit")
         require(type(receipt) is dict and receipt.get("status") in ("clean", "known-advisory-exception"),
                 "Release dependency audit status is missing or unrecognized.")
-        if self.seev_webhook or guest_list_visual:
+        if self.seev_webhook or guest_list_visual or table_payments:
             require(receipt["status"] == "clean" and receipt.get("npmExitCode") == 0,
                     "This code release requires a clean dependency audit without exception.")
+        if table_payments:
+            report = strict_json(self.audit_raw)
+            metadata = report.get('metadata') if type(report) is dict else None
+            counts = metadata.get('vulnerabilities') if type(metadata) is dict else None
+            require(type(counts) is dict and set(counts) == {'info', 'low', 'moderate', 'high', 'critical', 'total'}
+                    and all(type(value) is int and value == 0 for value in counts.values())
+                    and report.get('vulnerabilities') == {}, 'Table payments require a clean raw audit report.')
         self.approval = None
         if receipt["status"] == "known-advisory-exception":
             self.approval = AuditReleaseApproval(self.journal.parent, self.proof, self.run_id, self.attempt)
@@ -7521,6 +7718,8 @@ class Deployment:
     def unpack(self):
         with tarfile.open(self.archive, "r:gz") as archive:
             members = self.archive_members(archive)
+            if self.source == TABLE_PAYMENT_SOURCE:
+                verify_table_payment_archive(archive, {str(PurePosixPath(item.name)): item for item in members})
             needed = sum(item.size for item in members if item.isfile())
             require(shutil.disk_usage(self.releases).free > needed + 512 * 1024 * 1024,
                     "Insufficient free space for safe release extraction.")
@@ -7802,6 +8001,8 @@ class Deployment:
             self.preflight()
             with tarfile.open(self.archive, "r:gz") as archive:
                 members = {str(PurePosixPath(item.name)): item for item in self.archive_members(archive)}
+                if self.source == TABLE_PAYMENT_SOURCE:
+                    verify_table_payment_archive(archive, members)
                 require(all(name in members and members[name].isfile()
                             for name in ("release.json", "bin/node", "server.mjs")),
                         "Runtime manifest or executables missing or unsafe.")
@@ -7822,6 +8023,12 @@ class Deployment:
         require(self.source == GUEST_LIST_VISUAL_SOURCE, "Guest List visual preflight requires the pinned source.")
         self.verify_exact_archive()
         return {"verified": self.source, "previous": self.expected, "guestListVisualOnly": True}
+
+    def verify_table_payments(self):
+        require((self.expected, self.source) == (TABLE_PAYMENT_BASE, TABLE_PAYMENT_SOURCE),
+                "Table payments preflight requires the pinned transition.")
+        self.verify_exact_archive()
+        return {"verified": self.source, "previous": self.expected, "tablePaymentsOnly": True}
 
     def apply(self):
         require(os.geteuid() == 0, "Root access required.")
@@ -7858,7 +8065,8 @@ def main():
     webhook_apply = commands.add_parser("apply-seev-webhook")
     webhook_verify = commands.add_parser("verify-seev-webhook")
     visual_verify = commands.add_parser("verify-guest-list-visual")
-    for deploy in (apply, webhook_apply, webhook_verify, visual_verify):
+    table_payment_verify = commands.add_parser("verify-table-payments")
+    for deploy in (apply, webhook_apply, webhook_verify, visual_verify, table_payment_verify):
         for name in ("source", "expected", "run-id", "attempt", "archive", "provenance",
                      "archive-digest", "provenance-digest", "audit-report"):
             deploy.add_argument("--" + name, required=True)
@@ -7895,6 +8103,8 @@ def main():
                 result = deployment.verify_seev_webhook()
             elif command == "verify-guest-list-visual":
                 result = deployment.verify_guest_list_visual()
+            elif command == "verify-table-payments":
+                result = deployment.verify_table_payments()
             else:
                 result = deployment.apply()
             print(json.dumps(result, sort_keys=True))

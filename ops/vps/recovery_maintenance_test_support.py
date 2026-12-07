@@ -131,6 +131,11 @@ def restore_seev_stage_workflow(name, raw):
 
 
 def restore_workflow(name, raw):
+    if name == '.github/workflows/deploy.yml' and digest(raw) == '1bbc1396dc85ac3ead51c82049db84cd389c8488':
+        from tickets_table_payments_pins import DEPLOY_ADDITION, DEPLOY_BASE_BLOB
+        assert raw.count(DEPLOY_ADDITION) == 1
+        raw = raw.replace(DEPLOY_ADDITION, b'', 1)
+        assert digest(raw) == DEPLOY_BASE_BLOB
     if name == '.github/workflows/deploy.yml' and digest(raw) == 'f5e05f00a9029693061a706bccb6d9080869ac99':
         webhook_paths = (
             b"      - 'ops/vps/seev_webhook_release.py'\n"

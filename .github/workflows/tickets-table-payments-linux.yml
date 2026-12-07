@@ -1,0 +1,170 @@
+name: Verify isolated Tickets table payments VPS runtime
+
+on:
+  push:
+    branches: [checks/tickets-table-payments-linux-20261207]
+    paths: [.github/workflows/tickets-table-payments-linux.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    if: github.repository == 'bechirobob/tickets'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      BECORE_RELEASE_SHA: 0b4e0b914d9e0c6d8977f155b8a207c178eb25cb
+      BECORE_RELEASE_TREE: 9731b3141c5d560763e034ae046d7dfd03611272
+      BECORE_TRUSTED_BASE: f9906db1ab30f77bdc1ff962c50ab2647b901bf2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.BECORE_RELEASE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Authenticate candidate and stage the untouched parent audit
+        run: |
+          set -euo pipefail
+          unset "${!GIT_@}"
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+          for sha in "$BECORE_RELEASE_SHA" "$BECORE_RELEASE_TREE" "$BECORE_TRUSTED_BASE"; do
+            [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          done
+          test "$GITHUB_REF" = refs/heads/checks/tickets-table-payments-linux-20261207
+          test "$(git rev-parse --is-shallow-repository)" = false
+          test "$(git rev-parse HEAD)" = "$BECORE_RELEASE_SHA"
+          test "$(git rev-parse refs/remotes/origin/release/tickets-table-payments-20261207)" = "$BECORE_RELEASE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$BECORE_RELEASE_TREE"
+          test "$(git rev-list --parents -n1 HEAD)" = "$BECORE_RELEASE_SHA $BECORE_TRUSTED_BASE"
+          status=$(git status --porcelain --untracked-files=all --ignored)
+          test -z "$status"
+          audit=scripts/audit-release-dependencies.py
+          blob=47c7951e8db95ac666680bd2bf32fde3f1748c8e
+          expected=$(printf '100644 blob %s\t%s' "$blob" "$audit")
+          for commit in "$BECORE_TRUSTED_BASE" "$BECORE_RELEASE_SHA"; do
+            test "$(git ls-tree "$commit" -- "$audit")" = "$expected"
+          done
+          git diff --exit-code --no-ext-diff "$BECORE_TRUSTED_BASE" "$BECORE_RELEASE_SHA" -- \
+            scripts/audit-release-dependencies.py scripts/verify-audit-release-source.py scripts/audit-checkbox-hotfix.py
+          umask 077
+          trusted="$RUNNER_TEMP/tickets-table-payments-approved-audit.py"
+          git cat-file blob "$blob" > "$trusted"
+          test "$(git hash-object --no-filters "$trusted")" = "$blob"
+          cmp "$trusted" "$audit"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.1
+          architecture: x64
+      - name: Audit locked dependencies
+        id: audit
+        env:
+          BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/tickets-table-payments-audit
+        run: python3 -I "$RUNNER_TEMP/tickets-table-payments-approved-audit.py" --phase preinstall
+      - run: npm ci --no-audit
+      - name: Verify the installed dependencies
+        env:
+          BECORE_AUDIT_DIRECTORY: ${{ runner.temp }}/tickets-table-payments-audit
+          BECORE_PREINSTALL_RECEIPT_SHA256: ${{ steps.audit.outputs.audit_receipt_sha256 }}
+        run: python3 -I "$RUNNER_TEMP/tickets-table-payments-approved-audit.py" --phase postinstall
+      - run: npm run typecheck
+      - name: Verify payment behavior on the VPS SQLite adapter and test packaging
+        run: |
+          set -euo pipefail
+          # The VPS config loads the real node:sqlite adapter and applies all SQL,
+          # including 0074 (completion proof) and 0075 (charge review refunds).
+          npm exec --no -- vitest run --config vitest.vps.config.ts \
+            tests/seev-table-completion.test.ts tests/installment-review-refunds.test.ts \
+            tests/installment-policy.test.ts tests/installment-ledger-worker.test.ts \
+            tests/installment-continuation.test.ts tests/installment-entitlements.test.ts \
+            tests/installment-receipts.test.ts tests/payment-operations.test.ts tests/payment-selection.test.ts \
+            tests/seev-installments.test.ts tests/seev-transport.test.ts tests/seevplus.test.ts
+          node --test tests/vps-runtime-packaging.test.mjs tests/vps-database.test.mjs tests/installment-ledger.test.mjs
+      - run: npm run build:vps
+      - name: Package the exact audited VPS runtime
+        run: |
+          set -euo pipefail
+          git diff --exit-code --no-ext-diff HEAD --
+          node scripts/prepare-vps-runtime.mjs
+          git diff --exit-code --no-ext-diff HEAD --
+          mkdir dist-vps/migrations dist-vps/operations
+          git ls-files -z -- drizzle ops/vps | while IFS= read -r -d '' source; do
+            case "$source" in
+              drizzle/*) target="dist-vps/migrations/${source#drizzle/}" ;;
+              ops/vps/*) target="dist-vps/operations/${source#ops/vps/}" ;;
+              *) exit 1 ;;
+            esac
+            test -f "$source" && test ! -L "$source" || exit 1
+            mkdir -p -- "$(dirname -- "$target")"
+            cp -- "$source" "$target"
+          done
+          artifact="$RUNNER_TEMP/tickets-table-payments-artifact"
+          mkdir -- "$artifact"
+          tar -C dist-vps -czf "$artifact/tickets-vps-runtime.tar.gz" .
+          (
+            cd "$artifact"
+            sha256sum tickets-vps-runtime.tar.gz > tickets-vps-runtime.tar.gz.sha256
+          )
+          cp -- "$RUNNER_TEMP/tickets-table-payments-audit/npm-audit.json" "$artifact/npm-audit.json"
+      - name: Smoke-test the extracted archive and SQLite upgrade through 0074 and 0075
+        run: |
+          set -euo pipefail
+          artifact="$RUNNER_TEMP/tickets-table-payments-artifact"
+          isolated=$(mktemp -d "$RUNNER_TEMP/tickets-table-payments-smoke.XXXXXXXX")
+          trap 'rm -rf -- "$isolated"' EXIT
+          (cd "$artifact" && sha256sum --check tickets-vps-runtime.tar.gz.sha256)
+          tar -xzf "$artifact/tickets-vps-runtime.tar.gz" -C "$isolated"
+          diff -qr -- drizzle "$isolated/migrations"
+          "$isolated/bin/node" --input-type=module - "$isolated" <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync, readdirSync } from 'node:fs';
+          import { join } from 'node:path';
+          import { DatabaseSync } from 'node:sqlite';
+          const root = process.argv[2];
+          const release = JSON.parse(readFileSync(join(root, 'release.json'), 'utf8'));
+          assert.equal(release.revision, process.env.BECORE_RELEASE_SHA);
+          assert.equal(release.dirty, false);
+          assert.equal(release.node, 'v24.22.1');
+          assert.equal(process.version, release.node);
+          assert.equal(release.platform.platform, 'linux');
+          assert.equal(release.platform.arch, 'x64');
+          assert.equal(release.platform.libc, 'glibc');
+
+          const directory = join(root, 'migrations');
+          const sql = readdirSync(directory).filter(name => name.endsWith('.sql')).sort();
+          const completion = '0074_seev_table_completion_proofs.sql';
+          const refund = '0075_installment_review_refunds.sql';
+          assert.deepEqual(sql.slice(-2), [completion, refund]);
+          const db = new DatabaseSync(join(root, 'upgrade-fixture.sqlite'));
+          const apply = name => db.exec(readFileSync(join(directory, name), 'utf8'));
+          const object = (name, type) => db.prepare('SELECT name FROM sqlite_schema WHERE name = ? AND type = ?').get(name, type)?.name;
+          try {
+            for (const migration of sql.slice(0, -2)) apply(migration);
+            assert.equal(object('seev_table_completion_proofs', 'table'), undefined);
+            assert.equal(object('installment_review_refunds', 'table'), undefined);
+            apply(completion);
+            assert.equal(object('seev_table_completion_proofs', 'table'), 'seev_table_completion_proofs');
+            apply(refund);
+            assert.equal(object('installment_review_refunds', 'table'), 'installment_review_refunds');
+            for (const trigger of ['installment_review_refund_hold', 'installment_review_refund_order_duplicate']) {
+              assert.equal(object(trigger, 'trigger'), trigger);
+            }
+          } finally {
+            db.close();
+          }
+          console.log(`VPS SQLite upgrade applied ${completion} and ${refund} from the verified archive.`);
+          NODE
+          TICKETS_VERIFY_DISTRIBUTION="$isolated" TICKETS_VERIFY_TEMP_ROOT="$isolated" \
+            "$isolated/bin/node" scripts/verify-vps-runtime.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tickets-table-payments-linux-${{ env.BECORE_RELEASE_SHA }}
+          path: |
+            ${{ runner.temp }}/tickets-table-payments-artifact/tickets-vps-runtime.tar.gz
+            ${{ runner.temp }}/tickets-table-payments-artifact/tickets-vps-runtime.tar.gz.sha256
+            ${{ runner.temp }}/tickets-table-payments-artifact/npm-audit.json
+          if-no-files-found: error
+          retention-days: 5
