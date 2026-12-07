@@ -1,6 +1,90 @@
 import { test, expect } from './analytics-fixture';
 import AxeBuilder from '@axe-core/playwright';
 
+test('VIP tables show configured admissions and minimum spend without changing checkout totals', async ({ page, baseURL }, info) => {
+  test.skip(!info.config.configFile?.endsWith('playwright.seev.config.ts'), 'Requires the isolated checkout fixture.');
+  test.skip(!baseURL || !['localhost', '127.0.0.1'].includes(new URL(baseURL).hostname), 'Synthetic local inventory only.');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  let paymentRequests = 0;
+  await page.route('**/api/payments/initialize', route => { paymentRequests += 1; return route.abort(); });
+  await page.route('**/api/config/booking-fee?*', route => route.fulfill({ json: { percentage: 5 } }));
+  await page.goto('/checkout/vip-table-browser?tier=vip-3');
+
+  const vipGroup = page.getByRole('region', { name: 'VIP tables', exact: true });
+  const rows = vipGroup.getByRole('button');
+  await expect(rows).toHaveCount(4);
+  for (const [index, [admissions, amount]] of [[3, '8,000'], [5, '10,000'], [6, '15,000'], [7, '20,000']].entries()) {
+    const row = rows.nth(index);
+    await expect(row.getByText('VIP table', { exact: true })).toBeVisible();
+    await expect(row.getByText(`${admissions} admissions`, { exact: true })).toBeVisible();
+    await expect(row.getByText(`GH₵${amount}`, { exact: true })).toBeVisible();
+    await expect(row.getByText('Minimum spend', { exact: true })).toBeVisible();
+    await expect(row.locator('svg')).toHaveCount(1);
+    await expect(row.locator('.checkout-table-check svg')).toHaveCount(1);
+    expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await expect(vipGroup).not.toContainText(/Admits \d|VIP access|Garden booth/);
+  await expect(rows.nth(1)).toContainText('Reserved terrace seating.');
+  await expect(vipGroup.getByText('One table per order', { exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^Table for 4/ }).locator('.checkout-table-icon')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add one General admission' })).toBeEnabled();
+  const depositEnabled = process.env.BECORE_CHECKOUT_PREVIEW !== 'ordinary';
+  await expect(vipGroup.getByText('Pay 40% now or pay in full at checkout.', { exact: true })).toHaveCount(depositEnabled ? 1 : 0);
+  await expect(vipGroup.locator('button[aria-pressed=true]')).toHaveCount(1);
+  await expect(rows.first()).toHaveAttribute('aria-pressed', 'true');
+  const perks = vipGroup.locator('details');
+  await expect(perks).toHaveCount(1);
+  await expect(perks.locator('p')).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  const accessibility = await new AxeBuilder({ page }).include('.checkout-tier-groups').analyze();
+  expect(accessibility.violations).toEqual([]);
+  // Align the crop above the fixed mobile checkout dock rather than letting it
+  // mask the last row in an otherwise in-viewport screenshot.
+  await vipGroup.evaluate(element => element.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  await vipGroup.screenshot({ path: info.outputPath('vip-checkout.png'), scale: 'css' });
+
+  await rows.nth(1).press('Space');
+  await expect(rows.nth(1)).toBeFocused();
+  await expect(rows.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows.first()).toHaveAttribute('aria-pressed', 'false');
+  await perks.locator('summary').press('Enter');
+  await expect(perks.locator('p')).toBeVisible();
+  await expect(perks.locator('p')).toHaveText('VIP badge and a private line to the host when concierge is open.');
+  await page.getByRole('button', { name: 'Continue to checkout' }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get('tier') === 'vip-5' && url.searchParams.get('quantity') === '1');
+  const summary = page.getByRole('complementary', { name: 'Order summary' });
+  await expect(summary).toContainText('Admissions included 5');
+  await expect(summary.locator('.checkout-final-total')).toHaveText('Total GH₵10,500');
+  if (depositEnabled) {
+    await summary.getByRole('radio', { name: /Pay 40% now.*GH₵4,200/ }).check();
+    await expect(summary).toContainText('Due today GH₵4,200');
+    await expect(summary).toContainText('Remaining GH₵6,300');
+    await expect(page.getByRole('radio', { name: /Mobile Money/ })).toBeChecked();
+    await summary.getByRole('radio', { name: 'Pay in full' }).check();
+    await expect(summary).toContainText('Due today GH₵10,500');
+    await expect(page.getByRole('radio', { name: /Cards/ })).toBeVisible();
+  } else {
+    await expect(summary.getByRole('radio', { name: /Pay 40% now/ })).toHaveCount(0);
+  }
+
+  await page.goto('/event/vip-table-browser');
+  const options = page.locator('.event-editorial-options');
+  await expect(options.getByText('VIP table', { exact: true })).toHaveCount(4);
+  await expect(options.getByText('Minimum spend', { exact: true })).toHaveCount(4);
+  await expect(options.getByText('Reserved terrace seating.', { exact: true })).toBeVisible();
+  await expect(options.getByText('Standing entry', { exact: true })).toBeVisible();
+  await expect(options.getByText('Standard table seating', { exact: true })).toBeVisible();
+  await expect(options).not.toContainText(/Admits \d/);
+  await expect(options.getByText('What’s included', { exact: true })).toHaveCount(1);
+  const publicVipGroup = options.locator('.event-editorial-option-group').filter({ has: page.getByRole('heading', { name: 'VIP tables', exact: true }) });
+  await publicVipGroup.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await publicVipGroup.screenshot({ path: info.outputPath('vip-public-options.png'), scale: 'css' });
+  expect(paymentRequests).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('two-step checkout preserves purchase limits, totals and tier changes', async ({ page, baseURL }) => {
   test.skip(!test.info().config.configFile?.endsWith('playwright.seev.config.ts'), 'Requires the isolated checkout fixture.');
   test.skip(!baseURL || !['localhost', '127.0.0.1'].includes(new URL(baseURL).hostname), 'Synthetic local inventory only.');

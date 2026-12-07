@@ -168,6 +168,24 @@
   font: inherit;
 }
 .checkout-table-choice:hover:not(:disabled) { background: var(--checkout-stage); }
+.checkout-table-choice--vip {
+  grid-template-columns: minmax(0, 1fr) auto 19px;
+  min-height: 65px;
+  padding: 10px 12px;
+  column-gap: 12px;
+}
+.checkout-vip-table-price { text-align: end; }
+.checkout-vip-table-price small { display: block; margin-top: 3px; color: var(--muted); font-size: .82rem; }
+.checkout-vip-deposit-note {
+  margin: 0;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .87rem;
+}
+.checkout-tier-groups .vip-table-perks { padding-inline: 8px; font-size: .87rem; }
+.checkout-tier-groups .vip-table-perks summary { cursor: pointer; min-height: 44px; padding-block: 11px; }
+.checkout-tier-groups .vip-table-perks p { margin: 0 0 9px; color: var(--muted); }
 .checkout-table-icon { display: grid; place-items: center; color: var(--ink); }
 .checkout-table-check { display: grid; place-items: center; width: 19px; height: 19px; border: 1px solid var(--muted); border-radius: 50%; }
 .checkout-table-check svg { visibility: hidden; }

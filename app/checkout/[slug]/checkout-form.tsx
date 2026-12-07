@@ -13,8 +13,10 @@ import { ActionButton } from "../../action";
 import type { CuratedEvent } from "../../events";
 import { eventPresentationStyle } from "../../../lib/event-presentation";
 import { formatGhanaCedis, isTableTier, type TicketTier } from "../../../lib/ticket-tiers";
+import { isVipTableTier, sharedVipTableDescription, vipTableAdmissions, vipTableDescription, vipTableName, vipTablePriceLabel } from "../../../lib/vip-table-presentation";
 import { tableDepositMinor } from "../../../lib/installment-policy";
 import { trackProductMetric } from "../../../lib/client-analytics";
+import VipTablePerks from "../../vip-table-perks";
 
 const subscribeToReadiness = () => () => {};
 const clientIsReady = () => true;
@@ -76,6 +78,7 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
 
   const selectedTier = paymentTier ?? event.ticketTiers.find(tier => tier.id === selection.id) ?? event.ticketTiers[0];
   const selectedTierId = selectedTier.id;
+  const selectedTierName = isVipTableTier(selectedTier) ? vipTableName : selectedTier.name;
   const quantity = paymentStep ? requestedQuantity : selection.quantity;
   const ticketTotalMinor = quantity * selectedTier.priceMinor;
   const activeCoupon=coupon?.tierId===selectedTierId&&coupon.quantity===quantity?coupon:null;
@@ -99,6 +102,11 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
 
   const admissions = visibleTiers.filter(tier => !isTableTier(tier));
   const tables = visibleTiers.filter(isTableTier);
+  const vipTables = tables.filter(isVipTableTier);
+  const genericTables = tables.filter(tier => !isVipTableTier(tier));
+  const sharedVipDescription = sharedVipTableDescription(vipTables);
+  const showVipDepositNote = tableDepositsEnabled && vipTables.some(tier => tier.status === "available" &&
+    tableDepositMinor(tier.priceMinor + Math.round(tier.priceMinor * feePercent / 100)) > 0);
   const selectionHeading = isShuko ? "Your night starts here." : tables.length ? "Tickets & tables" : "Tickets";
   const selectionPrompt = tables.length ? "Choose one ticket or table type." : "Choose a ticket.";
   const providerName = paymentProvider === "seevplus" ? "SeevCash" : "Paystack";
@@ -221,16 +229,20 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
   function renderTier(tier: TicketTier) {
     const units = tier.id === selectedTierId ? quantity : 0;
     const table = isTableTier(tier);
+    const vip = isVipTableTier(tier);
     const available = tier.status === "available";
     const price = available ? formatGhanaCedis(tier.priceMinor)
       : tier.status === "sold_out" ? "Sold out" : tier.status === "upcoming" ? "Sales soon" : "Sales closed";
-    const admissionLabel = tier.admissionsPerUnit === 1 ? "One admission" : `${tier.admissionsPerUnit} admissions`;
+    const admissionLabel = vip || tier.admissionsPerUnit !== 1 ? vipTableAdmissions(tier.admissionsPerUnit) : "One admission";
+    const description = vip ? vipTableDescription(tier.description) : tier.description;
     const detail = <span className="checkout-tier-detail">
-      <strong>{tier.name}</strong>
-      <small>{admissionLabel}{table && tier.roomBadge === "VIP" ? " · VIP access" : ""}</small>
-      {tier.description ? <small>{tier.description}</small> : null}
-      {tier.roomBadge === "VIP" ? <small>VIP badge and a private line to the host when concierge is open.</small> : null}
+      <strong>{vip ? vipTableName : tier.name}</strong>
+      <small>{admissionLabel}</small>
+      {vip && !available ? <small>{price}</small> : null}
+      {description && (!vip || description !== sharedVipDescription) ? <small>{description}</small> : null}
+      {!vip && tier.roomBadge === "VIP" ? <small>VIP badge and a private line to the host when concierge is open.</small> : null}
     </span>;
+    const tierPrice = vip ? <span className="checkout-vip-table-price"><b>{formatGhanaCedis(tier.priceMinor)}</b><small>{vipTablePriceLabel}</small></span> : <b>{price}</b>;
     const quantityPicker = available && (!table || units > 0 && maxUnits(tier) > 1)
       ? <div className="checkout-tier-quantity" role="group" aria-label={`${tier.name} quantity`}>
         <button type="button" aria-label={`Remove one ${tier.name}`} disabled={!ready || units === 0} onClick={() => chooseTier(tier, units - 1)}><Minus size={16} aria-hidden="true" /></button>
@@ -239,9 +251,9 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
       </div> : null;
 
     return <div className={`editorial-tier${table ? " editorial-tier--table" : ""}${isShuko ? " shuko-pick-row" : ""}${units > 0 ? " is-picked" : ""}${available ? "" : " sold-out"}`} key={tier.id}>
-      {table ? <button type="button" className="checkout-table-choice shuko-table-choice" aria-pressed={units > 0} disabled={!ready || !available} onClick={() => chooseTier(tier, units ? 0 : 1)}>
-        <span className="checkout-table-icon"><Table2 size={17} aria-hidden="true" /></span>
-        {detail}<b>{price}</b><span className="checkout-table-check"><Check size={15} aria-hidden="true" /></span>
+      {table ? <button type="button" className={`checkout-table-choice shuko-table-choice${vip ? " checkout-table-choice--vip" : ""}`} aria-pressed={units > 0} disabled={!ready || !available} onClick={() => chooseTier(tier, units ? 0 : 1)}>
+        {vip ? null : <span className="checkout-table-icon"><Table2 size={17} aria-hidden="true" /></span>}
+        {detail}{tierPrice}<span className="checkout-table-check" aria-hidden="true"><Check size={15} /></span>
       </button> : <>{detail}<b>{price}</b></>}
       {quantityPicker}
     </div>;
@@ -294,10 +306,15 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
               <div className="checkout-group-head"><h2 id="checkout-admissions">Admission</h2>{availableAdmission ? <span>{availableAdmission.remainingAdmissions} available · Up to {maxUnits(availableAdmission)} per order</span> : null}</div>
               {admissions.map(renderTier)}
             </section> : null}
-            {tables.length ? <section aria-labelledby="checkout-tables">
-              <div className="checkout-group-head"><h2 id="checkout-tables">{tables.every(tier => tier.roomBadge === "VIP") ? "VIP tables" : "Tables"}</h2>{tables.every(tier => tier.maxUnitsPerOrder === 1) ? <span>One table per order</span> : null}</div>
-              {tables.map(renderTier)}
-            </section> : null}
+            {[
+              { id: "checkout-tables", label: "Tables", tiers: genericTables, vip: false },
+              { id: "checkout-vip-tables", label: "VIP tables", tiers: vipTables, vip: true },
+            ].filter(group => group.tiers.length).map(({ id, label, tiers, vip }) => <section aria-labelledby={id} key={id}>
+              <div className="checkout-group-head"><h2 id={id}>{label}</h2>{tiers.every(tier => tier.maxUnitsPerOrder === 1) ? <span>One table per order</span> : null}</div>
+              {vip && showVipDepositNote ? <p className="checkout-vip-deposit-note">Pay 40% now or pay in full at checkout.</p> : null}
+              {tiers.map(renderTier)}
+              {vip ? <VipTablePerks sharedDescription={sharedVipDescription} /> : null}
+            </section>)}
           </div> : null}
 
           {!choosingTickets && (!paystackEnabled && !seevEnabled ? <div className="checkout-unavailable" role="status"><h2>Tickets are taking a breather.</h2><p>Checkout will be back soon. Your next move? Keep this night on your radar.</p><Link href={`/event/${slug}`}>Back to the event</Link></div> : <>
@@ -366,7 +383,7 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
           <h2 id="order-summary-title">{choosingTickets ? "Your selection" : "Order summary"}</h2>
           {choosingTickets ? <>
             <div className="summary-lines" aria-live="polite">
-              <span>{quantity ? `${quantity} × ${selectedTier.name}` : selectionPrompt}<b>{formatGhanaCedis(ticketTotalMinor)}</b></span>
+              <span>{quantity ? `${quantity} × ${selectedTierName}` : selectionPrompt}<b>{formatGhanaCedis(ticketTotalMinor)}</b></span>
             </div>
             <div className="checkout-summary-action">
               <div className="checkout-dock-price"><small>Subtotal</small><strong>{formatGhanaCedis(ticketTotalMinor)}</strong></div>
@@ -375,7 +392,7 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
           </> : <>
           <details className="checkout-discount"><summary>{activeCoupon ? `Discount applied · ${activeCoupon.code}` : coupon ? "Reapply your discount code" : "Have a discount code?"}</summary><div className="checkout-coupon"><label htmlFor="checkout-coupon">Discount code</label><div><input id="checkout-coupon" value={couponCode} maxLength={32} disabled={isPaying||quoting} onChange={e=>{setCouponCode(e.target.value);setCoupon(null);setCouponMessage('');}}/><button type="button" disabled={!ready||quoting||isPaying||!couponCode.trim()} onClick={()=>void applyCoupon()}>{quoting?'Checking…':'Apply'}</button>{activeCoupon?<button type="button" disabled={isPaying} onClick={()=>{setCoupon(null);setCouponCode('');setCouponMessage('');}}>Remove</button>:null}</div><p role="status">{coupon&&!activeCoupon?'Your ticket selection changed. Apply the code again.':couponMessage}</p></div></details>
           <div className="summary-lines">
-            <span>{quantity} × {selectedTier.name} <b>{formatGhanaCedis(ticketTotalMinor)}</b></span>
+            <span>{quantity} × {selectedTierName} <b>{formatGhanaCedis(ticketTotalMinor)}</b></span>
             {discountMinor>0?<span>Discount · {activeCoupon?.code}<b>−{formatGhanaCedis(discountMinor)}</b></span>:null}
             {selectedTier.admissionsPerUnit > 1 && <span>Admissions included <b>{admissionCount}</b></span>}
             <span>{isShuko ? "Booking fee" : `Booking fee (${feePercent}%)`} <b>{formatGhanaCedis(feeMinor)}</b></span>

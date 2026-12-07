@@ -745,6 +745,50 @@ test('workspace submission, help, public previews and return retain the organize
  await page.screenshot({path:info.outputPath('workspace-help-navigation.png'),fullPage:true});
 });
 
+test('VIP tier editors label configured admissions and minimum spend for owners and hosts', async ({ page, context, baseURL }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/admin/events?event=vip-table-browser');
+  await page.getByText('Ticket prices & capacity', { exact: true }).click();
+  const ownerTiers = page.locator('.tier-editor article');
+  const ownerVip = ownerTiers.filter({ has: page.getByLabel('Code', { exact: true }).and(page.locator('input[value="vip-3"]')) });
+  const ownerGeneric = ownerTiers.filter({ has: page.locator('input[value="table"]') });
+  await expect(ownerVip.getByLabel('Admissions per table', { exact: true })).toHaveValue('3');
+  await expect(ownerVip.getByLabel('Minimum spend (GH₵)', { exact: true })).toHaveValue('8000');
+  await expect(ownerVip.getByLabel('Description', { exact: true })).toHaveValue('Minimum Spend, Admits 3');
+  await expect(ownerGeneric.getByLabel('Admissions / unit', { exact: true })).toHaveValue('4');
+  await ownerVip.screenshot({ path: info.outputPath('vip-owner-tier.png'), scale: 'css' });
+  await ownerVip.getByLabel('Room identity').selectOption('');
+  await expect(ownerVip.getByLabel('Price (GH₵)', { exact: true })).toHaveValue('8000');
+  await ownerVip.getByLabel('Room identity').selectOption('VIP');
+  await expect(ownerVip.getByLabel('Admissions per table', { exact: true })).toHaveValue('3');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+  await context.clearCookies();
+  await context.addCookies([{ name: 'bct_staff', value: fixture.vipOrganizerToken, url: baseURL!, httpOnly: true, sameSite: 'Strict' }]);
+  await page.goto('/organizer/workspace?area=events&event=vip-table-browser&view=tickets');
+  await expect(page.locator('#suite-event')).toHaveValue('vip-table-browser');
+  await page.getByRole('button', { name: 'Edit Garden booth', exact: true }).click();
+  const form = page.getByRole('form', { name: 'Edit ticket grade' });
+  await expect(form.getByLabel('Admissions per table', { exact: true })).toHaveValue('3');
+  await expect(form.getByLabel('Minimum spend (GH₵)', { exact: true })).toHaveValue('8000');
+  const hostScreenshot = { path: info.outputPath('vip-host-tier.png'), scale: 'css', animations: 'disabled' } as const;
+  if (info.project.use.isMobile) await page.screenshot(hostScreenshot);
+  else await form.screenshot(hostScreenshot);
+  await form.getByLabel('Room grade').selectOption('');
+  await expect(form.getByLabel('Price per package (GH₵)', { exact: true })).toHaveValue('8000');
+  await form.getByLabel('Room grade').selectOption('VIP');
+  await form.getByLabel('Admissions per table', { exact: true }).fill('1');
+  await expect(form.getByLabel('Admissions per package', { exact: true })).toHaveValue('1');
+  await form.getByLabel('Ticket grade / name').fill('Garden table');
+  await expect(form.getByLabel('Admissions per table', { exact: true })).toHaveValue('1');
+  await form.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit Garden booth', exact: true }).click();
+  await expect(form.getByLabel('Admissions per table', { exact: true })).toHaveValue('3');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('host edits ticket allocation and grade, keeps a failed draft, and sees persisted stock',async({page,context,baseURL},info)=>{
  await context.clearCookies();await context.addCookies([{name:'bct_staff',value:fixture.organizerToken,url:baseURL!,httpOnly:true,sameSite:'Strict'}]);
  await page.goto('/organizer/workspace?area=events&event=rsvp-browser&view=tickets');
