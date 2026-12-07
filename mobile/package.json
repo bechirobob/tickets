@@ -24,16 +24,16 @@
     "@capacitor/network": "^8.0.0",
     "@capacitor/share": "^8.0.0",
     "lucide-react": "0.468.0",
-    "react": "19.2.9",
-    "react-dom": "19.2.9"
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@capacitor/cli": "8.4.3",
     "@playwright/test": "1.62.1",
     "@tailwindcss/postcss": "4.2.1",
     "@types/node": "22.19.19",
-    "@types/react": "19.2.14",
-    "@types/react-dom": "19.2.3",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.0.2",
     "tailwindcss": "4.2.1",
     "typescript": "5.9.3",
