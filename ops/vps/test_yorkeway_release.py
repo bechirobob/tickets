@@ -244,12 +244,15 @@ class YorkewayStagedInventoryTests(unittest.TestCase):
                 operator = controls.release.hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
                 if operator in (controls.SHUKO_FLYER_OPERATOR_BLOB, controls.GUEST_LIST_OPERATOR_BLOB,
                                 controls.SEEV_WEBHOOK_OPERATOR_BLOB, controls.GUEST_LIST_VISUAL_OPERATOR_BLOB,
-                                *controls.SEEV_FIXTURE_BY_OPERATOR):
+                                controls.TABLE_PAYMENT_OPERATOR_BLOB, *controls.SEEV_FIXTURE_BY_OPERATOR):
                     names = set(controls.SHUKO_FLYER_ARCHIVE_PINS) | {'ops/vps/test_code_release.py'}
-                    if operator in (controls.SEEV_WEBHOOK_OPERATOR_BLOB, controls.GUEST_LIST_VISUAL_OPERATOR_BLOB):
+                    if operator in (controls.SEEV_WEBHOOK_OPERATOR_BLOB, controls.GUEST_LIST_VISUAL_OPERATOR_BLOB,
+                                    controls.TABLE_PAYMENT_OPERATOR_BLOB):
                         names.update(controls.SEEV_WEBHOOK_STAGED_PINS)
-                    if operator == controls.GUEST_LIST_VISUAL_OPERATOR_BLOB:
+                    if operator in (controls.GUEST_LIST_VISUAL_OPERATOR_BLOB, controls.TABLE_PAYMENT_OPERATOR_BLOB):
                         names.update(controls.GUEST_LIST_VISUAL_STAGED_PINS)
+                    if operator == controls.TABLE_PAYMENT_OPERATOR_BLOB:
+                        names.update(controls.TABLE_PAYMENT_STAGED_PINS)
                 else:
                     names = (set(controls.DOWNLOAD_RETRY_STAGED_BASE) | controls.DOWNLOAD_RETRY_STAGED_ADDITIONS
                              | controls.EVIDENCE_TEST_ADDITIONS | __import__('recovery_maintenance_test_support').ADDITIONS)
@@ -499,12 +502,15 @@ class OwnerPushStagedInventoryTests(unittest.TestCase):
                 operator = controls.release.hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
                 if operator in (controls.SHUKO_FLYER_OPERATOR_BLOB, controls.GUEST_LIST_OPERATOR_BLOB,
                                 controls.SEEV_WEBHOOK_OPERATOR_BLOB, controls.GUEST_LIST_VISUAL_OPERATOR_BLOB,
-                                *controls.SEEV_FIXTURE_BY_OPERATOR):
+                                controls.TABLE_PAYMENT_OPERATOR_BLOB, *controls.SEEV_FIXTURE_BY_OPERATOR):
                     names = set(controls.SHUKO_FLYER_ARCHIVE_PINS) | {'ops/vps/test_code_release.py'}
-                    if operator in (controls.SEEV_WEBHOOK_OPERATOR_BLOB, controls.GUEST_LIST_VISUAL_OPERATOR_BLOB):
+                    if operator in (controls.SEEV_WEBHOOK_OPERATOR_BLOB, controls.GUEST_LIST_VISUAL_OPERATOR_BLOB,
+                                    controls.TABLE_PAYMENT_OPERATOR_BLOB):
                         names.update(controls.SEEV_WEBHOOK_STAGED_PINS)
-                    if operator == controls.GUEST_LIST_VISUAL_OPERATOR_BLOB:
+                    if operator in (controls.GUEST_LIST_VISUAL_OPERATOR_BLOB, controls.TABLE_PAYMENT_OPERATOR_BLOB):
                         names.update(controls.GUEST_LIST_VISUAL_STAGED_PINS)
+                    if operator == controls.TABLE_PAYMENT_OPERATOR_BLOB:
+                        names.update(controls.TABLE_PAYMENT_STAGED_PINS)
                 else:
                     names = (set(controls.DOWNLOAD_RETRY_STAGED_BASE) | controls.DOWNLOAD_RETRY_STAGED_ADDITIONS
                              | controls.EVIDENCE_TEST_ADDITIONS | __import__('recovery_maintenance_test_support').ADDITIONS)

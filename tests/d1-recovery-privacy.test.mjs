@@ -257,6 +257,31 @@ function restoreReviewedSeevPolicy(raw, reviewedBlob, priorBlob) {
 
 function restoreReviewedStandbyOverlay(raw) {
   if (gitBlob(raw) === priorRecoveryBlob) return raw;
+  if (gitBlob(raw) === '1bbc1396dc85ac3ead51c82049db84cd389c8488') {
+    const tablePaymentsPaths = [
+      '.github/workflows/tickets-table-payments-linux.yml',
+      'docs/runbooks/tickets-table-payments-host-admission.md',
+      'ops/vps/test_table_payment_admission.py',
+      'ops/vps/test_table_payment_migrations.py',
+      'ops/vps/test_tickets_table_payments_release.py',
+      'ops/vps/tickets_table_payments_pins.py',
+      'ops/vps/tickets_table_payments_release.py',
+    ].map(path => `      - '${path}'\n`).join('');
+    assert.equal(raw.split(tablePaymentsPaths).length, 2);
+    raw = raw.replace(tablePaymentsPaths, '');
+    assert.equal(gitBlob(raw), 'f5e05f00a9029693061a706bccb6d9080869ac99');
+  }
+  if (gitBlob(raw) === 'f5e05f00a9029693061a706bccb6d9080869ac99') {
+    const webhookPaths = [
+      'ops/vps/seev_webhook_release.py',
+      'ops/vps/test_seev_webhook_admission.py',
+      'ops/vps/test_seev_webhook_release.py',
+      'docs/runbooks/seevplus.md',
+    ].map(path => `      - '${path}'\n`).join('');
+    assert.equal(raw.split(webhookPaths).length, 2);
+    raw = raw.replace(webhookPaths, '');
+    assert.equal(gitBlob(raw), 'ed39d4f2b0819059ada8168bf8e817c8f46a76d3');
+  }
   if (gitBlob(raw) === 'ed39d4f2b0819059ada8168bf8e817c8f46a76d3') {
     const seevStagingOverlay = /^      # Exact Seev staging helper files are release tooling, not a standby deployment\.\n(?:      - '\.github\/seev-hermes\/[^'\n]+'\n)+/m;
     raw = raw.replace(seevStagingOverlay, '');

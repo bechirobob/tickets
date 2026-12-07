@@ -116,6 +116,29 @@ test('privacy follow-up rejects a changed production identity and records both s
 test('ordinary deployment excludes only the finite reviewed tooling paths without changing its guards', () => {
   let currentWorkflow = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
   const gitBlob = bytes => createHash('sha1').update(`blob ${Buffer.byteLength(bytes)}\0`).update(bytes).digest('hex');
+  if (gitBlob(currentWorkflow) === '1bbc1396dc85ac3ead51c82049db84cd389c8488') {
+    const tablePaymentsPaths = [
+      '.github/workflows/tickets-table-payments-linux.yml',
+      'docs/runbooks/tickets-table-payments-host-admission.md',
+      'ops/vps/test_table_payment_admission.py',
+      'ops/vps/test_table_payment_migrations.py',
+      'ops/vps/test_tickets_table_payments_release.py',
+      'ops/vps/tickets_table_payments_pins.py',
+      'ops/vps/tickets_table_payments_release.py',
+    ];
+    const parsed = load(currentWorkflow);
+    const ignored = parsed.on.push['paths-ignore'];
+    const matches = (path, pattern) => pattern.endsWith('/**') ? path.startsWith(pattern.slice(0, -2)) : path === pattern;
+    const triggers = paths => paths.some(path => !ignored.some(pattern => matches(path, pattern)));
+    assert.equal(triggers(tablePaymentsPaths), false);
+    for (const path of ['app/page.tsx', 'drizzle/0075_installment_review_refunds.sql', ...tablePaymentsPaths.map(path => `${path}.extra`)]) {
+      assert.equal(triggers([...tablePaymentsPaths, path]), true, path);
+    }
+    const overlay = tablePaymentsPaths.map(path => `      - '${path}'\n`).join('');
+    assert.equal(currentWorkflow.split(overlay).length, 2);
+    currentWorkflow = currentWorkflow.replace(overlay, '');
+    assert.equal(gitBlob(currentWorkflow), 'f5e05f00a9029693061a706bccb6d9080869ac99');
+  }
   if (gitBlob(currentWorkflow) === 'f5e05f00a9029693061a706bccb6d9080869ac99') {
     const webhookOperatorPaths = [
       'ops/vps/seev_webhook_release.py',
