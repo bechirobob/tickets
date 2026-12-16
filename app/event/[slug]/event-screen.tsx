@@ -93,7 +93,7 @@ export default function EventScreen({ event, host, hosts, registration, promoter
           {primaryHost ? <div className="event-editorial-host">
             <HostPortrait host={{ ...primaryHost, brandName: null, brandLogoUrl: null }} variant="event" />
             <div><small>Hosted by</small><Link href={`/hosts/${primaryHost.slug}`}>{primaryHost.name}</Link></div>
-          </div> : shukoBrand ? <p className="event-editorial-host"><span className="sr-only">Event host: </span>Kofi Billz</p> : null}
+          </div> : null}
           {sellingTickets && !shukoBrand ? <div className="event-entry-strip" inert={runtime.stale || undefined}>
             {ticketPrice}<ActionLink href={checkoutHref} icon={<Ticket size={18} />}>{hasTables ? "Tickets & tables" : "Get tickets"}</ActionLink>
           </div> : null}

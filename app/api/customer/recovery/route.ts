@@ -6,6 +6,7 @@ import { hashToken as hashStaffToken, mutationHasValidOrigin, requestMetadata, r
 import { enforceRateLimit } from "../../../../lib/security-controls";
 import { recordProductMetric } from "../../../../lib/product-analytics";
 import { recoverableTickets } from '../../../../lib/ticket-recovery';
+import { tableReservations } from '../../../../lib/table-reservations';
 
 const GENERIC_MESSAGE = "If that email has tickets or registrations, a secure access link is on the way.";
 
@@ -42,7 +43,8 @@ export async function POST(request: Request) {
   if ((recent?.count ?? 0) >= 3) {
     return Response.json({ message: GENERIC_MESSAGE }, { status: 202, headers: { "cache-control": "no-store" } });
   }
-  const active = await env.DB.prepare(`SELECT t.id ${recoverableTickets} LIMIT 1`).bind(normalizedEmail, normalizedEmail).first();
+  const active = await env.DB.prepare(`SELECT t.id ${recoverableTickets} LIMIT 1`).bind(normalizedEmail, normalizedEmail).first()
+    ?? (await tableReservations(env.DB, normalizedEmail)).results[0];
   if (active) {
     await issueRecoveryGrant({
       db: env.DB,

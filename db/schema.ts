@@ -1396,6 +1396,29 @@ export const installmentCheckoutSessions = sqliteTable('installment_checkout_ses
   lastError:text('last_error'),
 });
 
+export const seevTableCompletionProofs = sqliteTable('seev_table_completion_proofs', {
+  chargeId: text('charge_id').primaryKey().notNull().references(() => installmentCharges.id),
+  providerReference: text('provider_reference').notNull(),
+  completedAtMs: integer('completed_at_ms').notNull(),
+  conflicted: integer('conflicted').notNull().default(0),
+}, (table) => [
+  check('seev_table_completion_ms', sql`typeof(${table.completedAtMs})='integer' AND ${table.completedAtMs}>=0`),
+  check('seev_table_completion_conflict', sql`${table.conflicted} IN (0,1)`),
+]);
+
+export const installmentReviewRefunds = sqliteTable('installment_review_refunds', {
+  id: text('id').primaryKey().notNull(),
+  chargeId: text('charge_id').notNull().references(() => installmentCharges.id),
+  caseReference: text('case_reference').notNull(),
+  amountMinor: integer('amount_minor').notNull(),
+  evidenceAt: text('evidence_at').notNull(),
+  recordedAt: text('recorded_at').notNull(),
+}, (table) => [
+  index('installment_review_refund_charge').on(table.chargeId),
+  uniqueIndex('installment_review_refund_reference').on(sql`${table.caseReference} COLLATE NOCASE`),
+  check('installment_review_refund_amount_check', sql`typeof(${table.amountMinor})='integer' AND ${table.amountMinor}>0`),
+]);
+
 export const eventInstallmentSettings = sqliteTable('event_installment_settings', {
   eventSlug: text('event_slug').primaryKey().references(() => curatedEventRecords.slug),
   enabled: integer('enabled').notNull().default(0),

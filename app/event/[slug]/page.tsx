@@ -6,7 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import { eventImageUrl } from "../../event-images";
 import { findCuratedEvent } from "../../events";
 import { formatGhanaCedis } from "../../../lib/ticket-tiers";
-import { findEventHosts } from "../../../lib/event-experience";
+import { siteHost, eventHostCredit } from "../../../lib/site-host";
 
 export const dynamic = "force-dynamic";
 
@@ -45,9 +45,9 @@ export default async function EventPage({ params, searchParams }: EventPageProps
   if(query.register === "1") redirect(`/rsvp/${encodeURIComponent(slug)}`);
   const promoterCode = query.ref?.trim().toUpperCase().replace(/[^A-Z0-9_-]/gu, "").slice(0, 32) ?? "";
   const { env } = await import("cloudflare:workers");
-  const [event, hosts] = await Promise.all([findCuratedEvent(slug), findEventHosts(env.DB, slug)]);
+  const [event, profile] = await Promise.all([findCuratedEvent(slug), siteHost(env.DB)]);
   if (!event) notFound();
-  const host = hosts[0] ?? null;
+  const host = eventHostCredit(profile, slug);
   const registration = await registrationSettings(env.DB, slug);
   const registrationMode = registration?.mode ?? "paid";
   const structuredEvent = event.isTestEvent || !event.startsAt ? null : {
@@ -61,7 +61,7 @@ export default async function EventPage({ params, searchParams }: EventPageProps
     eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
     image: [eventImageUrl(event.image, 1440, 82)],
     location: { "@type": "Place", name: event.venue, address: { "@type": "PostalAddress", addressLocality: event.area, addressRegion: "Greater Accra", addressCountry: "GH" } },
-    organizer: host ? { "@type": "Organization", name: host.name, url: `${origin}/hosts/${host.slug}` } : undefined,
+    organizer: host ? { "@type": "Person", name: host.name, url: `${origin}/hosts/${host.slug}` } : undefined,
     offers: registrationMode === 'interest' ? undefined : registrationMode === 'rsvp' ? [{ '@type': 'Offer', name: 'RSVP', price: '0', priceCurrency: 'GHS', url: `${origin}/event/${event.slug}` }] : event.ticketTiers.filter((tier) => tier.status !== "hidden").map((tier) => ({
       "@type": "Offer",
       name: tier.name,
@@ -75,6 +75,6 @@ export default async function EventPage({ params, searchParams }: EventPageProps
 
   return <>
     {structuredEvent ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredEvent).replace(/</gu, "\\u003c") }} /> : null}
-    <EventScreen event={customerEvent(event)} host={host} hosts={hosts} registration={registration ? { mode: registration.mode, open: registrationsOpen(registration), maxPartySize: registration.maxPartySize, approvalRequired: Boolean(registration.approvalRequired), roomAccess: Boolean(registration.roomAccess), deadline: registration.closesAt ?? null } : null} promoterCode={promoterCode} />
+    <EventScreen event={customerEvent(event)} host={host} hosts={host ? [host] : []} registration={registration ? { mode: registration.mode, open: registrationsOpen(registration), maxPartySize: registration.maxPartySize, approvalRequired: Boolean(registration.approvalRequired), roomAccess: Boolean(registration.roomAccess), deadline: registration.closesAt ?? null } : null} promoterCode={promoterCode} />
   </>;
 }

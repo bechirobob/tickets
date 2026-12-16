@@ -4,6 +4,7 @@ import BookingProgress from "../../booking-progress";
 import BrandLogo from "../../brand-logo";
 import Link from "next/link";
 import EventPassIdentity from "../../event-pass-identity";
+import { tableBalancePath } from "../../../lib/event-table-payment-policy";
 import { guestListSlug } from "../../../lib/guest-list";
 import { AlertCircle, CheckCircle2, Clock3, ShieldCheck, Smartphone, Ticket } from "lucide-react";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
@@ -46,7 +47,7 @@ export default function PaymentReturn({ identity }: { identity: ComponentProps<t
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ reference, claim, resumeCheckout }),
         });
-        const result = await response.json() as { pending?: boolean; authorizationUrl?: string; signedIn?: boolean; eventSlug?: string; error?: string; paymentOutcome?: "declined" | "cancelled" };
+        const result = await response.json() as { pending?: boolean; authorizationUrl?: string; signedIn?: boolean; eventSlug?: string; balanceUrl?: string; error?: string; paymentOutcome?: "declined" | "cancelled" };
         if (cancelled) return;
         if (response.status === 202 && result.authorizationUrl) {
           const url = new URL(result.authorizationUrl);
@@ -58,6 +59,10 @@ export default function PaymentReturn({ identity }: { identity: ComponentProps<t
         if (response.ok && result.signedIn) {
           const purchasedEvent = result.eventSlug ?? "";
           try { sessionStorage.removeItem(`bct:payment-attempt:${purchasedEvent}`); } catch { /* Storage is optional. */ }
+          if (purchasedEvent && result.balanceUrl === tableBalancePath(purchasedEvent)) {
+            window.location.replace(tableBalancePath(purchasedEvent));
+            return;
+          }
           setEventSlug(purchasedEvent);
           setState("ready");
           setMessage("You’re in. Your ticket is ready in My Nights.");

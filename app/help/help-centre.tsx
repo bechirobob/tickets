@@ -59,9 +59,14 @@ const guides: Guide[] = [
     id: "payment-methods",
     audience: "Going out",
     category: "Payments",
-    title: "Pay with Mobile Money, cards or USDC",
-    summary: "Pick how you’re paying. We’ll take you from there.",
-    steps: ["Choose from the payment methods shown at checkout. Mobile Money covers MTN MoMo, Telecel Cash or AT Money; Cards continues with Visa or Mastercard.", "Choose Crypto for USDC through SeevPlus. Review the USDC amount there and use only the asset and network shown in the payment instructions.", "Finish with the payment provider. Your card details and MoMo PIN stay with them.", "Come back here when you’re done. Your tickets appear once payment is confirmed. Keep the payment reference until your ticket lands in My Nights."],
+    title: "Pay with Mobile Money or card",
+    summary: "Check the total and choose a payment method at checkout.",
+    steps: [
+      "For Mobile Money, use MTN MoMo, Telecel Cash or AT Money. For card payments, use Visa or Mastercard.",
+      "If your table offers a 40% deposit, you can pay it with Mobile Money. Open My Nights to pay the balance before the event starts.",
+      "Finish with the payment provider. Your card details and MoMo PIN stay with them.",
+      "Keep your payment reference. Your tickets appear in My Nights once the full payment is confirmed.",
+    ],
     popular: true,
   },
   {
