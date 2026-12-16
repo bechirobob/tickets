@@ -4407,6 +4407,15 @@ DECEMBER_TEST_PINS = {name: ('100644', blob) for name, blob in {
 }.items()}
 DECEMBER_OPERATOR_BLOB = DECEMBER_TEST_PINS['ops/vps/code-release.py'][1]
 
+# The live calendar update uses the same staged paths with its own byte pins.
+CALENDAR_TEST_PINS = {name: ('100644', blob) for name, blob in {
+    'ops/vps/code-release.py': '513de5c2e062523054448705a9a663a3b443d379',
+    'ops/vps/box_office_standby_boundary.py': 'b4c37a1a6e5060dc9e246707ec04f750e5df80c1',
+    'ops/vps/test_box_office_standby_boundary.py': 'edbc46e28de154711944053cb5ebff2e9a19d477',
+    'ops/vps/test_yorkeway_release.py': '7a95dece5ef858b56e2cfdca8dc34c80c288f1dd',
+}.items()}
+CALENDAR_OPERATOR_BLOB = CALENDAR_TEST_PINS['ops/vps/code-release.py'][1]
+
 SEEV_STAGE_TEST_PINS = {'.github/seev-hermes/recipient-20261202.pem': ('100644', '446d62412be4fc754c3ef66315e4d443e3dd312d'),
  '.github/seev-hermes/rollback-rehearsal.patch': ('100644', '213a84bd97275655c6003c67317df4abd54b1c6d'),
  '.github/seev-hermes/stage_evidence.py': ('100644', 'cb642c44e58d34bc26908632fea3604af5ed5bb6'),
@@ -4441,7 +4450,7 @@ def flyer_fixture_tree(root, revision, tree):
 
 def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_controls=False,
                             webhook_controls=False, visual_controls=False, table_payment_controls=False,
-                            vip_presentation_controls=False, december_controls=False):
+                            vip_presentation_controls=False, december_controls=False, calendar_controls=False):
     pin = ('100644', digest(BOX_OFFICE_TEST_FILE.read_bytes()))
     test_path = 'ops/vps/test_code_release.py'
     controlled = {**SHUKO_FLYER_TEST_PINS, test_path: pin}
@@ -4470,7 +4479,14 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
                 expected += ({**app, **SEEV_STAGE_TEST_PINS},)
         else:
             expected = (control, app, tooling)
-        if december_controls:
+        if calendar_controls:
+            prior = flyer_fixture_tree(root, release.CALENDAR_BASE, release.CALENDAR_BASE_TREE)
+            controls = {**CALENDAR_TEST_PINS, test_path: pin}
+            expected = ({**prior, **controls},)
+            if manifest not in expected:
+                snapshot = flyer_fixture_tree(root, release.CALENDAR_SNAPSHOT, release.CALENDAR_TREE)
+                expected += ({**snapshot, **controls},)
+        elif december_controls:
             prior = flyer_fixture_tree(root, release.DECEMBER_MAIN, '7c448cdee69dfd6af0ec5a5eac2bc57acd524a54')
             controls = {**DECEMBER_TEST_PINS, test_path: pin}
             expected = ({**prior, **controls},)
@@ -4529,6 +4545,8 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
             manifest.update(VIP_PRESENTATION_STAGED_PINS)
         if december_controls:
             manifest.update(DECEMBER_TEST_PINS)
+        if calendar_controls:
+            manifest.update(CALENDAR_TEST_PINS)
         validate_staged_inventory(root, manifest)
     for name, (mode, blob) in manifest.items():
         path = root/name
@@ -4548,10 +4566,11 @@ def box_office_source_family(root):
     operator = root/'ops/vps/code-release.py'
     selected = (root/'ops/vps/test_code_release.py').resolve() == BOX_OFFICE_TEST_FILE
     operator_blob = digest(operator.read_bytes()) if operator.is_file() and not operator.is_symlink() else None
-    if operator_blob in (VIP_PRESENTATION_OPERATOR_BLOB, DECEMBER_OPERATOR_BLOB):
+    if operator_blob in (VIP_PRESENTATION_OPERATOR_BLOB, DECEMBER_OPERATOR_BLOB, CALENDAR_OPERATOR_BLOB):
         return shuko_flyer_test_family(root, digest, seev_controls=SEEV_CATALOGUE_FIXTURE_CONTROLS,
                                       webhook_controls=True, visual_controls=True, table_payment_controls=True,
-                                      vip_presentation_controls=True, december_controls=operator_blob == DECEMBER_OPERATOR_BLOB)
+                                      vip_presentation_controls=True, december_controls=operator_blob == DECEMBER_OPERATOR_BLOB,
+                                      calendar_controls=operator_blob == CALENDAR_OPERATOR_BLOB)
     if operator_blob == TABLE_PAYMENT_OPERATOR_BLOB:
         return shuko_flyer_test_family(root, digest, seev_controls=SEEV_CATALOGUE_FIXTURE_CONTROLS,
                                       webhook_controls=True, visual_controls=True, table_payment_controls=True)
@@ -15106,7 +15125,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (DECEMBER_OPERATOR_BLOB, VIP_PRESENTATION_OPERATOR_BLOB, TABLE_PAYMENT_OPERATOR_BLOB, GUEST_LIST_VISUAL_OPERATOR_BLOB, SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (CALENDAR_OPERATOR_BLOB, DECEMBER_OPERATOR_BLOB, VIP_PRESENTATION_OPERATOR_BLOB, TABLE_PAYMENT_OPERATOR_BLOB, GUEST_LIST_VISUAL_OPERATOR_BLOB, SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'
@@ -18858,6 +18877,46 @@ class GuestListVisualAdmissionTests(unittest.TestCase):
             for key in flags:
                 with self.subTest(flag=key), self.assertRaises(release.ReleaseError):
                     release.verify_guest_list_visual_host_scope(expected, source, proof, changed, **dict(flags, **{key: True}))
+
+
+class CalendarReleaseTests(unittest.TestCase):
+    def test_calendar_rejects_evidence_for_the_prior_release_and_any_extra_file(self):
+        base = release.CALENDAR_BASE
+        lane = dict(head_branch=release.CALENDAR_BRANCH, event='workflow_dispatch',
+                    schema='tickets-parallel-candidate/v2', workflow_blob=release.SEEV_RELEASE_BROWSER_WORKFLOW)
+        paths = sorted(release.CALENDAR_PATHS)
+        proof = dict(candidateVerification=lane, migrations=[], changedFiles=paths,
+                     dependencyAudit=dict(status='clean', npmExitCode=0))
+        flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared='')
+        release.verify_december_host(base, proof, **flags)
+        for change in (dict(changedFiles=paths[:-1]), dict(changedFiles=paths + paths[:1]),
+                       dict(changedFiles=paths + ['app/new']), dict(migrations=['extra']),
+                       dict(candidateVerification=dict(lane, head_branch=release.DECEMBER_BRANCH)),
+                       dict(candidateVerification=dict(lane, event='push')),
+                       dict(candidateVerification=dict(lane, workflow_blob='a' * 40)),
+                       dict(dependencyAudit=dict(status='known-advisory-exception', npmExitCode=1))):
+            with self.subTest(change=change), self.assertRaises(release.ReleaseError):
+                release.verify_december_host(base, proof | change, **flags)
+        for flag in flags:
+            with self.subTest(flag=flag), self.assertRaises(release.ReleaseError):
+                release.verify_december_host(base, proof, **(flags | {flag: True}))
+        with self.assertRaises(release.ReleaseError):
+            release.verify_december_browser(release.DECEMBER_LIVE, lane, parallel=True)
+
+    def test_calendar_rejects_mixed_or_unreviewed_sources(self):
+        base, snapshot = release.CALENDAR_BASE, release.CALENDAR_SNAPSHOT
+        controls = '\n'.join(sorted(release.CALENDAR_CONTROLS))
+        application = '\n'.join(sorted(release.CALENDAR_APP))
+        verified = [release.CALENDAR_BASE_TREE, release.CALENDAR_TREE, snapshot + ' ' + base,
+                    base, controls, base, application, snapshot, controls, '']
+        paths = sorted(release.CALENDAR_PATHS)
+        with patch.dict(os.environ, BECORE_TRUSTED_BASE='a' * 40), patch.object(release, 'verify_trusted_operator'):
+            with patch.object(release, 'git', side_effect=verified):
+                release.verify_calendar_source('c' * 40, paths)
+            for index in range(len(verified)):
+                with self.subTest(index=index), self.assertRaises(release.ReleaseError), \
+                        patch.object(release, 'git', side_effect=verified[:index] + ['drift'] + verified[index+1:]):
+                    release.verify_calendar_source('c' * 40, paths)
 
 
 class DecemberReleaseTests(unittest.TestCase):

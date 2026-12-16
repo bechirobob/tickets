@@ -5468,6 +5468,43 @@ DECEMBER_CONTROLS = frozenset({
 DECEMBER_PATHS_SHA256 = '4f6932d0ac1bb85174f8899dd1926084a28bff59041f9c312e6fca72c4a6449c'
 
 
+CALENDAR_BASE = 'cab81baa799ae75034d701f330d6c77678075cd7'
+CALENDAR_BASE_TREE = '578747932730f64a97d25a5de0791a194cfd25a6'
+CALENDAR_SNAPSHOT = '296b3646365b1d4be81b0160707fff585e71eb80'
+CALENDAR_TREE = 'b41d7f416cd0f60141cb4d6cee8e4a1a6e002f42'
+CALENDAR_CONTROLS = DECEMBER_CONTROLS
+CALENDAR_BRANCH = 'release/tickets-host-calendar-20261216'
+CALENDAR_APP = frozenset({
+    'app/globals.css',
+    'app/hosts/[slug]/page.tsx',
+    'app/hosts/page.tsx',
+    'lib/site-host.ts',
+    'scripts/capture-iphone-layouts.mjs',
+    'scripts/iphone-layout-parity.mjs',
+    'tests/host-brand-identity.test.ts',
+    'tests/iphone-layout-parity.test.mjs',
+})
+CALENDAR_PATHS = CALENDAR_APP | CALENDAR_CONTROLS
+
+
+def verify_calendar_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', CALENDAR_BASE + '^{tree}') == CALENDAR_BASE_TREE
+            and git('rev-parse', CALENDAR_SNAPSHOT + '^{tree}') == CALENDAR_TREE
+            and git('rev-list', '--parents', '-n', '1', CALENDAR_SNAPSHOT).split() ==
+                [CALENDAR_SNAPSHOT, CALENDAR_BASE], 'Host calendar snapshot differs from review.')
+    for base, head, paths in ((CALENDAR_BASE, trusted, CALENDAR_CONTROLS),
+                              (CALENDAR_BASE, CALENDAR_SNAPSHOT, CALENDAR_APP),
+                              (CALENDAR_SNAPSHOT, source, CALENDAR_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'Host calendar review scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(CALENDAR_CONTROLS))
+            and sorted(changed) == sorted(CALENDAR_PATHS) and not migration_plan(changed),
+            'Host calendar must use exactly the reviewed controls and application.')
+
+
 def verify_december_paths(paths):
     require(len(paths) == 95 and len(set(paths)) == len(paths)
             and not migration_plan(paths)
@@ -5498,6 +5535,10 @@ def verify_december_source(source, changed):
 
 
 def verify_december_browser(expected, lane, *, parallel):
+    if expected == CALENDAR_BASE or lane.get('head_branch') == CALENDAR_BRANCH:
+        require(expected == CALENDAR_BASE and lane.get('head_branch') == CALENDAR_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'Host calendar requires its own manually dispatched parallel verification.')
     if expected == DECEMBER_LIVE or lane.get('head_branch') == DECEMBER_BRANCH:
         require(expected == DECEMBER_LIVE and lane.get('head_branch') == DECEMBER_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -5509,9 +5550,13 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
     verify_december_browser(expected, lane, parallel=(
         lane.get('schema') == 'tickets-parallel-candidate/v2'
         and lane.get('workflow_blob') == '9437b186644e1b44820fd7ae02bd4a129b97269a'))
-    if expected != DECEMBER_LIVE:
+    if expected == CALENDAR_BASE:
+        require(sorted(proof['changedFiles']) == sorted(CALENDAR_PATHS)
+                and not migration_plan(proof['changedFiles']), 'Host calendar file inventory differs.')
+    elif expected == DECEMBER_LIVE:
+        verify_december_paths(proof['changedFiles'])
+    else:
         return
-    verify_december_paths(proof['changedFiles'])
     require(proof.get('migrations') == [] and not enable_crypto and not enable_first_host and not recover_prepared
             and proof.get('dependencyAudit', {}).get('status') == 'clean'
             and proof['dependencyAudit'].get('npmExitCode') == 0,
@@ -5539,6 +5584,9 @@ def vetted_changes(expected, source, *, guest_list=False):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if expected == CALENDAR_BASE:
+        verify_calendar_source(source, changed)
+        return changed
     if expected == DECEMBER_LIVE:
         verify_december_source(source, changed)
         return changed
@@ -5880,7 +5928,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")

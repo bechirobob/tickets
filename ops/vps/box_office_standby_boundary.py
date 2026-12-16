@@ -387,6 +387,13 @@ DECEMBER_CONTROLS = frozenset({
 })
 
 
+CALENDAR_BASE = 'cab81baa799ae75034d701f330d6c77678075cd7'
+CALENDAR_BASE_TREE = '578747932730f64a97d25a5de0791a194cfd25a6'
+CALENDAR_SNAPSHOT = '296b3646365b1d4be81b0160707fff585e71eb80'
+CALENDAR_TREE = 'b41d7f416cd0f60141cb4d6cee8e4a1a6e002f42'
+CALENDAR_CONTROLS = DECEMBER_CONTROLS
+
+
 def main():
     try:
         context = dict(repository=os.environ['GITHUB_REPOSITORY'],
@@ -440,6 +447,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=DECEMBER_CONTROLS,
                 base=DECEMBER_MAIN, base_tree=DECEMBER_MAIN_TREE,
                 snapshot=DECEMBER_SNAPSHOT, snapshot_tree=DECEMBER_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', CALENDAR_BASE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), CALENDAR_BASE, context['before'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=CALENDAR_CONTROLS,
+                base=CALENDAR_BASE, base_tree=CALENDAR_BASE_TREE,
+                snapshot=CALENDAR_SNAPSHOT, snapshot_tree=CALENDAR_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact VPS-only release; Cloudflare untouched.')
