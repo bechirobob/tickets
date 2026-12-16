@@ -1,3 +1,4 @@
+import { SHUKO_2000S, shukoSalesWithOpenEnd } from './shuko-launch';
 import { preparePlatformAnnouncementChoice, bindPlatformAnnouncementVerification, prepareActivatePlatformAnnouncementVerification } from './platform-announcements';
 import { deliverConfirmation } from './confirmation-delivery';
 import type { AttendeeIdentity } from './attendee-auth';
@@ -40,28 +41,74 @@ export function registrationShareState(settings: RegistrationSettings | null) {
   if (settings.publication !== 'published') return {ready:false,mode,reason:'Publish this event before sharing registration.'};
   if (['cancelled','postponed'].includes(settings.eventState)) return {ready:false,mode,reason:'Registration is unavailable while this event is cancelled or postponed.'};
   if (mode === 'rsvp' && !registrationScheduleReady(settings)) return {ready:false,mode,reason:'Confirm the event date and start time before opening RSVP.'};
-  if (mode === 'paid' && settings.scheduleStatus !== 'confirmed') return {ready:false,mode,reason:'Confirm the event date and end time before opening paid registration.'};
+  if (mode === 'paid' && settings.scheduleStatus !== 'confirmed' && !shukoSalesWithOpenEnd(settings.eventSlug,settings.scheduleStatus)) return {ready:false,mode,reason:'Confirm the event date and end time before opening paid registration.'};
   if (!registrationsOpen(settings)) return {ready:false,mode,reason:'Registration is closed. Check the opening switch, deadline and event date.'};
   return {ready:true,mode,reason:''};
 }
 function signature(s: RegistrationSettings) { return JSON.stringify([s.scheduleStatus, s.startsAt, s.endsAt, s.eventState, s.mode]); }
 export async function readRegistration(db: D1Database, id: string) { return db.prepare(`SELECT ${fields} FROM event_registrations WHERE id = ?`).bind(id).first<Registration>(); }
 
+async function prepareDirectClaim(db: D1Database, input: {email: string; phone: string; guestName: string}, now: string, newId: string, identity?: AttendeeIdentity | null) {
+  const attendeeId = identity?.attendeeId ?? `rsvp_att_${crypto.randomUUID()}`;
+  const token = createSecureToken();
+  // Every write depends on this request's random ID, including duplicate submissions.
+  const statements = identity ? [] : [
+    db.prepare(`INSERT INTO attendee_profiles (id,normalized_email,phone,display_name,status,created_at,updated_at)
+      SELECT ?,?,?,?,'active',?,? WHERE EXISTS (SELECT 1 FROM event_registrations WHERE id=?)`)
+      .bind(attendeeId,input.email,input.phone,input.guestName.slice(0,50),now,now,newId),
+    db.prepare(`INSERT INTO attendee_sessions (id,attendee_id,token_hash,expires_at,created_at,last_seen_at)
+      SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM event_registrations WHERE id=?)`)
+      .bind(crypto.randomUUID(),attendeeId,await hashToken(token),attendeeSessionExpiry(),now,now,newId),
+  ];
+  statements.push(db.prepare('UPDATE event_registrations SET attendee_id=?,device_claimed_at=? WHERE id=? AND attendee_id IS NULL').bind(attendeeId,now,newId));
+  return { statements, attendeeId, cookie: identity ? undefined : attendeeCookieHeader(token) };
+}
+
+export class FreePlacesTaken extends Error {
+  constructor() { super('All 50 free spots are taken. Tickets are now GH₵200.'); }
+}
+
 export async function requestRegistration(db: D1Database, input: { eventSlug: string; email: string; guestName: string; phone: string; partySize: number; announcementsOptIn?: boolean; platformAnnouncementsOptIn?: boolean; acquisitionSource?: string }, origin: string, directRsvp = false, identity?: AttendeeIdentity | null) {
   // Keep recovery tied to the email on this booking. A different booking email
   // receives its own scoped session, just as a new checkout claim does.
   if (identity?.normalizedEmail !== input.email) identity = null;
   const settings = await registrationSettings(db, input.eventSlug);
+  const limited = input.eventSlug === SHUKO_2000S;
+  if (limited && settings?.mode === 'paid' && registrationsOpen(settings)) throw new FreePlacesTaken();
   if (!settings || !registrationsOpen(settings) || settings.mode === 'paid') throw new Error('Registration is not open for this event.');
   if (settings.mode === 'rsvp' && !registrationScheduleReady(settings)) throw new Error('RSVP opens when the event date is confirmed.');
   if (!Number.isInteger(input.partySize) || input.partySize < 1 || input.partySize > (settings.mode === 'interest' ? 1 : settings.maxPartySize)) throw new Error('Choose an allowed number of guests.');
   const now = timestamp();
   const newId = crypto.randomUUID();
-  const [inserted] = await db.batch([db.prepare(`INSERT OR IGNORE INTO event_registrations (id, event_slug, normalized_email, guest_name, phone, party_size, kind, status, event_signature, created_at, updated_at, announcements_opt_in, acquisition_source)
-    SELECT ?, ?, ?, ?, ?, ?, ?, 'unverified', ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM curated_event_records WHERE slug=? AND archived_at IS NULL AND removed_at IS NULL)`).bind(newId, input.eventSlug, input.email, input.guestName, input.phone, input.partySize, settings.mode, signature(settings), now, now, input.announcementsOptIn ? 1 : 0, input.acquisitionSource ?? 'untracked', input.eventSlug),
+  const ordinarySignup = () => db.prepare(`INSERT OR IGNORE INTO event_registrations (id, event_slug, normalized_email, guest_name, phone, party_size, kind, status, event_signature, created_at, updated_at, announcements_opt_in, acquisition_source)
+    SELECT ?, ?, ?, ?, ?, ?, ?, 'unverified', ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM curated_event_records WHERE slug=? AND archived_at IS NULL AND removed_at IS NULL)`).bind(newId, input.eventSlug, input.email, input.guestName, input.phone, input.partySize, settings.mode, signature(settings), now, now, input.announcementsOptIn ? 1 : 0, input.acquisitionSource ?? 'untracked', input.eventSlug);
+  // The opening allocation has no waitlist. Claim, assign, issue and switch sales
+  // in a single serialized write so two guests cannot both take the last spot.
+  if (limited && (!directRsvp || settings.mode !== 'rsvp' || settings.approvalRequired || input.partySize !== 1)) {
+    throw new Error('One guest per free RSVP.');
+  }
+  const attendee = limited ? await prepareDirectClaim(db, input, now, newId, identity) : null;
+  const signup = limited ? db.prepare(`INSERT OR IGNORE INTO event_registrations
+      (id,event_slug,normalized_email,guest_name,phone,party_size,kind,status,event_signature,created_at,updated_at,announcements_opt_in,acquisition_source)
+    SELECT ?,e.slug,?,?,?,1,'rsvp','waitlisted',?,?,?,?,?
+    FROM curated_event_records e JOIN event_registration_settings s ON s.event_slug=e.slug
+    WHERE e.slug=? AND e.status='published' AND e.archived_at IS NULL AND e.removed_at IS NULL
+      AND e.event_state IN ('on_sale','rescheduled') AND e.starts_at>?
+      AND e.schedule_status IN ('confirmed','end_pending') AND (e.sales_open_at IS NULL OR e.sales_open_at<=?)
+      AND s.mode='rsvp' AND s.accepting=1 AND s.approval_required=0 AND s.max_party_size=1
+      AND (s.closes_at IS NULL OR s.closes_at>?) AND s.capacity=50
+      AND (SELECT COALESCE(SUM(party_size),0) FROM event_registrations
+           WHERE event_slug=e.slug AND status IN ('confirmed','waitlisted')) < s.capacity`)
+    .bind(newId,input.email,input.guestName,input.phone,signature(settings),now,now,input.announcementsOptIn ? 1 : 0,
+      input.acquisitionSource ?? 'untracked',input.eventSlug,now,now,now) : ordinarySignup();
+  const [inserted] = await db.batch([
+    signup,
+    ...(attendee?.statements ?? []),
+    ...(limited ? await confirmationStatements(db, { id: newId, eventSlug: input.eventSlug, partySize: 1 }, now) : []),
     ...(settings.mode === 'rsvp' ? preparePlatformAnnouncementChoice(db, { email: input.email, source: 'rsvp', sourceId: newId, optedIn: input.platformAnnouncementsOptIn === true, verifiedEmail: identity?.emailVerified === true }) : []),
   ]);
   const reg = await db.prepare(`SELECT ${fields} FROM event_registrations WHERE event_slug = ? AND normalized_email = ?`).bind(input.eventSlug, input.email).first<Registration>();
+  if (limited && !reg && (await registrationSettings(db, input.eventSlug))?.mode === 'paid') throw new FreePlacesTaken();
   if (!reg) throw new Error('Registration could not be saved. Try again.');
   await recordPolicyConsents({ db, subjectType: 'registration', subjectId: reg.id, actorEmail: input.email, policyKeys: ['purchase', 'privacy'] });
   if (directRsvp && settings.mode === 'rsvp') {
@@ -69,22 +116,17 @@ export async function requestRegistration(db: D1Database, input: { eventSlug: st
     // bookings under the typed email. A duplicate must not mint access.
     let cookie: string | undefined;
     if (inserted.meta.changes === 1 && reg.id === newId) {
-      const attendeeId = identity?.attendeeId ?? `rsvp_att_${crypto.randomUUID()}`;
-      const token = createSecureToken();
-      const statements = identity ? [] : [
-        db.prepare(`INSERT INTO attendee_profiles (id,normalized_email,phone,display_name,status,created_at,updated_at) VALUES (?,?,?,?,'active',?,?)`)
-          .bind(attendeeId,input.email,input.phone,input.guestName.slice(0,50),now,now),
-        db.prepare(`INSERT INTO attendee_sessions (id,attendee_id,token_hash,expires_at,created_at,last_seen_at) VALUES (?,?,?,?,?,?)`)
-          .bind(crypto.randomUUID(),attendeeId,await hashToken(token),attendeeSessionExpiry(),now,now),
-      ];
-      statements.push(db.prepare('UPDATE event_registrations SET attendee_id=?,device_claimed_at=? WHERE id=? AND attendee_id IS NULL').bind(attendeeId,now,newId));
-      await db.batch(statements);
-      reg.attendeeId = attendeeId;
-      if (!identity) cookie = attendeeCookieHeader(token);
+      const claim = attendee ?? await prepareDirectClaim(db, input, now, newId, identity);
+      if (!attendee) await db.batch(claim.statements);
+      reg.attendeeId = claim.attendeeId;
+      cookie = claim.cookie;
+      if (limited && reg.status === 'confirmed') await queueConfirmation(newId);
     }
-    await db.prepare(`UPDATE event_registrations SET status = ?, version = version + 1, updated_at = ? WHERE id = ? AND status = 'unverified'`)
-      .bind(settings.approvalRequired ? 'requested' : 'waitlisted', now, reg.id).run();
-    await promoteRegistrations(db, reg.eventSlug);
+    if (!limited) {
+      await db.prepare(`UPDATE event_registrations SET status = ?, version = version + 1, updated_at = ? WHERE id = ? AND status = 'unverified'`)
+        .bind(settings.approvalRequired ? 'requested' : 'waitlisted', now, reg.id).run();
+      await promoteRegistrations(db, reg.eventSlug);
+    }
     const consent=await db.prepare('SELECT announcements_opt_in AS optedIn,created_at AS createdAt FROM event_registrations WHERE id=?').bind(reg.id).first<{optedIn:number;createdAt:string}>();
     await rememberEventContact(db,{eventSlug:reg.eventSlug,email:reg.email,guestName:reg.guestName,source:'rsvp',consentedAt:consent?.optedIn ? consent.createdAt : null});
     const current = await readRegistration(db, reg.id);
@@ -136,7 +178,19 @@ export async function sendRegistrationAccess(db: D1Database, reg: Registration, 
 export async function confirmRegistration(db: D1Database, id: string) {
   const reg = await readRegistration(db, id);
   if (!reg) return false;
-  const now = timestamp();
+  const [changed] = await db.batch(await confirmationStatements(db, reg, timestamp()));
+  if (changed.meta.changes === 1) await queueConfirmation(id);
+  return changed.meta.changes === 1;
+}
+
+async function queueConfirmation(id: string) {
+  const { env } = await import('cloudflare:workers');
+  try { await env.EMAIL_DELIVERY_QUEUE?.send({ deliveryId: `registration-confirmation:${id}` }); }
+  catch { console.error(JSON.stringify({ message: 'RSVP confirmation awaits scheduled retry', registrationId: id })); }
+}
+
+async function confirmationStatements(db: D1Database, reg: Pick<Registration, 'id' | 'eventSlug' | 'partySize'>, now: string) {
+  const { id } = reg;
   const orderId = `rsvp_${reg.id}`;
   const confirmed = `EXISTS (SELECT 1 FROM event_registrations WHERE id = ? AND status = 'confirmed' AND attendee_id IS NOT NULL AND (verified_at IS NOT NULL OR device_claimed_at IS NOT NULL))`;
   const statements = [db.prepare(`UPDATE event_registrations SET status = 'confirmed', version = version + 1, updated_at = ?
@@ -177,14 +231,20 @@ export async function confirmRegistration(db: D1Database, id: string) {
       WHERE order_id=? AND status='issued' AND EXISTS (SELECT 1 FROM guest_entries WHERE id=? AND status='checked_in')`).bind(`rsvp:${id}`,orderId,`rsvp:${id}`),
     db.prepare(`UPDATE guest_entries SET status='cancelled' WHERE id=? AND status='expected' AND EXISTS (SELECT 1 FROM event_registrations WHERE id=? AND (verified_at IS NOT NULL OR device_claimed_at IS NOT NULL))`).bind(`rsvp:${id}`,id),
   );
-  const [changed] = await db.batch(statements);
-  if (changed.meta.changes === 1) {
-    const { env } = await import('cloudflare:workers');
-    try { await env.EMAIL_DELIVERY_QUEUE?.send({ deliveryId: `registration-confirmation:${id}` }); }
-    catch { console.error(JSON.stringify({ message: 'RSVP confirmation awaits scheduled retry', registrationId: id })); }
+  if (reg.eventSlug === SHUKO_2000S) {
+    statements.push(
+      db.prepare(`UPDATE event_registration_settings SET mode='paid',updated_at=?
+        WHERE event_slug=? AND mode='rsvp' AND capacity=50 AND EXISTS
+          (SELECT 1 FROM event_registrations WHERE id=? AND status='confirmed')
+        AND (SELECT SUM(party_size) FROM event_registrations WHERE event_slug=? AND status='confirmed')=capacity`)
+        .bind(now,reg.eventSlug,id,reg.eventSlug),
+      db.prepare(`UPDATE curated_event_records SET price_from_minor=20000,updated_at=?
+        WHERE slug=? AND changes()=1`).bind(now,reg.eventSlug),
+    );
   }
-  return changed.meta.changes === 1;
+  return statements;
 }
+
 export async function promoteRegistrations(db: D1Database, eventSlug: string) {
   const rows = await db.prepare(`SELECT r.id FROM event_registrations r JOIN event_registration_settings s ON s.event_slug = r.event_slug
     WHERE r.event_slug = ? AND r.status = 'waitlisted' AND (s.approval_required = 0 OR r.approved_at IS NOT NULL) ORDER BY r.created_at, r.id LIMIT 30`).bind(eventSlug).all<{ id: string }>();

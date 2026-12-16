@@ -152,7 +152,7 @@ test("The Room is promoted as a ticket-locked preview without exposing a public 
     readFile(roomPreviewCarouselUrl, "utf8"),
   ]);
   assert.match(home, /id="the-room"/u);
-  assert.match(home, /The night has a Room\./u);
+  assert.match(home, /The night has a <span>Room\.<\/span>/u);
   assert.match(home, /Flashes you get one look at/u);
   assert.match(home, /Private to guests with Room access/u);
   assert.match(home, />Preview</u);
@@ -170,7 +170,7 @@ test("The Room is promoted as a ticket-locked preview without exposing a public 
   assert.doesNotMatch(home, /href="\/room\//u);
   assert.match(css, /\.room-product-scene\s*\{[^}]*grid-template-columns:/su);
   assert.equal(home.match(/<RoomPhone /gu)?.length, 2);
-  assert.match(home, /<RoomPreviewCarousel>/u);
+  assert.match(home, /<RoomPreviewCarousel Intro=\{RoomIntro\} RecordButton=\{RoomRecord\}>/u);
   assert.match(home, /aria-roledescription="slide"/u);
   assert.match(css, /\.room-product-scene__phones\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 268px\)\)[^}]*justify-content:\s*end/su);
   assert.match(css, /\.room-product-phone\s*\{[^}]*aspect-ratio:\s*71\.9 \/ 150[^}]*height:\s*auto[^}]*border-radius:\s*38px/su);
@@ -318,7 +318,7 @@ test("one featured night drives The Drop and Room without a preceding hero", asy
   assert.match(experience, /const active = events\.find\(/u);
   assert.match(experience, /data-active-night=\{active\?\.slug/u);
   assert.match(experience, /<EventExplorer events=\{events\} featuredSlug=\{active\?\.slug\}/u);
-  assert.match(experience, /<RoomPreviewCarousel>/u);
+  assert.match(experience, /<RoomPreviewCarousel Intro=\{RoomIntro\} RecordButton=\{RoomRecord\}>/u);
   assert.equal(experience.match(/<RoomPhone event=\{active\}/gu)?.length, 2);
   assert.match(experience, /aria-hidden="true" unoptimized\s*\/>/u);
   assert.ok(experience.includes('`/devices/box-office-${conversation}.webp`'));
@@ -598,7 +598,7 @@ test("About us has its own open page and no longer interrupts the landing page",
     readFile(accessPolishUrl, "utf8"),
   ]);
 
-  assert.match(home, /<BoxOfficeFooter \/>/u);
+  assert.match(home, /<BoxOfficeFooter home \/>/u);
   const footer = await readFile(new URL("../app/box-office-footer.tsx", import.meta.url), "utf8");
   assert.match(footer, /<Link href="\/about">About us<\/Link>/u);
   assert.doesNotMatch(home, /<nav aria-label="Main navigation">[^<]*(?:<[^>]+>[^<]*)*<Link href="\/hosts">/u);
@@ -976,7 +976,7 @@ test("public browsing is edge-cached without caching private customer journeys",
 
 test("homepage footer stays useful without duplicating the customer dock", async () => {
   const [home, css] = await Promise.all([readFile(homeUrl, "utf8"), readFile(cssUrl, "utf8")]);
-  assert.equal(home.match(/<BoxOfficeFooter \/>/gu)?.length, 1);
+  assert.equal(home.match(/<BoxOfficeFooter home \/>/gu)?.length, 1);
   const footer = await readFile(new URL("../app/box-office-footer.tsx", import.meta.url), "utf8");
   assert.match(footer, /href="\/staff">Event staff/u);
   assert.match(footer, /href="\/organizer\/submit">Organisers/u);

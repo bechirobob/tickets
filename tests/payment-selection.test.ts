@@ -291,3 +291,63 @@ describe("payment ticket validation", () => {
     expect(allocated?.count).toBe(2);
   });
 });
+
+describe("Shuko Clubhouse 2000s Night", () => {
+  const slug = "shuko-clubhouse-2000s-night";
+  const request = (n: number, partySize = 1) => new Request("https://tickets.becoreops.com/api/registrations", {
+    method: "POST", headers: { "content-type": "application/json", origin: "https://tickets.becoreops.com" },
+    body: JSON.stringify({ eventSlug: slug, email: `guest${n}@example.test`, guestName: "Test guest", phone: "233000000001", partySize, acceptedTerms: true }),
+  });
+
+  it("issues the 50th free pass once, switches stale RSVP links and caps paid reservations at another 200", async () => {
+    const { POST: register } = await import("../app/api/registrations/route");
+    const { registrationSettings, registrationShareState } = await import("../lib/registrations");
+    const now = new Date().toISOString();
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO curated_event_records
+        (id,submission_id,slug,title,venue,area,starts_at,ends_at,vibe,price_from_minor,capacity,sales_open_at,sales_close_at,
+        event_state,image_url,curation_note,status,published_at,created_at,updated_at,schedule_status)
+        SELECT 'clubhouse:2000s','clubhouse:listing',?,'Shuko Clubhouse 2000s Night',venue,area,starts_at,starts_at,vibe,0,250,
+        sales_open_at,starts_at,event_state,image_url,curation_note,status,published_at,created_at,updated_at,'end_pending'
+        FROM curated_event_records WHERE slug=?`).bind(slug,eventSlug),
+      env.DB.prepare(`INSERT INTO event_registration_settings(event_slug,mode,capacity,max_party_size,approval_required,closes_at,updated_at)
+        SELECT slug,'rsvp',50,1,0,starts_at,updated_at FROM curated_event_records WHERE slug=?`).bind(slug),
+      env.DB.prepare(`INSERT INTO event_ticket_tiers
+        (id,event_slug,code,name,description,price_minor,admissions_per_unit,capacity_admissions,max_units_per_order,status,sales_close_at,created_at,updated_at)
+        SELECT 'clubhouse:general',slug,'general','General admission','One guest',20000,1,200,10,'available',starts_at,created_at,updated_at
+        FROM curated_event_records WHERE slug=?`).bind(slug),
+      env.DB.prepare(`INSERT INTO booking_fee_rules (id,percentage_basis_points,scope,scope_id,effective_at,created_at,created_by)
+        VALUES ('test-fee',500,'event',?,?,?,'test')`).bind(slug,now,now),
+    ]);
+    const event = (await findCuratedEvent(slug))!;
+    expect(discoveryOffer(event)).toMatchObject({ label: "Free RSVP · First 50", href: `/rsvp/${slug}` });
+    expect((await initializePayment(paymentRequest(slug,"general"))).ok).toBe(false);
+    expect((await register(request(1, 2))).ok).toBe(false);
+    for (let i=1; i<=49; i++) expect((await register(request(i))).status).toBe(202);
+    expect((await register(request(1))).headers.get("set-cookie")).toBeNull();
+    expect((await registrationSettings(env.DB,slug))?.mode).toBe("rsvp");
+    const final = await Promise.all([register(request(50)),register(request(51))]);
+    expect(final.map(r=>r.status).sort()).toEqual([202,409]);
+    expect(final.find(r=>r.status===409)!.headers.get("set-cookie")).toBeNull();
+    expect((await register(request(52))).status).toBe(409);
+    expect(await env.DB.prepare("SELECT status,COUNT(*) AS n FROM event_registrations WHERE event_slug=? GROUP BY status").bind(slug).all().then(r=>r.results)).toEqual([{status:"confirmed",n:50}]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tickets WHERE event_slug=? AND status='issued'").bind(slug).first("n")).toBe(50);
+    expect(registrationShareState(await registrationSettings(env.DB,slug))).toMatchObject({ready:true,mode:"paid"});
+    const paid = (await findCuratedEvent(slug))!;
+    expect(paid.priceFromMinor).toBe(20000);
+    expect(discoveryOffer(paid)).toEqual({label:"From GH₵200",action:"Get tickets",href:`/checkout/${slug}`});
+    await env.DB.prepare(`INSERT INTO inventory_reservations (order_id,event_slug,ticket_tier_id,unit_quantity,admission_count,status,expires_at,created_at,updated_at)
+      VALUES ('test-consumed',?,'clubhouse:general',199,199,'consumed',?,?,?)`).bind(slug,now,now,now).run();
+    expect((await initializePayment(paymentRequest(slug,"general",2))).ok).toBe(false);
+    const responses = await Promise.all([1,2].map(async n=>{
+      const base=paymentRequest(slug,"general",1,"mtn","card");
+      return initializePayment(new Request(base.url,{method:"POST",headers:base.headers,body:JSON.stringify({...await base.json<Record<string,unknown>>(),email:`buyer${n}@example.test`})}));
+    }));
+    expect(responses.filter(r=>r.ok)).toHaveLength(1);
+    const calls=vi.mocked(fetch).mock.calls.filter(([url])=>String(url).endsWith("/transaction/initialize"));
+    expect(calls).toHaveLength(1);
+    expect(Number(JSON.parse(String(calls[0][1]?.body)).amount)).toBe(21000);
+    expect(await env.DB.prepare("SELECT SUM(admission_count) AS n FROM inventory_reservations WHERE event_slug=?").bind(slug).first("n")).toBe(200);
+    expect((await findCuratedEvent(slug))!.ticketTiers[0].remainingAdmissions).toBe(0);
+  },30000);
+});
