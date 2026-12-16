@@ -18856,7 +18856,7 @@ class DecemberReleaseTests(unittest.TestCase):
                 release.verify_december_browser(base, candidate, parallel=parallel)
 
     def test_host_rejects_any_other_manifest_provider_or_migration(self):
-        paths = ['app/file-%d' % i for i in range(94)]
+        paths = ['app/file-%d' % i for i in range(95)]
         lane = dict(head_branch=release.DECEMBER_BRANCH, event='workflow_dispatch',
                     schema='tickets-parallel-candidate/v2', workflow_blob=release.SEEV_RELEASE_BROWSER_WORKFLOW)
         proof = dict(candidateVerification=lane, migrations=[], changedFiles=paths,
@@ -18877,8 +18877,9 @@ class DecemberReleaseTests(unittest.TestCase):
     def test_snapshot_requires_both_parents_and_control_isolation(self):
         source, trusted = 'c' * 40, 'a' * 40
         paths = list(release.DECEMBER_CONTROLS)
-        parents = [release.DECEMBER_SNAPSHOT, release.DECEMBER_MAIN, release.DECEMBER_LIVE]
-        valid = [release.DECEMBER_TREE, ' '.join(parents), release.DECEMBER_MAIN, '\n'.join(paths),
+        parents = [release.DECEMBER_INTEGRATION, release.DECEMBER_MAIN, release.DECEMBER_LIVE]
+        valid = [release.DECEMBER_TREE, release.DECEMBER_SNAPSHOT + ' ' + release.DECEMBER_INTEGRATION,
+                 ' '.join(parents), 'mobile/tests/app.spec.ts', release.DECEMBER_MAIN, '\n'.join(paths),
                  release.DECEMBER_SNAPSHOT, '\n'.join(paths), '']
         with patch.dict(os.environ, BECORE_TRUSTED_BASE=trusted), \
                 patch.object(release, 'verify_trusted_operator') as operator, \
@@ -18887,7 +18888,7 @@ class DecemberReleaseTests(unittest.TestCase):
                 release.verify_december_source(source, ['expected-path'])
                 operator.assert_called_once_with(source)
                 inventory.assert_called_once_with(['expected-path'])
-            for i, bad in enumerate(['0' * 40, ' '.join(parents[:-1]), '0' * 40, 'app/added',
+            for i, bad in enumerate(['0' * 40, '0' * 40, ' '.join(parents[:-1]), 'mobile/src/main.tsx', '0' * 40, 'app/added',
                                      '0' * 40, 'lib/unreviewed', paths[0]]):
                 with self.subTest(index=i), patch.object(release, 'git', side_effect=valid[:i]+[bad]+valid[i+1:]), \
                         self.assertRaises(release.ReleaseError):

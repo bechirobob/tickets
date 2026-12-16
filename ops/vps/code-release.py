@@ -5455,18 +5455,19 @@ def verify_vip_presentation_host_scope(expected, source, proof, *, run_id, attem
 # Only the four independently merged control files may differ from that tree.
 DECEMBER_LIVE = '7217881c5eb6fea06c20c462224d97f14ae50ab1'
 DECEMBER_MAIN = '77dd635f1496da403ebda00619d865eeca37125e'
-DECEMBER_SNAPSHOT = '079805e258f71ab9db3ff6cded1c20398d97abfa'
-DECEMBER_TREE = '2ff2d4f6fe8c37ce965ff74029595073e8624a56'
+DECEMBER_INTEGRATION = '079805e258f71ab9db3ff6cded1c20398d97abfa'
+DECEMBER_SNAPSHOT = 'd2153d9260d443e5a9bfbdfc22d948800cc5cbf9'
+DECEMBER_TREE = '99823d36a6957b8eca85d8419c0cbea6456091be'
 DECEMBER_BRANCH = 'release/tickets-review-kofi-20261216'
 DECEMBER_CONTROLS = frozenset({
     'ops/vps/code-release.py', 'ops/vps/test_code_release.py',
     'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py',
 })
-DECEMBER_PATHS_SHA256 = 'cf4af702e5be3fdfac3515de7dd56868dd97d645e6e7d25944541dc109eb5e51'
+DECEMBER_PATHS_SHA256 = '4f6932d0ac1bb85174f8899dd1926084a28bff59041f9c312e6fca72c4a6449c'
 
 
 def verify_december_paths(paths):
-    require(len(paths) == 94 and len(set(paths)) == len(paths)
+    require(len(paths) == 95 and len(set(paths)) == len(paths)
             and not migration_plan(paths)
             and hashlib.sha256(('\n'.join(sorted(paths)) + '\n').encode()).hexdigest() == DECEMBER_PATHS_SHA256,
             'December release file list differs or introduces a migration.')
@@ -5477,7 +5478,10 @@ def verify_december_source(source, changed):
     trusted = os.environ['BECORE_TRUSTED_BASE']
     require(git('rev-parse', DECEMBER_SNAPSHOT + '^{tree}') == DECEMBER_TREE
             and git('rev-list', '--parents', '-n', '1', DECEMBER_SNAPSHOT).split() ==
-            [DECEMBER_SNAPSHOT, DECEMBER_MAIN, DECEMBER_LIVE],
+            [DECEMBER_SNAPSHOT, DECEMBER_INTEGRATION]
+            and git('rev-list', '--parents', '-n', '1', DECEMBER_INTEGRATION).split() ==
+            [DECEMBER_INTEGRATION, DECEMBER_MAIN, DECEMBER_LIVE]
+            and git('diff', '--name-only', DECEMBER_INTEGRATION, DECEMBER_SNAPSHOT) == 'mobile/tests/app.spec.ts',
             'December application snapshot or live ancestry differs.')
     for base, head in ((DECEMBER_MAIN, trusted), (DECEMBER_SNAPSHOT, source)):
         require(git('merge-base', base, head) == base
