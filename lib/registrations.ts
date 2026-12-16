@@ -321,7 +321,19 @@ export async function processRegistrations(env: Cloudflare.Env, origin: string, 
       .bind(signature(s), timestamp(), event.slug, signature(s)).run();
   }
   }
-  const rows = await env.DB.prepare(`SELECT ${fields} FROM event_registrations WHERE (? IS NULL OR id=?) AND status NOT IN ('unverified','requested') AND (verified_at IS NOT NULL OR device_claimed_at IS NOT NULL) AND version > notified_version AND NOT EXISTS (SELECT 1 FROM curated_event_records e WHERE e.slug = event_registrations.event_slug AND e.removed_at IS NOT NULL) ORDER BY updated_at LIMIT 40`).bind(registrationId ?? null,registrationId ?? null).all<Registration>();
+  // Include current Shuko passes whose confirmation completed by push alone before email became mandatory.
+  const rows = await env.DB.prepare(`SELECT ${fields} FROM event_registrations
+    WHERE (? IS NULL OR id=?) AND status NOT IN ('unverified','requested')
+      AND (verified_at IS NOT NULL OR device_claimed_at IS NOT NULL)
+      AND NOT EXISTS (SELECT 1 FROM curated_event_records e WHERE e.slug = event_registrations.event_slug AND e.removed_at IS NOT NULL)
+      AND (version > notified_version OR (
+        event_slug=? AND kind='rsvp' AND status='confirmed'
+        AND EXISTS (SELECT 1 FROM curated_event_records e WHERE e.slug=event_registrations.event_slug
+          AND e.status='published' AND e.archived_at IS NULL AND e.event_state IN ('on_sale','sold_out','rescheduled') AND e.starts_at>?)
+        AND EXISTS (SELECT 1 FROM confirmation_deliveries d
+          WHERE d.id='registration-update/' || event_registrations.id || '/' || event_registrations.version AND d.status='push')
+      ))
+    ORDER BY updated_at LIMIT 40`).bind(registrationId ?? null, registrationId ?? null, SHUKO_2000S, timestamp()).all<Registration>();
   if (!registrationId && env.EMAIL_DELIVERY_QUEUE && rows.results.length) {
     await env.EMAIL_DELIVERY_QUEUE.sendBatch(rows.results.map(reg => ({ body: { deliveryId: `registration-confirmation:${reg.id}` } })));
     return;
@@ -330,7 +342,10 @@ export async function processRegistrations(env: Cloudflare.Env, origin: string, 
     const s = await registrationSettings(env.DB, reg.eventSlug);
     if (!s) continue;
     const detail = reg.status === 'interested' ? `${registrationStatusText.interested} ${s.scheduleStatus === 'coming_soon' ? 'The date is still to be announced.' : `The event is scheduled for ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Africa/Accra' }).format(new Date(s.startsAt))}, Accra time.`} ${s.eventState === 'cancelled' ? 'The event has been cancelled.' : s.mode === 'rsvp' ? 'RSVP is now available on the event page.' : 'Check the event page for current booking details.'}` : registrationStatusText[reg.status];
-    const requireEmail = reg.eventSlug === 'puro-exceso-20261024' && reg.kind === 'rsvp' && reg.status === 'confirmed';
+    const confirmedRsvp = reg.kind === 'rsvp' && reg.status === 'confirmed';
+    const cinco = confirmedRsvp && reg.eventSlug === 'puro-exceso-20261024';
+    const shuko = confirmedRsvp && reg.eventSlug === SHUKO_2000S;
+    const requireEmail = cinco || shuko;
     const key = `registration-update/${reg.id}/${reg.version}`;
     const queued = await env.DB.prepare(`SELECT 1 AS found FROM delivery_events WHERE kind = 'registration_update' AND json_extract(payload_json, '$.idempotencyKey') = ? LIMIT 1`).bind(key).first();
     const email = async () => {
@@ -338,7 +353,7 @@ export async function processRegistrations(env: Cloudflare.Env, origin: string, 
       const confirmed = reg.status === 'confirmed';
       const when = registrationStartConfirmed(s) ? `${new Intl.DateTimeFormat('en-GH', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Africa/Accra' }).format(new Date(s.startsAt))} (Accra time)` : s.scheduleLabel || 'Date to be announced';
       const venue = [s.venue, s.area].filter(Boolean).join(', ');
-      const venueMapUrl = requireEmail && s.venueMapUrl?.startsWith('https://') ? s.venueMapUrl : null;
+      const venueMapUrl = cinco && s.venueMapUrl?.startsWith('https://') ? s.venueMapUrl : null;
       const eventUrl = `${origin}/event/${encodeURIComponent(reg.eventSlug)}`;
       const actionUrl = confirmed ? `${origin}/my-nights/${encodeURIComponent(reg.eventSlug)}?view=passes` : eventUrl;
       const host = confirmed && s.publicArtwork === 1 ? await findPrimaryHost(env.DB, reg.eventSlug) : null;
@@ -352,7 +367,7 @@ export async function processRegistrations(env: Cloudflare.Env, origin: string, 
         action: { label: confirmed ? 'View your passes' : 'View event details', url: actionUrl },
         note,
       });
-      await sendEmail({ db: env.DB, kind: 'registration_update', recipient: reg.email, subject: `${s.title} · ${confirmed ? 'RSVP confirmed' : 'Registration update'}`, text: `Hi ${reg.guestName.trim() || 'there'},\n\n${intro}\n\n${s.title}\n${when}\n${venue}${venueMapUrl ? `\nDirections: ${venueMapUrl}` : ''}\n\n${nextStep}\n\n${actionUrl}\n\n${note}\n\nNeed a hand? tickets@becoreops.com`, html, idempotencyKey: key });
+      await sendEmail({ db: env.DB, kind: 'registration_update', deliveryId: shuko ? key : undefined, recipient: reg.email, subject: `${s.title} · ${confirmed ? 'RSVP confirmed' : 'Registration update'}`, text: `Hi ${reg.guestName.trim() || 'there'},\n\n${intro}\n\n${s.title}\n${when}\n${venue}${venueMapUrl ? `\nDirections: ${venueMapUrl}` : ''}\n\n${nextStep}\n\n${actionUrl}\n\n${note}\n\nNeed a hand? tickets@becoreops.com`, html, idempotencyKey: key });
     };
     if (reg.kind === 'rsvp') {
       const channel = await deliverConfirmation({ env, id: key, attendeeId: reg.attendeeId,
@@ -360,6 +375,12 @@ export async function processRegistrations(env: Cloudflare.Env, origin: string, 
           title: reg.status === 'confirmed' ? 'Your RSVP is confirmed' : 'Your RSVP has an update', body: detail,
           url: reg.status === 'confirmed' ? `/my-nights/${reg.eventSlug}?view=passes` : '/my-nights?view=rsvps' }, email, requireEmail, skipPush: Boolean(queued) });
       if (channel === 'pending') continue;
+      if (shuko && channel === 'push') {
+        // A completed push won't be sent again. The stable outbox ID prevents duplicate emails on concurrent retries.
+        await email();
+        await env.DB.prepare("UPDATE confirmation_deliveries SET status='email', completed_at=? WHERE id=? AND status='push'")
+          .bind(timestamp(), key).run();
+      }
     } else await email();
     await env.DB.prepare('UPDATE event_registrations SET notified_version = ? WHERE id = ? AND notified_version < ?').bind(reg.version, reg.id, reg.version).run();
   }
