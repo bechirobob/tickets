@@ -235,6 +235,7 @@ test("Room scene choices follow the record, rail and keyboard", async ({ page })
 
 test("The compact footer keeps guest shortcuts and payment marks usable", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByTestId("brand-arrival")).toBeHidden();
   const guestLinks = page.getByRole("region", { name: "Good to go." });
   for (const [title, path] of [["Your tickets", "/my-nights"], ["The Room", "/help#room-private"], ["Host updates", "/help#room-notifications"]]) {
     const link = guestLinks.getByRole("link", { name: new RegExp(title) });
@@ -250,6 +251,8 @@ test("The compact footer keeps guest shortcuts and payment marks usable", async 
   await expect.poll(() => payments.evaluateAll(images => images.every(image =>
     (image as HTMLImageElement).naturalWidth > 0 && image.getBoundingClientRect().width >= 20
   ))).toBe(true);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
   await page.getByRole("link", { name: "Back to top" }).click();
+  await expect(page.locator("#main-content")).toBeFocused();
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
 });
