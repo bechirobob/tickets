@@ -1,3 +1,4 @@
+import { SHUKO_2000S, shukoSalesWithOpenEnd } from '../../../lib/shuko-launch';
 import Link from 'next/link';
 import Image from 'next/image';
 import {ArrowLeft,ArrowUpRight,CalendarDays,MapPin} from 'lucide-react';
@@ -26,7 +27,7 @@ export default async function EventRegistrationPage({params}:{params:Promise<{sl
   if(!event||!settings||settings.publication!=='published')notFound();
   const sharing=registrationShareState(settings);
   const label=settings.mode==='rsvp'?'RSVP':settings.mode==='interest'?'Event updates':'Paid registration';
-  const schedulePending=settings.mode==='rsvp'?!registrationScheduleReady(settings):settings.mode==='paid'&&settings.scheduleStatus!=='confirmed';
+  const schedulePending=settings.mode==='rsvp'?!registrationScheduleReady(settings):settings.mode==='paid'&&settings.scheduleStatus!=='confirmed'&&!shukoSalesWithOpenEnd(slug,settings.scheduleStatus);
   const unavailable=settings.eventState==='cancelled'?'This one’s been called off.':settings.eventState==='postponed'?'The date’s getting a remix. RSVPs are on pause.':schedulePending?'The host is putting the date together. RSVPs open soon.':registrationOpeningMessage(settings.opensAt)??'The guest list is closed for this one.';
   return <main className="rsvp-signup" id="register" style={eventPresentationStyle(event)}>
     <header><Link href="/events"><ArrowLeft size={16} aria-hidden="true"/>The Drop</Link><Link href="/" aria-label="BeCore Tickets"><BrandLogo/></Link><Link href={`/event/${encodeURIComponent(slug)}`}>Event details<ArrowUpRight size={15} aria-hidden="true"/></Link></header>
@@ -39,7 +40,7 @@ export default async function EventRegistrationPage({params}:{params:Promise<{sl
         <a className="rsvp-signup__poster" href={eventImageUrl(event.image,1440,90)} target="_blank" rel="noreferrer" aria-label={`View full flier for ${event.title}`}><Image src={eventImageUrl(event.image,960,82)} width={960} height={1423} sizes="(max-width: 700px) 90vw, 400px" alt={`Event flier for ${event.title}`} priority unoptimized/></a>
       </section>
       <section className="rsvp-signup__response" aria-label="Guest registration">
-    {!sharing.ready?<section className="rsvp-signup__notice"><h2>{unavailable}</h2><p>The latest word from the host is on the event page.</p><Link href={`/event/${encodeURIComponent(slug)}`}>View event</Link></section>:settings.mode==='paid'?<section className="rsvp-signup__notice"><h2>This one needs a ticket</h2><p>Pick your ticket, bring your people. You’re in once payment clears.</p><Link className="ticket-action" href={`/checkout/${encodeURIComponent(slug)}`}>Choose tickets</Link></section>:<RegistrationForm eventSlug={slug} mode={settings.mode} maxPartySize={settings.maxPartySize} approvalRequired={Boolean(settings.approvalRequired)} schedulePending={!event.startsAt} roomAccess={Boolean(settings.roomAccess)} initiallyOpen deadline={settings.closesAt??undefined}/>}
+    {!sharing.ready?<section className="rsvp-signup__notice"><h2>{unavailable}</h2><p>The latest word from the host is on the event page.</p><Link href={`/event/${encodeURIComponent(slug)}`}>View event</Link></section>:settings.mode==='paid'?<section className="rsvp-signup__notice"><h2>{slug === SHUKO_2000S ? 'All 50 free spots are taken.' : 'This one needs a ticket'}</h2><p>{slug === SHUKO_2000S ? 'Admission is now GH₵200 per person. Already on the list? Check My Nights.' : 'Pick your ticket, bring your people. You’re in once payment clears.'}</p><Link className="ticket-action" href={`/checkout/${encodeURIComponent(slug)}`}>Choose tickets</Link></section>:<RegistrationForm eventSlug={slug} mode={settings.mode} maxPartySize={settings.maxPartySize} approvalRequired={Boolean(settings.approvalRequired)} schedulePending={!event.startsAt} roomAccess={Boolean(settings.roomAccess)} initiallyOpen deadline={settings.closesAt??undefined}/>}
       </section>
     </div>
   </main>;

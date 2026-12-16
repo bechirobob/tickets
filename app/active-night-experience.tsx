@@ -4,6 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowUp,
+  ArrowUpRight,
+  AudioLines,
+  CarFront,
   BadgeCheck,
   BatteryFull,
   CalendarDays,
@@ -21,9 +24,10 @@ import EventExplorer from "./event-explorer";
 import DropCampaignArtwork from "./drop-campaign-artwork";
 import { eventImageUrl } from "./event-images";
 import type { CustomerEvent } from "../lib/customer-screen";
-import RoomPreviewCarousel, { useRoomPlayback } from "./room-preview-carousel";
+import RoomPreviewCarousel, { type RoomSceneProps, useRoomPlayback } from "./room-preview-carousel";
 import { useRoomDemo } from "./use-room-demo";
 import { FlashMarker, RoomComposeContent, RoomReaction } from "./room-chat-parts";
+import SegmentedControl from "./segmented-control";
 import { ActionLink } from "./action";
 
 const fallbackImage = "/atmospheres/behind-the-night.webp";
@@ -49,7 +53,7 @@ function RoomPhone({ event, heroImage, conversation }: { event: CustomerEvent | 
   const eventTitle = event?.title ?? "After Dark";
   const venue = event?.venue ?? "the venue";
   const { paused, reducedMotion } = useRoomPlayback();
-  const { phoneRef, streamRef, step, ready, running, visible, visibleCount, typing, resetting, completeStep, pauseReason } = useRoomDemo(paused, reducedMotion, conversation === "inside" ? 2000 : 0, conversation === "inside" ? 4 : 5);
+  const { phoneRef, streamRef, step, ready, running, visible, visibleCount, typing, resetting, completeStep, pauseReason } = useRoomDemo(paused, reducedMotion, 0, conversation === "inside" ? 4 : 5);
 
   return <article ref={phoneRef} data-demo-step={step} data-demo-ready={ready} data-demo-running={running} data-demo-visible={visible} data-demo-complete-step={completeStep} data-demo-pause-reason={pauseReason ?? undefined} className={`room-product-phone room-product-phone--${conversation}`} role="group" aria-roledescription="slide" aria-label={conversation === "arrival" ? "Before arrival, 1 of 2" : "Inside the night, 2 of 2"}>
     <Image className="room-product-phone__render" src={`/devices/box-office-${conversation}.webp`} width={732} height={1485} alt="" aria-hidden="true" unoptimized />
@@ -79,6 +83,39 @@ function RoomPhone({ event, heroImage, conversation }: { event: CustomerEvent | 
   </article>;
 }
 
+function RoomIntro({ active, select }: RoomSceneProps) {
+  return <div className="room-product-scene__copy">
+    <Link className="room-access" href="/help#room-private">
+      <LockKeyhole size={14} aria-hidden="true" /> Private to guests with Room access <ArrowUpRight size={15} aria-hidden="true" />
+    </Link>
+    <h2 id="room-title">The night has a <span>Room.</span></h2>
+    <p aria-live="polite">{active === 0
+      ? "Find your people before you find the dance floor."
+      : "Get host updates and Flashes you get one look at."}</p>
+    <SegmentedControl role="group" aria-label="Choose a Room preview" className="room-scenes">
+      <button type="button" aria-pressed={active === 0} onClick={() => select(0)}><CarFront size={19} aria-hidden="true" /> On the way</button>
+      <button type="button" aria-pressed={active === 1} onClick={() => select(1)}><AudioLines size={19} aria-hidden="true" /> Inside</button>
+    </SegmentedControl>
+  </div>;
+}
+
+function RoomRecord({ active, select }: RoomSceneProps) {
+  return <button type="button" className="room-record" data-side={active}
+    aria-label={active === 0 ? "Flip record to Inside" : "Flip record to On the way"}
+    onClick={() => select(1 - active)}>
+    <svg viewBox="0 0 160 160" aria-hidden="true">
+      <defs><path id="record-rim" d="M 19,80 a 61,61 0 1,1 122,0 a 61,61 0 1,1 -122,0" /></defs>
+      <circle cx="80" cy="80" r="78" fill="var(--acid)" />
+      <circle cx="80" cy="80" r="73" fill="none" stroke="currentColor" />
+      <circle cx="80" cy="80" r="55" fill="none" stroke="currentColor" />
+      <text fontSize="10" letterSpacing="2.25" fontWeight="750"><textPath href="#record-rim" textLength="381">BECORE TICKETS ✦ ACCRA GH ✦ BECORE TICKETS ✦ ACCRA GH ✦ </textPath></text>
+      <text x="80" y="65" textAnchor="middle" fontWeight="800" letterSpacing="-1.2" fontSize="19">The Room</text>
+      <circle cx="80" cy="80" r="6" />
+      <text x="80" y="108" textAnchor="middle" fontWeight="750" letterSpacing="2" fontSize="12">SIDE {active === 0 ? "A" : "B"}</text>
+    </svg>
+  </button>;
+}
+
 export default function ActiveNightExperience({ events }: { events: CustomerEvent[] }) {
   const [observedAt] = useState(() => Date.now());
   const active = events.find((event) => event.eventState !== "cancelled" && event.eventState !== "postponed" && (!event.startsAt || Date.parse(event.endsAt ?? event.startsAt) > observedAt)) ?? null;
@@ -100,10 +137,9 @@ export default function ActiveNightExperience({ events }: { events: CustomerEven
       {events.length > 0 && <div className="box-office-drop-actions"><ActionLink href="/events" icon={<CalendarDays size={16} />}>Browse all events</ActionLink></div>}
     </section>
 
-    <section className="room-product-scene active-night-room" id="the-room">
+    <section className="room-product-scene active-night-room" id="the-room" aria-labelledby="room-title">
       <Image className="room-product-scene__atmosphere" src={eventImageUrl(heroImage, 1200, 75)} width={1200} height={800} sizes="100vw" alt="" aria-hidden="true" unoptimized />
-      <div className="room-product-scene__copy"><p className="night-kicker"><span /> You’re already on the inside</p><h2>The night has a Room.</h2><p>Find your people before you find the dance floor. Host updates, a little banter and Flashes you get one look at. <Link href="/help#room-private">Check which passes include access.</Link></p><span><LockKeyhole size={13} /> Private to guests with Room access</span></div>
-      <RoomPreviewCarousel>
+      <RoomPreviewCarousel Intro={RoomIntro} RecordButton={RoomRecord}>
         <RoomPhone event={active} heroImage={heroImage} conversation="arrival" />
         <RoomPhone event={active} heroImage={heroImage} conversation="inside" />
       </RoomPreviewCarousel>

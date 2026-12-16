@@ -15,13 +15,13 @@
 .discovery-home .room-product-phone__hardware > i::after { width: 5px; height: 5px; right: 7px; top: 6px; background: #10161a; border-color: #202629; }
 .discovery-home .room-product-phone__hardware > b { gap: 3px; }
 .discovery-home .room-product-phone__screen { grid-template-rows: 44px minmax(0, 1fr) auto; }
-.discovery-home .room-product-phone__header { padding: 0 9px 5px; border-color: #604655; gap: 6px; }
+.discovery-home .room-product-phone__header { height: auto; padding: 0 9px 5px; border-color: #604655; gap: 6px; }
 .discovery-home .room-product-phone__header > svg { flex: 0 0 auto; color: #efd4bf; }
 .discovery-home .room-product-phone__header > div { min-width: 0; }
 .discovery-home .room-product-phone__header b { max-width: 120px; font-size: 11px; }
 .discovery-home .room-product-phone__header small { font-size: 8px; letter-spacing: .03em; }
 .discovery-home .room-product-phone__header > span { font-size: 8px; align-self: center; }
-.discovery-home .room-product-phone__stream { position: relative; gap: 8px; padding: 10px 10px 12px; transition: opacity 220ms ease; }
+.discovery-home .room-product-phone__stream { position: relative; gap: 6px; padding: 10px 10px 12px; transition: opacity 220ms ease; }
 .discovery-home .room-product-phone__stream[data-resetting='true'] { opacity: 0; }
 .discovery-home .room-product-phone__stream [hidden] { display: none !important; }
 /* Supersede the old scroll-reveal stagger: messages animate only when inserted. */
