@@ -1,5 +1,5 @@
 import { limitRequestBody } from '../../../../lib/request-body';
-import { ProviderCaseError, readProviderCases, recordProviderCase } from "../../../../lib/provider-operation-tracking";
+import { ProviderCaseError, readProviderCases, readReviewCaptures, recordProviderCase, type ReviewCapture } from "../../../../lib/provider-operation-tracking";
 import { verifyOrderPayment } from "../../../../lib/seevplus";
 import { hasPermission, mutationHasValidOrigin, readAdminSession, recordAudit, requestMetadata } from "../../../../lib/admin-session";
 import { issueRecoveryGrant } from "../../../../lib/email-delivery";
@@ -78,7 +78,7 @@ export async function GET(request: Request) {
     env.DB.prepare("SELECT * FROM event_settlements ORDER BY period_end DESC, event_slug LIMIT 100").all<Record<string, unknown>>(),
     env.DB.prepare("SELECT slug, title FROM curated_event_records WHERE removed_at IS NULL ORDER BY starts_at DESC").all(),
   ]);
-  const installmentDetails = new Map<string, {collectedMinor:number;balanceMinor:number;charges:Array<{id:string;amountMinor:number;state:string;providerReference:string|null}>}>();
+  const installmentDetails = new Map<string, {collectedMinor:number;balanceMinor:number;charges:Array<{id:string;amountMinor:number;state:string;providerReference:string|null;reviewCapture?:ReviewCapture}>}>();
   if(orders.results.length){
     const ids=orders.results.map(order=>String(order.id));
     const placeholders=ids.map(()=>'?').join(',');
@@ -87,8 +87,12 @@ export async function GET(request: Request) {
       FROM installment_plans p WHERE p.order_id IN (${placeholders})`).bind(...ids).all<{orderId:string;totalMinor:number;collectedMinor:number}>();
     const charges=await env.DB.prepare(`SELECT id,order_id AS orderId,amount_minor AS amountMinor,state,provider_reference AS providerReference
       FROM installment_charges WHERE order_id IN (${placeholders}) ORDER BY created_at,id`).bind(...ids).all<{id:string;orderId:string;amountMinor:number;state:string;providerReference:string|null}>();
+    const captures=await readReviewCaptures(env.DB, plans.results.map(plan=>plan.orderId));
     for(const plan of plans.results) installmentDetails.set(plan.orderId,{collectedMinor:plan.collectedMinor,balanceMinor:plan.totalMinor-plan.collectedMinor,
-      charges:charges.results.filter(charge=>charge.orderId===plan.orderId).map(charge=>({id:charge.id,amountMinor:charge.amountMinor,state:charge.state,providerReference:charge.providerReference}))});
+      charges:charges.results.filter(charge=>charge.orderId===plan.orderId).map(({id,amountMinor,state,providerReference})=>{
+        const reviewCapture=captures.get(id);
+        return {id,amountMinor,state,providerReference,...(reviewCapture ? {reviewCapture} : {})};
+      })});
   }
   const providerCases = await readProviderCases(env.DB, orders.results.map(order => String(order.id)));
   return Response.json({ orders: orders.results.map(order => ({ ...order, installment: installmentDetails.get(String(order.id)) ?? null, providerCases: providerCases.filter(item => item.orderId === order.id) })), total, page, pageSize, events: eventOptions.results, reconciliationRuns: runs.results, disputes: disputes.results, settlements: settlements.results }, { headers: { "cache-control": "no-store" } });

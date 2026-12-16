@@ -62,3 +62,15 @@ test("an incomplete return without ownership never claims payment success", asyn
   await expect(page.getByText("Payment confirmed", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open My Nights" })).toBeVisible();
 });
+
+test("a confirmed table deposit opens its balance without claiming ticket issuance", async ({ page }) => {
+  const eventSlug = "on-the-guest-list-f349b";
+  const balanceUrl = `/my-nights/${eventSlug}/balance`;
+  await page.route("**/api/customer/session", route => route.request().method() === "POST"
+    ? route.fulfill({ json: { signedIn: true, eventSlug, balanceUrl } })
+    : route.fulfill({ status: 401, json: { signedIn: false } }));
+  await page.route(`**${balanceUrl}`, route => route.fulfill({ contentType: "text/html", body: "<h1>Table reservations</h1>" }));
+  await page.goto(returnPath);
+  await expect(page).toHaveURL(url => url.pathname === balanceUrl && !url.search);
+  await expect(page.getByRole("heading", { name: "Table reservations" })).toBeVisible();
+});

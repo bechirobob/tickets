@@ -3,17 +3,17 @@ import assert from "node:assert/strict";
 import { readFile as readSource } from "node:fs/promises";
 import test from "node:test";
 
-test("crypto labels name the integrated USDC method while checkout and event availability stay conditional", async () => {
+test("public payment guidance excludes disabled USDC while test checkout stays conditional", async () => {
   const [footer, home, help, checkout, event, native] = await Promise.all([
     "../app/payment-footer.tsx", "../app/home-screen.tsx", "../app/help/help-centre.tsx",
     "../app/checkout/[slug]/checkout-form.tsx", "../app/event/[slug]/event-screen.tsx", "../mobile/src/main.tsx",
   ].map(path => readFile(new URL(path, import.meta.url), "utf8")));
-  assert.match(footer, /Crypto<small>USDC through SeevPlus<\/small>/u);
+  assert.doesNotMatch(footer, /Crypto|USDC/iu);
   assert.doesNotMatch(footer, /coming soon/iu);
   assert.match(home, /Keep your bookings and entry passes in My Nights/u);
-  assert.match(help, /Pay with Mobile Money, cards or USDC/u);
-  assert.match(help, /Choose from the payment methods shown at checkout/u);
-  assert.match(help, /only the asset and network shown/u);
+  assert.match(help, /Pay with Mobile Money or card/u);
+  assert.doesNotMatch(help, /Choose Crypto|USDC/iu);
+  assert.match(help, /pay the balance before the event starts/u);
   assert.match(checkout, /seevEnabled && seevCryptoEnabled/u);
   assert.match(checkout, /Crypto<small>USDC through SeevPlus/u);
   assert.match(event, /The exact date is still under wraps/u);

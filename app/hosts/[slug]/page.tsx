@@ -9,9 +9,7 @@ import { ArrowUpRight, CalendarDays, Instagram } from "lucide-react";
 import { notFound } from "next/navigation";
 import MemberActions from "../../member-actions";
 import { getPublicEvents } from "../../events";
-import { isWebsiteListedEvent } from "../../../lib/website-event-listings";
-import { eventTiming, findHostBySlug, listHostEventSlugs } from "../../../lib/event-experience";
-import { guestListHostSlug, guestListSlug } from "../../../lib/guest-list";
+import { hostNights, siteHost } from "../../../lib/site-host";
 import "../hosts.css";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +17,7 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const { env } = await import("cloudflare:workers");
-  const host = await findHostBySlug(env.DB, slug);
+  const host = await siteHost(env.DB, slug);
   if (!host) return { title: "Host not found" };
   return {
     title: host.name, description: host.bio,
@@ -32,14 +30,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function HostPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { env } = await import("cloudflare:workers");
-  const host = await findHostBySlug(env.DB, slug);
+  const host = await siteHost(env.DB, slug);
   if (!host) notFound();
-  const [eventSlugs, allEvents] = await Promise.all([listHostEventSlugs(env.DB, host.id), getPublicEvents()]);
-  const events = allEvents.filter((event) => {
-    if (!isWebsiteListedEvent(event) || eventTiming(event) === "past") return false;
-    if (event.slug === guestListSlug) return host.slug === guestListHostSlug;
-    return eventSlugs.includes(event.slug);
-  });
+  const events = hostNights(await getPublicEvents());
   return <main className="host-page hosts-box-office">
     <BoxOfficeHeader />
     <div className="hosts-box-office__content">

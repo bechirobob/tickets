@@ -6,6 +6,7 @@ test('Kofi Bills profile shows the portrait, public socials without the temporar
   // suite covers that behavior; this journey checks a single host-card activation.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/hosts');
+  await expect(page.getByRole('region', { name: 'Host directory' }).getByRole('article')).toHaveCount(1);
   const kofi = page.getByRole('region', { name: 'Host directory' }).getByRole('article').filter({ has: page.getByRole('heading', { name: 'Kofi Bills', exact: true }) });
   await expect(kofi).toContainText('Verified host');
   await expect(kofi).not.toContainText('Reviewed Host');
@@ -25,7 +26,9 @@ test('Kofi Bills profile shows the portrait, public socials without the temporar
   await expect.poll(() => portrait.evaluate((img:HTMLImageElement)=>img.complete && img.naturalWidth>0)).toBe(true);
   await expect(page.getByRole('link',{name:/Instagram/})).toHaveAttribute('href','https://www.instagram.com/mr.yorke/');
   await expect(page.getByRole('link',{name:/Snapchat/})).toHaveAttribute('href','https://www.snapchat.com/add/kofi_billz123');
-  await expect(page.getByRole('heading',{name:'On The Guest List',exact:true})).toHaveCount(0);
+  const nights = page.locator('.host-events article');
+  await expect(nights.locator('a')).toHaveCount(await nights.count());
+  for (const link of await nights.locator('a').all()) await expect(link).toHaveAttribute('href', /^\/event\//);
   await expect(page.locator('a[href="/event/sun-chasers-labadi"]')).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   expect((await new AxeBuilder({page}).include('.host-ticket--profile').analyze()).violations).toEqual([]);

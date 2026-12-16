@@ -96,7 +96,10 @@ function formatEvent(record: EventRecord, tiers: TicketTier[], index: number): C
     rescheduledFrom: comingSoon ? null : record.rescheduledFrom,
     salesOpenAt: endPending && !shukoSalesWithOpenEnd(record.slug,record.scheduleStatus) ? null : record.salesOpenAt,
     salesCloseAt: endPending && !shukoSalesWithOpenEnd(record.slug,record.scheduleStatus) ? null : record.salesCloseAt,
-    ticketTiers: tiers,
+    // Legacy catalogue copy named a provider even when MoMo used another one.
+    // Let checkout show the enabled providers without editing historical orders.
+    ticketTiers: tiers.map(tier => /^use paystack on checkout[.!]?$/iu.test(tier.description.trim())
+      ? { ...tier, description: "" } : tier),
     image: record.imageUrl,
     note: record.curationNote,
     quip: record.tagline ?? "",

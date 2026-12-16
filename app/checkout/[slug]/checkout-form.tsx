@@ -13,8 +13,10 @@ import { ActionButton } from "../../action";
 import type { CuratedEvent } from "../../events";
 import { eventPresentationStyle } from "../../../lib/event-presentation";
 import { formatGhanaCedis, isTableTier, type TicketTier } from "../../../lib/ticket-tiers";
+import { isVipTableTier, sharedVipTableDescription, vipTableAdmissions, vipTableDescription, vipTableName, vipTablePriceLabel } from "../../../lib/vip-table-presentation";
 import { tableDepositMinor } from "../../../lib/installment-policy";
 import { trackProductMetric } from "../../../lib/client-analytics";
+import VipTablePerks from "../../vip-table-perks";
 
 const subscribeToReadiness = () => () => {};
 const clientIsReady = () => true;
@@ -53,7 +55,7 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
   const [coupon,setCoupon]=useState<{code:string;tierId:string;quantity:number;discountMinor:number}|null>(null);
   const [momoProvider, setMomoProvider] = useState<"paystack" | "seevplus">(seevEnabled ? "seevplus" : "paystack");
   const [network, setNetwork] = useState("mtn");
-  const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card" | "crypto" | null>(isGuestList && paystackEnabled ? "card" : null);
+  const [selectedMethod, setPaymentMethod] = useState<"mobile_money" | "card" | "crypto" | null>(isGuestList && paystackEnabled ? "card" : null);
   const [message, setMessage] = useState("");
   const [invalidField, setInvalidField] = useState<"name" | "email" | "phone" | "payment" | "policies" | null>(null);
   const [fullName, setFullName] = useState("");
@@ -73,9 +75,10 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
   const policyChoice = useRef<HTMLInputElement>(null);
   const paymentAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
   const momoThroughSeev = seevEnabled && !paystackMobileMoneyEnabled;
-  const paymentProvider = paymentMethod === "card" ? "paystack" : paymentMethod === "crypto" ? "seevplus" : momoThroughSeev ? "seevplus" : momoProvider;
+
   const selectedTier = paymentTier ?? event.ticketTiers.find(tier => tier.id === selection.id) ?? event.ticketTiers[0];
   const selectedTierId = selectedTier.id;
+  const selectedTierName = isVipTableTier(selectedTier) ? vipTableName : selectedTier.name;
   const quantity = paymentStep ? requestedQuantity : selection.quantity;
   const ticketTotalMinor = quantity * selectedTier.priceMinor;
   const activeCoupon=coupon?.tierId===selectedTierId&&coupon.quantity===quantity?coupon:null;
@@ -83,11 +86,13 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
   const feeMinor = useMemo(() => Math.round((ticketTotalMinor-discountMinor) * feePercent / 100), [ticketTotalMinor,discountMinor,feePercent]);
   const totalMinor = ticketTotalMinor-discountMinor+feeMinor;
   const selectedIsTable = isTableTier(selectedTier);
-  const depositMinor = selectedIsTable && (tableDepositsEnabled || seevEnabled) ? tableDepositMinor(totalMinor) : installmentStepMinor ? Math.min(totalMinor, installmentStepMinor) : 0;
+  const legacyPlan = !selectedIsTable && seevEnabled && Boolean(installmentStepMinor);
+  const depositMinor = selectedIsTable ? (tableDepositsEnabled ? tableDepositMinor(totalMinor) : 0)
+    : legacyPlan ? Math.min(totalMinor, installmentStepMinor!) : 0;
   const payingDeposit = paymentChoice === "installment" && depositMinor > 0;
   const dueMinor = payingDeposit ? depositMinor : totalMinor;
-  const submittedMethod = payingDeposit ? "mobile_money" : paymentMethod;
-  const submittedProvider = submittedMethod === "card" ? "paystack" : submittedMethod === "crypto" ? "seevplus" : momoThroughSeev || payingDeposit ? "seevplus" : momoProvider;
+  const paymentMethod = payingDeposit || legacyPlan ? "mobile_money" : selectedMethod;
+  const paymentProvider = paymentMethod === "card" ? "paystack" : paymentMethod === "crypto" || momoThroughSeev || payingDeposit || legacyPlan ? "seevplus" : momoProvider;
   async function applyCoupon(){
     if(quoting||isPaying)return;setQuoting(true);setCouponMessage('');setCoupon(null);
     try{const r=await fetch('/api/payments/quote',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({eventSlug:slug,tierId:selectedTierId,quantity,code:couponCode}),signal:AbortSignal.timeout(15000)});const d=await r.json() as {discountMinor:number;error?:string};if(!r.ok)throw new Error(d.error??'The code could not be applied.');setCoupon({code:couponCode.trim().toUpperCase(),tierId:selectedTierId,quantity,discountMinor:d.discountMinor});setCouponMessage('Discount applied.');}catch(e){setCouponMessage(e instanceof Error?e.message:'Try again.');}finally{setQuoting(false);}
@@ -97,6 +102,11 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
 
   const admissions = visibleTiers.filter(tier => !isTableTier(tier));
   const tables = visibleTiers.filter(isTableTier);
+  const vipTables = tables.filter(isVipTableTier);
+  const genericTables = tables.filter(tier => !isVipTableTier(tier));
+  const sharedVipDescription = sharedVipTableDescription(vipTables);
+  const showVipDepositNote = tableDepositsEnabled && vipTables.some(tier => tier.status === "available" &&
+    tableDepositMinor(tier.priceMinor + Math.round(tier.priceMinor * feePercent / 100)) > 0);
   const selectionHeading = isShuko ? "Your night starts here." : tables.length ? "Tickets & tables" : "Tickets";
   const selectionPrompt = tables.length ? "Choose one ticket or table type." : "Choose a ticket.";
   const providerName = paymentProvider === "seevplus" ? "SeevCash" : "Paystack";
@@ -175,7 +185,7 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
-      const payload = JSON.stringify({ eventSlug: slug, ticketTierId: selectedTier.id, quantity, paymentMethod: submittedMethod, paymentProvider: submittedProvider, network: submittedProvider === "paystack" && submittedMethod === "mobile_money" ? network : undefined, email, phone, fullName, acceptedPolicies, platformAnnouncementsOptIn, offer: params.get("offer"), promoterCode: params.get("ref"), couponCode:activeCoupon?.code??"", expectedTotalMinor: totalMinor, paymentChoice: depositMinor ? paymentChoice : undefined });
+      const payload = JSON.stringify({ eventSlug: slug, ticketTierId: selectedTier.id, quantity, paymentMethod, paymentProvider, network: paymentProvider === "paystack" && paymentMethod === "mobile_money" ? network : undefined, email, phone, fullName, acceptedPolicies, platformAnnouncementsOptIn, offer: params.get("offer"), promoterCode: params.get("ref"), couponCode:activeCoupon?.code??"", expectedTotalMinor: totalMinor, paymentChoice: depositMinor ? paymentChoice : undefined });
       const fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload))), (byte) => byte.toString(16).padStart(2, "0")).join("");
       const storageKey = `bct:payment-attempt:${slug}`;
       if (!paymentAttempt.current) {
@@ -219,16 +229,20 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
   function renderTier(tier: TicketTier) {
     const units = tier.id === selectedTierId ? quantity : 0;
     const table = isTableTier(tier);
+    const vip = isVipTableTier(tier);
     const available = tier.status === "available";
     const price = available ? formatGhanaCedis(tier.priceMinor)
       : tier.status === "sold_out" ? "Sold out" : tier.status === "upcoming" ? "Sales soon" : "Sales closed";
-    const admissionLabel = tier.admissionsPerUnit === 1 ? "One admission" : `${tier.admissionsPerUnit} admissions`;
+    const admissionLabel = vip || tier.admissionsPerUnit !== 1 ? vipTableAdmissions(tier.admissionsPerUnit) : "One admission";
+    const description = vip ? vipTableDescription(tier.description) : tier.description;
     const detail = <span className="checkout-tier-detail">
-      <strong>{tier.name}</strong>
-      <small>{admissionLabel}{table && tier.roomBadge === "VIP" ? " · VIP access" : ""}</small>
-      {tier.description ? <small>{tier.description}</small> : null}
-      {tier.roomBadge === "VIP" ? <small>VIP badge and a private line to the host when concierge is open.</small> : null}
+      <strong>{vip ? vipTableName : tier.name}</strong>
+      <small>{admissionLabel}</small>
+      {vip && !available ? <small>{price}</small> : null}
+      {description && (!vip || description !== sharedVipDescription) ? <small>{description}</small> : null}
+      {!vip && tier.roomBadge === "VIP" ? <small>VIP badge and a private line to the host when concierge is open.</small> : null}
     </span>;
+    const tierPrice = vip ? <span className="checkout-vip-table-price"><b>{formatGhanaCedis(tier.priceMinor)}</b><small>{vipTablePriceLabel}</small></span> : <b>{price}</b>;
     const quantityPicker = available && (!table || units > 0 && maxUnits(tier) > 1)
       ? <div className="checkout-tier-quantity" role="group" aria-label={`${tier.name} quantity`}>
         <button type="button" aria-label={`Remove one ${tier.name}`} disabled={!ready || units === 0} onClick={() => chooseTier(tier, units - 1)}><Minus size={16} aria-hidden="true" /></button>
@@ -237,9 +251,9 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
       </div> : null;
 
     return <div className={`editorial-tier${table ? " editorial-tier--table" : ""}${isShuko ? " shuko-pick-row" : ""}${units > 0 ? " is-picked" : ""}${available ? "" : " sold-out"}`} key={tier.id}>
-      {table ? <button type="button" className="checkout-table-choice shuko-table-choice" aria-pressed={units > 0} disabled={!ready || !available} onClick={() => chooseTier(tier, units ? 0 : 1)}>
-        <span className="checkout-table-icon"><Table2 size={17} aria-hidden="true" /></span>
-        {detail}<b>{price}</b><span className="checkout-table-check"><Check size={15} aria-hidden="true" /></span>
+      {table ? <button type="button" className={`checkout-table-choice shuko-table-choice${vip ? " checkout-table-choice--vip" : ""}`} aria-pressed={units > 0} disabled={!ready || !available} onClick={() => chooseTier(tier, units ? 0 : 1)}>
+        {vip ? null : <span className="checkout-table-icon"><Table2 size={17} aria-hidden="true" /></span>}
+        {detail}{tierPrice}<span className="checkout-table-check" aria-hidden="true"><Check size={15} /></span>
       </button> : <>{detail}<b>{price}</b></>}
       {quantityPicker}
     </div>;
@@ -258,7 +272,7 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
     <span><strong>{event.title}</strong><small>{event.shortDate} · {event.venue}</small></span>
   </div>;
 
-  const cardPaymentOption = paystackEnabled ? <section className={`payment-option${paymentMethod === "card" ? " selected" : ""}`}>
+  const cardPaymentOption = paystackEnabled && !payingDeposit && !legacyPlan ? <section className={`payment-option${paymentMethod === "card" ? " selected" : ""}`}>
     <label className="payment-method-choice">
       <input type="radio" name="paymentMethod" value="card" checked={paymentMethod === "card"} onChange={() => { setPaymentMethod("card"); setMessage(""); setInvalidField(null); }} />
       <CreditCard size={20} aria-hidden="true" /><span>{isGuestList ? "Card" : "Cards"}<small>Visa or Mastercard through Paystack</small></span>
@@ -292,10 +306,15 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
               <div className="checkout-group-head"><h2 id="checkout-admissions">Admission</h2>{availableAdmission ? <span>{availableAdmission.remainingAdmissions} available · Up to {maxUnits(availableAdmission)} per order</span> : null}</div>
               {admissions.map(renderTier)}
             </section> : null}
-            {tables.length ? <section aria-labelledby="checkout-tables">
-              <div className="checkout-group-head"><h2 id="checkout-tables">{tables.every(tier => tier.roomBadge === "VIP") ? "VIP tables" : "Tables"}</h2>{tables.every(tier => tier.maxUnitsPerOrder === 1) ? <span>One table per order</span> : null}</div>
-              {tables.map(renderTier)}
-            </section> : null}
+            {[
+              { id: "checkout-tables", label: "Tables", tiers: genericTables, vip: false },
+              { id: "checkout-vip-tables", label: "VIP tables", tiers: vipTables, vip: true },
+            ].filter(group => group.tiers.length).map(({ id, label, tiers, vip }) => <section aria-labelledby={id} key={id}>
+              <div className="checkout-group-head"><h2 id={id}>{label}</h2>{tiers.every(tier => tier.maxUnitsPerOrder === 1) ? <span>One table per order</span> : null}</div>
+              {vip && showVipDepositNote ? <p className="checkout-vip-deposit-note">Pay 40% now or pay in full at checkout.</p> : null}
+              {tiers.map(renderTier)}
+              {vip ? <VipTablePerks sharedDescription={sharedVipDescription} /> : null}
+            </section>)}
           </div> : null}
 
           {!choosingTickets && (!paystackEnabled && !seevEnabled ? <div className="checkout-unavailable" role="status"><h2>Tickets are taking a breather.</h2><p>Checkout will be back soon. Your next move? Keep this night on your radar.</p><Link href={`/event/${slug}`}>Back to the event</Link></div> : <>
@@ -316,7 +335,7 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
           <fieldset className="payment-methods" disabled={!ready || isPaying}>
             <legend className="sr-only">Choose payment method</legend>
             {isGuestList ? cardPaymentOption : null}
-            <section className={`payment-option${paymentMethod === "mobile_money" ? " selected" : ""}`}>
+            {seevEnabled || paystackMobileMoneyEnabled ? <section className={`payment-option${paymentMethod === "mobile_money" ? " selected" : ""}`}>
               <label className="payment-method-choice">
                 <input ref={paymentMethodChoice} aria-invalid={invalidField === "payment" || undefined} aria-describedby={invalidField === "payment" ? "checkout-payment-message" : undefined} type="radio" name="paymentMethod" value="mobile_money" checked={paymentMethod === "mobile_money"} onChange={() => { setPaymentMethod("mobile_money"); setMessage(""); setInvalidField(null); }} />
                 <Smartphone size={20} aria-hidden="true" /><span>Mobile Money<small>MTN MoMo, Telecel Cash or AT Money</small></span>
@@ -342,7 +361,7 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
                   </button>
                 ))}
               </div>}</div> : null}
-            </section>
+            </section> : null}
             {!isGuestList ? cardPaymentOption : null}
             {seevEnabled && seevCryptoEnabled ? <section className={`payment-option${paymentMethod === "crypto" ? " selected" : ""}`}>
               <label className="payment-method-choice">
@@ -365,7 +384,7 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
           <h2 id="order-summary-title">{choosingTickets ? "Your selection" : "Order summary"}</h2>
           {choosingTickets ? <>
             <div className="summary-lines" aria-live="polite">
-              <span>{quantity ? `${quantity} × ${selectedTier.name}` : selectionPrompt}<b>{formatGhanaCedis(ticketTotalMinor)}</b></span>
+              <span>{quantity ? `${quantity} × ${selectedTierName}` : selectionPrompt}<b>{formatGhanaCedis(ticketTotalMinor)}</b></span>
             </div>
             <div className="checkout-summary-action">
               <div className="checkout-dock-price"><small>Subtotal</small><strong>{formatGhanaCedis(ticketTotalMinor)}</strong></div>
@@ -374,12 +393,12 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
           </> : <>
           <details className="checkout-discount"><summary>{activeCoupon ? `Discount applied · ${activeCoupon.code}` : coupon ? "Reapply your discount code" : "Have a discount code?"}</summary><div className="checkout-coupon"><label htmlFor="checkout-coupon">Discount code</label><div><input id="checkout-coupon" value={couponCode} maxLength={32} disabled={isPaying||quoting} onChange={e=>{setCouponCode(e.target.value);setCoupon(null);setCouponMessage('');}}/><button type="button" disabled={!ready||quoting||isPaying||!couponCode.trim()} onClick={()=>void applyCoupon()}>{quoting?'Checking…':'Apply'}</button>{activeCoupon?<button type="button" disabled={isPaying} onClick={()=>{setCoupon(null);setCouponCode('');setCouponMessage('');}}>Remove</button>:null}</div><p role="status">{coupon&&!activeCoupon?'Your ticket selection changed. Apply the code again.':couponMessage}</p></div></details>
           <div className="summary-lines">
-            <span>{quantity} × {selectedTier.name} <b>{formatGhanaCedis(ticketTotalMinor)}</b></span>
+            <span>{quantity} × {selectedTierName} <b>{formatGhanaCedis(ticketTotalMinor)}</b></span>
             {discountMinor>0?<span>Discount · {activeCoupon?.code}<b>−{formatGhanaCedis(discountMinor)}</b></span>:null}
             {selectedTier.admissionsPerUnit > 1 && <span>Admissions included <b>{admissionCount}</b></span>}
             <span>{isGuestList ? guestListFeeLabel : isShuko ? "Booking fee" : `Booking fee (${feePercent}%)`} <b>{formatGhanaCedis(feeMinor)}</b></span>
             <strong className="checkout-final-total">Total <b>{formatGhanaCedis(totalMinor)}</b></strong>
-            {depositMinor ? <><label><input type="radio" name="paymentChoice" checked={paymentChoice === "balance"} disabled={isPaying} onChange={()=>setPaymentChoice("balance")}/> Pay in full</label><label><input type="radio" name="paymentChoice" checked={paymentChoice === "installment"} disabled={isPaying} onChange={()=>setPaymentChoice("installment")}/> Pay 40% now · {formatGhanaCedis(depositMinor)}</label><span>Due today <b>{formatGhanaCedis(dueMinor)}</b></span>{payingDeposit ? <><span>Remaining <b>{formatGhanaCedis(totalMinor-dueMinor)}</b></span><p className="secure-note">This deposit holds the table. Tickets are issued after the balance is paid, before the event starts. A late balance goes to staff review and does not release the table.</p></> : null}</> : null}
+            {depositMinor ? <><label><input type="radio" name="paymentChoice" checked={paymentChoice === "balance"} disabled={isPaying} onChange={()=>setPaymentChoice("balance")}/> Pay in full</label><label><input type="radio" name="paymentChoice" checked={paymentChoice === "installment"} disabled={isPaying} onChange={()=>setPaymentChoice("installment")}/> {selectedIsTable ? "Pay 40% now" : "Pay installment now"} · {formatGhanaCedis(depositMinor)}</label><span>Due today <b>{formatGhanaCedis(dueMinor)}</b></span>{payingDeposit ? <><span>Remaining <b>{formatGhanaCedis(totalMinor-dueMinor)}</b></span><p className="secure-note">{selectedIsTable ? "This deposit holds the table. Tickets are issued after the balance is paid, before the event starts. A late balance goes to staff review and does not release the table." : "You can pay the remaining balance from My Nights before entry."}</p></> : null}</> : null}
           </div>
           <div className="checkout-summary-action">
           <div className="checkout-dock-price"><small>{depositMinor ? "Due today" : "Total"}</small><strong>{formatGhanaCedis(dueMinor)}</strong></div>
