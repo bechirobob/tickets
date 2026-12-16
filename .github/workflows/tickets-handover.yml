@@ -545,3 +545,246 @@ jobs:
           path: ${{ runner.temp }}/shuko-live-evidence
           if-no-files-found: error
           retention-days: 7
+
+  publish_shuko_2000s:
+    if: >-
+      github.event_name == 'push' && github.repository == 'bechirobob/tickets' &&
+      github.ref == 'refs/heads/main' && github.actor == 'bechirobob' &&
+      github.triggering_actor == 'bechirobob' &&
+      github.event.before == 'de8bcbb71a87182635a34437ddfecb6f27e9140d' &&
+      !github.event.forced && !github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      SHUKO_DEPLOYED_SHA: 'de8bcbb71a87182635a34437ddfecb6f27e9140d'
+      SHUKO_CODE_RELEASE_RUN: '49905741361'
+      SHUKO_CODE_RELEASE_ATTEMPT: '1'
+      SHUKO_OPERATOR_SHA256: 87cb9b67bae5c95bcff82dd75aa81c9d9aabc2d2fa599c1a285d75cbb78a35e5
+    outputs:
+      revision: ${{ steps.shuko_release.outputs.revision }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the one-file activation merge and successful Shuko release
+        id: shuko_release
+        shell: bash
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          [[ "$SHUKO_DEPLOYED_SHA" =~ ^[a-f0-9]{40}$ && "$SHUKO_CODE_RELEASE_RUN" =~ ^[1-9][0-9]{0,19}$ ]]
+          [[ "$SHUKO_CODE_RELEASE_ATTEMPT" =~ ^[1-9][0-9]{0,3}$ && "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]{0,3}$ ]]
+          test "$GITHUB_REPOSITORY_ID" = 1330037012
+          test "$GITHUB_ACTOR_ID" = 85619137
+          test "$PUSH_BEFORE" = "$SHUKO_DEPLOYED_SHA"
+          read -r -a merge < <(git rev-list --parents -1 HEAD)
+          test "${#merge[@]}" -eq 3
+          test "${merge[0]}" = "$GITHUB_SHA"
+          test "${merge[1]}" = "$SHUKO_DEPLOYED_SHA"
+          test "$(git diff --name-only --no-renames "$SHUKO_DEPLOYED_SHA" "$GITHUB_SHA")" = .github/workflows/tickets-handover.yml
+          python3 -I - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          revision = os.environ['SHUKO_DEPLOYED_SHA']
+          run_id = int(os.environ['SHUKO_CODE_RELEASE_RUN'])
+          attempt = int(os.environ['SHUKO_CODE_RELEASE_ATTEMPT'])
+          run_url = f'https://api.github.com/repos/bechirobob/tickets/actions/runs/{run_id}'
+
+          def get_json(url):
+              return json.loads(subprocess.check_output([
+                  'curl', '--fail', '--silent', '--show-error', '--proto', '=https', '--tlsv1.2',
+                  '--connect-timeout', '5', '--max-time', '20', '--max-filesize', '2097152',
+                  '-H', 'Cache-Control: no-cache', '-H', 'Accept: application/json', url,
+              ], timeout=25))
+
+          def require(matches, message):
+              if not matches:
+                  raise SystemExit(message)
+
+          run = get_json(run_url)
+          expected_run = {
+              'id': run_id, 'run_attempt': attempt, 'workflow_id': 371254565,
+              'path': '.github/workflows/tickets-code-release.yml', 'head_branch': 'main',
+              'head_sha': revision, 'event': 'workflow_dispatch', 'status': 'completed', 'conclusion': 'success',
+          }
+          require(all(run.get(key) == value for key, value in expected_run.items()),
+                  'The pinned run and attempt must be the successful canonical activation of the exact release.')
+          require(all(run[key]['id'] == 1330037012 and run[key]['full_name'] == 'bechirobob/tickets'
+                      for key in ('repository', 'head_repository')),
+                  'The release run must belong to the Tickets repository.')
+          require(all(run[key]['id'] == 85619137 and run[key]['login'] == 'bechirobob'
+                      for key in ('actor', 'triggering_actor')),
+                  'The repository owner must have dispatched the canonical release.')
+          browser_path = f'bechirobob/tickets/.github/workflows/browser-audit.yml@{revision}'
+          require(any(item.get('path') == browser_path and item.get('sha') == revision
+                      for item in run['referenced_workflows']),
+                  'The release must reference the exact production browser workflow.')
+
+          inventory = get_json(f'{run_url}/attempts/{attempt}/jobs?per_page=100')
+          jobs = inventory['jobs']
+          require(0 < inventory['total_count'] == len(jobs) <= 100,
+                  'The exact release attempt must have a complete job inventory.')
+
+          def require_job(name, required_steps):
+              matched = [job for job in jobs if job['name'] == name]
+              require(len(matched) == 1, f'The release must contain exactly one {name} job.')
+              job = matched[0]
+              require(job['run_id'] == run_id and job['run_attempt'] == attempt and job['head_sha'] == revision
+                      and job['status'] == 'completed' and job['conclusion'] == 'success',
+                      f'The exact {name} job did not complete successfully.')
+              for step_name in required_steps:
+                  steps = [step for step in job['steps'] if step['name'] == step_name]
+                  require(len(steps) == 1 and steps[0]['conclusion'] == 'success',
+                          f'The exact step {step_name} did not complete successfully.')
+
+          require_job('release', ['Apply reversible Tickets-only code transaction'])
+          for browser in ('desktop-chromium', 'mobile-chromium', 'mobile-webkit'):
+              require_job(f'production_browser_audit / browser-audit ({browser})', [
+                  'Resolve and verify the active production revision',
+                  'Audit production in desktop Chrome, mobile Chrome and mobile WebKit',
+                  'Confirm production stayed on the audited source',
+              ])
+          health = get_json('https://tickets.becoreops.com/healthz')
+          require(health.get('service') == 'becore-tickets' and health.get('revision') == revision
+                  and health.get('runtime') == 'vps' and health.get('active') is True,
+                  'Hermes must be actively serving the exact approved release.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write(f'revision={revision}\n')
+          PY
+      - name: Download the exact reviewed Shuko 2000s listing operator
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          operator="$RUNNER_TEMP/shuko-2000s.py"
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 --connect-timeout 5 --max-time 20 --max-filesize 65536 \
+            --output "$operator" \
+            https://raw.githubusercontent.com/bechirobob/tickets/36363dfbe2fbf311849a9c038dac748bb28b4f95/ops/vps/shuko_2000s_publication.py
+          printf '%s  %s\n' "$SHUKO_OPERATOR_SHA256" "$operator" | sha256sum --check --strict
+      - name: Connect dedicated Tickets identity for Shuko 2000s listing
+        uses: tailscale/github-action@306e68a486fd2350f2bfc3b19fcd143891a4a2d8
+        with:
+          oauth-client-id: TQyYk1uNME11CNTRL-kCerQyAvJU11CNTRL
+          audience: api.tailscale.com/TQyYk1uNME11CNTRL-kCerQyAvJU11CNTRL
+          tags: tag:tickets-ci
+          ping: hermes
+      - name: Apply and verify only the approved Shuko 2000s listing
+        shell: bash
+        run: |
+          set -euo pipefail
+          operator="$RUNNER_TEMP/shuko-2000s.py"
+          printf '%s  %s\n' "$SHUKO_OPERATOR_SHA256" "$operator" | sha256sum --check --strict
+          timeout 180s tailscale ssh root@hermes "python3 -IB - --revision $SHUKO_DEPLOYED_SHA" < "$operator"
+
+  verify_live_shuko_2000s:
+    name: Verify live Shuko 2000s Night (${{ matrix.view }})
+    needs: publish_shuko_2000s
+    if: github.repository == 'bechirobob/tickets' && needs.publish_shuko_2000s.result == 'success'
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      options: --user 1001 --shm-size=1g
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [desktop, mobile, webkit]
+    env:
+      EXPECTED_SOURCE: ${{ needs.publish_shuko_2000s.outputs.revision }}
+      CAPTURE_VIEW: ${{ matrix.view }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Confirm the handover supplied an exact revision
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SOURCE" =~ ^[a-f0-9]{40}$ ]]
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.EXPECTED_SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+      - name: Install the exact browser client without lifecycle scripts
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/verify-browser-environment.mjs chromium webkit
+      - name: Verify the flyer, registration, host and landing page without booking
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'SHUKO_BROWSER'
+          import assert from 'node:assert/strict';
+          import { mkdirSync } from 'node:fs';
+          import { join } from 'node:path';
+          import { chromium, webkit } from '@playwright/test';
+
+          const origin = 'https://tickets.becoreops.com';
+          const slug = 'shuko-clubhouse-2000s-night';
+          const view = process.env.CAPTURE_VIEW;
+          const desktop = view === 'desktop';
+          const viewport = desktop ? {width: 1440, height: 900} : {width: 390, height: 844};
+          const dir = join(process.env.RUNNER_TEMP, 'shuko-2000s');
+          mkdirSync(dir, { recursive: true });
+          const browser = await (view === 'webkit' ? webkit : chromium).launch();
+          try {
+            const ctx = await browser.newContext({viewport, isMobile: !desktop, hasTouch: !desktop, serviceWorkers: 'block'});
+            await ctx.route('**/*', route => {
+              const req = route.request();
+              if (new URL(req.url()).origin !== origin || !['GET','HEAD'].includes(req.method())) return route.abort();
+              return route.continue();
+            });
+            const page = await ctx.newPage();
+            const verifySource = async () => {
+              const health = await ctx.request.get(origin + '/healthz', {maxRedirects:0, headers:{'Cache-Control':'no-cache'}});
+              assert.equal(health.status(), 200);
+              assert.equal((await health.json()).revision, process.env.EXPECTED_SOURCE);
+            };
+            await verifySource();
+            const capture = async (path, name) => {
+              const response = await page.goto(origin + path, {waitUntil:'domcontentloaded'});
+              assert.equal(response.status(), 200);
+              await page.waitForLoadState('load');
+              await page.waitForTimeout(3500);
+              assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+              await page.screenshot({path:join(dir,name+'.png'), fullPage:true});
+              return page.locator('body').innerText();
+            };
+            const event = await capture('/event/'+slug, 'listing');
+            assert.match(event,/Shuko Clubhouse 2000s Night/i);
+            assert.match(event,/30 December 2026/);
+            assert.match(event,/GH₵200/);
+            assert.ok(await page.locator('a[href="/hosts/kofi-bills"]').count());
+            const images = await page.locator('img').evaluateAll(imgs => imgs.map(i=>[i.naturalWidth,i.naturalHeight]));
+            assert.ok(images.some(([w,h])=>w===2250 && h===4000));
+            const signup = await capture('/rsvp/'+slug,'rsvp');
+            assert.match(signup,/50/);
+            assert.match(signup,/GH₵200/);
+            assert.ok(await page.locator('input[name="guestName"], a[href="/checkout/'+slug+'"]').first().isVisible());
+            await capture('/hosts/kofi-bills', 'host');
+            assert.ok(await page.locator('a[href="/event/'+slug+'"]').count());
+            const home = await capture('/', 'home');
+            assert.match(home,/The night has a Room/i);
+            await verifySource();
+            console.log({view, verified:true, slug, bookings:0, payments:0});
+          } finally {
+            await browser.close();
+          }
+          SHUKO_BROWSER
+      - name: Preserve public event and RSVP screens
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: shuko-2000s-${{ env.EXPECTED_SOURCE }}-${{ matrix.view }}
+          path: ${{ runner.temp }}/shuko-2000s
+          if-no-files-found: error
+          retention-days: 7
