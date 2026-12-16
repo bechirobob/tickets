@@ -90,6 +90,7 @@
  display:flex;grid-row:auto;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;padding:13px;
 }
 .drop-explorer--full .discovery-grid .drop-card h3{color:#fff3e3;font-size:clamp(1rem,2.1vw,1.4rem);overflow-wrap:anywhere}
+.drop-explorer--full .discovery-grid .drop-card[data-colour-scheme] .drop-card__body > .drop-card__quip,
 .drop-explorer--full .discovery-grid .drop-card .drop-card__body :is(small,p){color:#dcced4;margin:0}
 .drop-explorer--full .discovery-grid .drop-card .drop-card__body > div{order:-1;color:#dcced4;margin:0}
 .drop-explorer--full .discovery-grid .drop-card .drop-card__schedule{order:1}

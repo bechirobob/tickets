@@ -61,6 +61,21 @@ test("the official Shuko flyer renders on both checkout steps without requesting
     const listing = page.locator(".shuko-listing");
     await expect.poll(() => resolvedImage(listing.locator(".shuko-listing__flyer > img"))).toBe(exactFlyer);
     const link = listing.getByRole("link", { name: "Tickets & Tables", exact: true });
+    if (!isolated) {
+      const catalogue = await (await request.get('/api/public/events')).json();
+      const event = catalogue.events.find((item: {slug: string}) => item.slug === 'shuko-clubhouse');
+      expect(event).toBeDefined();
+      if (Date.parse(event.startsAt) <= Date.parse(catalogue.updatedAt)) {
+        expect(event.ticketsAvailable).toBe(false);
+        await expect(link).toHaveCount(0);
+        await expect(listing).toContainText('Bookings not open');
+        await page.goto(checkoutPath);
+        await expect(page).toHaveURL(url => url.pathname === eventPath);
+        await expect.poll(() => resolvedImage(listing.locator('.shuko-listing__flyer > img'))).toBe(exactFlyer);
+        expect(paymentRequests).toEqual([]);
+        return;
+      }
+    }
     await expect(link).toHaveAttribute("href", checkoutPath);
     await link.click();
     await expect(page).toHaveURL(url => url.pathname === checkoutPath && !url.search);

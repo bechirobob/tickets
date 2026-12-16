@@ -1,8 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, expectWebsiteDiscovery } from './catalogue';
+import { eventColourScheme, eventColourSchemes } from '../../lib/event-palette';
+import { currentListing, expect, retiredOctober, test, expectWebsiteDiscovery } from './catalogue';
 test.use({ serviceWorkers: 'block' });
 
-test('mobile box office keeps a matched canvas and original inset navigation', async ({ page }, info) => {
+test('mobile box office keeps a matched canvas and original inset navigation', async ({ page, catalogue }, info) => {
   test.skip((page.viewportSize()?.width ?? 1000) > 700, 'Mobile homepage');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
@@ -25,11 +26,14 @@ test('mobile box office keeps a matched canvas and original inset navigation', a
     expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height - 12);
     expect(await dock.getByRole('link').evaluateAll(links => links.every(link => link.getBoundingClientRect().height >= 44))).toBe(true);
   }
-  await page.goto('/event/sun-chasers-labadi');
-  await expect(dock).toHaveCSS('background-color', 'rgb(255, 249, 248)');
-  await expect(dock.getByRole('link', { name: 'Home', exact: true })).toHaveCSS('color', 'rgb(113, 82, 95)');
-  await expect(dock.getByRole('link', { name: 'The Drop', exact: true })).toHaveCSS('color', 'rgb(255, 249, 248)');
-  expect(await dock.evaluate(element => getComputedStyle(element, '::before').backgroundColor)).toBe('rgb(57, 35, 46)');
+  const listing = await retiredOctober(page, catalogue) ? currentListing(catalogue, { dock: true }) : null;
+  const palette = eventColourSchemes[listing ? eventColourScheme(listing) : 'blush'];
+  const rgb = (hex: string) => 'rgb(' + hex.slice(1).match(/../g)!.map(digits => parseInt(digits, 16)).join(', ') + ')';
+  await page.goto('/event/' + (listing?.slug ?? 'sun-chasers-labadi'));
+  await expect(dock).toHaveCSS('background-color', rgb(palette.paper));
+  await expect(dock.getByRole('link', { name: 'Home', exact: true })).toHaveCSS('color', rgb(palette.muted));
+  await expect(dock.getByRole('link', { name: 'The Drop', exact: true })).toHaveCSS('color', rgb(palette.paper));
+  expect(await dock.evaluate(element => getComputedStyle(element, '::before').backgroundColor)).toBe(rgb(palette.ink));
 
   await page.goto('/organizer/submit');
   await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(40, 30, 38)');

@@ -1,5 +1,6 @@
 import type { CuratedEvent, CustomerHost } from "./customer-screen";
-import { eventTiming, findHostBySlug, type PublicHost } from "./event-experience";
+import { matchesEventWindow } from "./event-discovery";
+import { findHostBySlug, type PublicHost } from "./event-experience";
 import { guestListHostSlug, guestListSlug } from "./guest-list";
 import { isWebsiteListedEvent } from "./website-event-listings";
 
@@ -25,8 +26,17 @@ export function eventHostCredit(host: PublicHost | null, eventSlug: string): Cus
   };
 }
 
-type Night = Pick<CuratedEvent, "slug" | "startsAt" | "endsAt" | "isTestEvent">;
+type Night = Pick<CuratedEvent, "slug" | "startsAt" | "endsAt" | "eventState" | "isTestEvent">;
 
-export function hostNights<T extends Night>(events: T[], now = Date.now()) {
-  return events.filter(event => !event.isTestEvent && isWebsiteListedEvent(event) && eventTiming(event, now) !== "past");
+export function hostSchedule<T extends Night>(events: T[], now = Date.now()) {
+  const upcoming: T[] = [];
+  const past: T[] = [];
+  for (const event of events) {
+    if (event.isTestEvent || !isWebsiteListedEvent(event)
+      || event.eventState === "cancelled" || event.eventState === "postponed") continue;
+    // Use The Drop's Accra calendar for open-ended nights as well as confirmed dates.
+    if (matchesEventWindow(event, "next", now)) upcoming.push(event);
+    else if (event.startsAt && Date.parse(event.startsAt) <= now) past.push(event);
+  }
+  return { upcoming, past: past.reverse() };
 }

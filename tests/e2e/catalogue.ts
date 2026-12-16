@@ -1,6 +1,7 @@
 import { test as base, expect } from "./analytics-fixture";
 import type { PublicCatalogue } from "../../lib/public-event";
 import type { Page } from '@playwright/test';
+import { guestListSlug } from '../../lib/guest-list';
 import { isWebsiteListedEvent } from '../../lib/website-event-listings';
 import { matchesEventWindow } from '../../lib/event-discovery';
 
@@ -40,3 +41,22 @@ export const test = base.extend<{ catalogue: PublicCatalogue; eventSlug: string 
   },
 });
 export { expect };
+
+// Keep all candidate and still-published Pink Edition checks exact. A live
+// catalogue may retire the event. Its direct URL must then be a genuine 404.
+export async function retiredOctober(page: Page, catalogue: PublicCatalogue) {
+  const slug = 'sun-chasers-labadi';
+  if (!process.env.E2E_BASE_URL || catalogue.events.some(event => event.slug === slug)) return false;
+  expect(catalogue.screens?.filter(screen => screen.event.slug === slug)).toEqual([]);
+  const response = await page.goto('/event/' + slug);
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole('heading', { name: 'This link left early.', exact: true })).toBeVisible();
+  return true;
+}
+
+export function currentListing(catalogue: PublicCatalogue, { dock = false } = {}) {
+  const event = nextWebsiteEvents(catalogue, Date.parse(catalogue.updatedAt)).find(item =>
+    item.slug !== 'shuko-clubhouse' && (!dock || item.slug !== guestListSlug));
+  expect(event, 'A current public event is needed for the live presentation check').toBeDefined();
+  return event!;
+}

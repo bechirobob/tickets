@@ -1646,7 +1646,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 }
 
 @media (max-width: 900px) {
-  .help-centre__intro { grid-template-columns: 1fr; }
+  .help-page .help-centre__intro { grid-template-columns: minmax(0, 1fr); }
   .help-centre__intro > p:last-of-type { max-width: 620px; grid-column: 1; grid-row: auto; }
   .help-frequent { grid-template-columns: 1fr; gap: 22px; }
   .help-contact { grid-template-columns: 1fr; gap: 30px; }

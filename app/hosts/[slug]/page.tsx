@@ -9,7 +9,7 @@ import { ArrowUpRight, CalendarDays, Instagram } from "lucide-react";
 import { notFound } from "next/navigation";
 import MemberActions from "../../member-actions";
 import { getPublicEvents } from "../../events";
-import { hostNights, siteHost } from "../../../lib/site-host";
+import { hostSchedule, siteHost } from "../../../lib/site-host";
 import "../hosts.css";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +32,7 @@ export default async function HostPage({ params }: { params: Promise<{ slug: str
   const { env } = await import("cloudflare:workers");
   const host = await siteHost(env.DB, slug);
   if (!host) notFound();
-  const events = hostNights(await getPublicEvents());
+  const { upcoming: events, past } = hostSchedule(await getPublicEvents());
   return <main className="host-page hosts-box-office">
     <BoxOfficeHeader />
     <div className="hosts-box-office__content">
@@ -64,6 +64,15 @@ export default async function HostPage({ params }: { params: Promise<{ slug: str
           <ActionLink href="/events" variant="secondary" icon={<CalendarDays size={17} />}>Browse events</ActionLink>
         </div>
       </section>
+      {past.length > 0 && <section className="host-events" aria-labelledby="past-nights-heading">
+        <header><h2 id="past-nights-heading">Past events</h2></header>
+        <div>{past.map(event => <article key={event.slug}>
+          <img src={event.image} alt="" loading="lazy" />
+          <div><span>{event.fullDate} · {event.area}</span><h3>{event.title}</h3>
+            <Link href={`/event/${event.slug}`}>View event <ArrowUpRight size={14} /></Link>
+          </div>
+        </article>)}</div>
+      </section>}
     </div>
     <BoxOfficeFooter />
   </main>;

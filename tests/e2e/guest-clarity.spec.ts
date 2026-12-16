@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect } from './catalogue';
+import { test, expect, retiredOctober } from './catalogue';
 
 // Every simulated mutation is intercepted; these journeys never send guest data.
 test.use({ serviceWorkers: 'block' });
@@ -62,6 +62,17 @@ test('registration drafts survive close and back without carrying consent or sub
 });
 
 test('the confirmed Pink Edition keeps its host and removes performer details', async ({ page, catalogue }) => {
+  if (await retiredOctober(page, catalogue)) {
+    for (const screen of catalogue.screens!) {
+      expect(screen.host?.slug).toBe('kofi-bills');
+      expect(screen.hosts?.map(host => host.slug)).toEqual(['kofi-bills']);
+      await page.goto('/event/' + screen.event.slug);
+      await expect(page.locator('.event-host')).toHaveCount(1);
+      await expect(page.locator('.event-host a')).toHaveAttribute('href', '/hosts/kofi-bills');
+      await expect(page.getByText('Special Guest DJ', {exact:true})).toHaveCount(0);
+    }
+    return;
+  }
   const guestList=catalogue.screens?.find(screen => screen.event.slug === 'sun-chasers-labadi');
   expect(guestList?.event.image).toBe('/events/on-the-guest-list-20261025.webp');
   await page.goto('/event/sun-chasers-labadi');
