@@ -183,6 +183,16 @@ class StandbyBoundaryTests(unittest.TestCase):
         self.assertTrue(self.outcome(**(options | dict(before=head, head=drift))))
 
 
+    def test_host_calendar_defers_only_the_exact_snapshot(self):
+        trusted, snapshot, head = self.canvas_fixture(boundary.CALENDAR_CONTROLS)
+        options = dict(before=trusted, head=head, controls=boundary.CALENDAR_CONTROLS,
+                       base=self.head, base_tree=self.rev_tree(self.head),
+                       snapshot=snapshot, snapshot_tree=self.rev_tree(snapshot))
+        self.assertFalse(self.outcome(**options))
+        self.put('lib/site-host.ts', 'unreviewed host override')
+        with self.assertRaises(boundary.BoundaryError):
+            self.outcome(**(options | dict(head=self.commit('extra host changes'))))
+
     def test_exact_canvas_push_defers_then_later_unrelated_main_allows(self):
         trusted, snapshot, head = self.canvas_fixture()
         self.assertEqual(self.classify_canvas(trusted, snapshot, head), (0, 'allow_cloudflare=false\n'))

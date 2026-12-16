@@ -245,22 +245,22 @@ class YorkewayStagedInventoryTests(unittest.TestCase):
                 if operator in (controls.SHUKO_FLYER_OPERATOR_BLOB, controls.GUEST_LIST_OPERATOR_BLOB,
                                 controls.SEEV_WEBHOOK_OPERATOR_BLOB, controls.GUEST_LIST_VISUAL_OPERATOR_BLOB,
                                 controls.TABLE_PAYMENT_OPERATOR_BLOB, controls.VIP_PRESENTATION_OPERATOR_BLOB,
-                                controls.DECEMBER_OPERATOR_BLOB, *controls.SEEV_FIXTURE_BY_OPERATOR):
+                                controls.DECEMBER_OPERATOR_BLOB, controls.CALENDAR_OPERATOR_BLOB, *controls.SEEV_FIXTURE_BY_OPERATOR):
                     names = set(controls.SHUKO_FLYER_ARCHIVE_PINS) | {'ops/vps/test_code_release.py'}
                     if operator in (controls.SEEV_WEBHOOK_OPERATOR_BLOB, controls.GUEST_LIST_VISUAL_OPERATOR_BLOB,
                                     controls.TABLE_PAYMENT_OPERATOR_BLOB, controls.VIP_PRESENTATION_OPERATOR_BLOB,
-                                    controls.DECEMBER_OPERATOR_BLOB):
+                                    controls.DECEMBER_OPERATOR_BLOB, controls.CALENDAR_OPERATOR_BLOB):
                         names.update(controls.SEEV_WEBHOOK_STAGED_PINS)
                     if operator in (controls.GUEST_LIST_VISUAL_OPERATOR_BLOB, controls.TABLE_PAYMENT_OPERATOR_BLOB,
                                     controls.VIP_PRESENTATION_OPERATOR_BLOB,
-                                    controls.DECEMBER_OPERATOR_BLOB):
+                                    controls.DECEMBER_OPERATOR_BLOB, controls.CALENDAR_OPERATOR_BLOB):
                         names.update(controls.GUEST_LIST_VISUAL_STAGED_PINS)
                     if operator in (controls.TABLE_PAYMENT_OPERATOR_BLOB, controls.VIP_PRESENTATION_OPERATOR_BLOB,
-                                    controls.DECEMBER_OPERATOR_BLOB):
+                                    controls.DECEMBER_OPERATOR_BLOB, controls.CALENDAR_OPERATOR_BLOB):
                         names.update(controls.TABLE_PAYMENT_STAGED_PINS)
-                    if operator in (controls.VIP_PRESENTATION_OPERATOR_BLOB, controls.DECEMBER_OPERATOR_BLOB):
+                    if operator in (controls.VIP_PRESENTATION_OPERATOR_BLOB, controls.DECEMBER_OPERATOR_BLOB, controls.CALENDAR_OPERATOR_BLOB):
                         names.update(controls.VIP_PRESENTATION_STAGED_PINS)
-                    if operator == controls.DECEMBER_OPERATOR_BLOB:
+                    if operator in (controls.DECEMBER_OPERATOR_BLOB, controls.CALENDAR_OPERATOR_BLOB):
                         names.update(controls.DECEMBER_TEST_PINS)
                 else:
                     names = (set(controls.DOWNLOAD_RETRY_STAGED_BASE) | controls.DOWNLOAD_RETRY_STAGED_ADDITIONS
@@ -512,22 +512,22 @@ class OwnerPushStagedInventoryTests(unittest.TestCase):
                 if operator in (controls.SHUKO_FLYER_OPERATOR_BLOB, controls.GUEST_LIST_OPERATOR_BLOB,
                                 controls.SEEV_WEBHOOK_OPERATOR_BLOB, controls.GUEST_LIST_VISUAL_OPERATOR_BLOB,
                                 controls.TABLE_PAYMENT_OPERATOR_BLOB, controls.VIP_PRESENTATION_OPERATOR_BLOB,
-                                controls.DECEMBER_OPERATOR_BLOB, *controls.SEEV_FIXTURE_BY_OPERATOR):
+                                controls.DECEMBER_OPERATOR_BLOB, controls.CALENDAR_OPERATOR_BLOB, *controls.SEEV_FIXTURE_BY_OPERATOR):
                     names = set(controls.SHUKO_FLYER_ARCHIVE_PINS) | {'ops/vps/test_code_release.py'}
                     if operator in (controls.SEEV_WEBHOOK_OPERATOR_BLOB, controls.GUEST_LIST_VISUAL_OPERATOR_BLOB,
                                     controls.TABLE_PAYMENT_OPERATOR_BLOB, controls.VIP_PRESENTATION_OPERATOR_BLOB,
-                                    controls.DECEMBER_OPERATOR_BLOB):
+                                    controls.DECEMBER_OPERATOR_BLOB, controls.CALENDAR_OPERATOR_BLOB):
                         names.update(controls.SEEV_WEBHOOK_STAGED_PINS)
                     if operator in (controls.GUEST_LIST_VISUAL_OPERATOR_BLOB, controls.TABLE_PAYMENT_OPERATOR_BLOB,
                                     controls.VIP_PRESENTATION_OPERATOR_BLOB,
-                                    controls.DECEMBER_OPERATOR_BLOB):
+                                    controls.DECEMBER_OPERATOR_BLOB, controls.CALENDAR_OPERATOR_BLOB):
                         names.update(controls.GUEST_LIST_VISUAL_STAGED_PINS)
                     if operator in (controls.TABLE_PAYMENT_OPERATOR_BLOB, controls.VIP_PRESENTATION_OPERATOR_BLOB,
-                                    controls.DECEMBER_OPERATOR_BLOB):
+                                    controls.DECEMBER_OPERATOR_BLOB, controls.CALENDAR_OPERATOR_BLOB):
                         names.update(controls.TABLE_PAYMENT_STAGED_PINS)
-                    if operator in (controls.VIP_PRESENTATION_OPERATOR_BLOB, controls.DECEMBER_OPERATOR_BLOB):
+                    if operator in (controls.VIP_PRESENTATION_OPERATOR_BLOB, controls.DECEMBER_OPERATOR_BLOB, controls.CALENDAR_OPERATOR_BLOB):
                         names.update(controls.VIP_PRESENTATION_STAGED_PINS)
-                    if operator == controls.DECEMBER_OPERATOR_BLOB:
+                    if operator in (controls.DECEMBER_OPERATOR_BLOB, controls.CALENDAR_OPERATOR_BLOB):
                         names.update(controls.DECEMBER_TEST_PINS)
                 else:
                     names = (set(controls.DOWNLOAD_RETRY_STAGED_BASE) | controls.DOWNLOAD_RETRY_STAGED_ADDITIONS
