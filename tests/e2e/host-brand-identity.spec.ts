@@ -1,7 +1,23 @@
-import { test, expect, type Page } from './analytics-fixture';
+import { test, expect, retiredOctober, nextWebsiteEvents } from './catalogue';
+import type { Page } from '@playwright/test';
+import type { PublicCatalogue } from '../../lib/public-event';
 import AxeBuilder from '@axe-core/playwright';
 import { writeFile } from 'node:fs/promises';
 import type { Locator } from '@playwright/test';
+
+async function visitBrandedEvent(page: Page, catalogue: PublicCatalogue) {
+  if (!await retiredOctober(page, catalogue)) {
+    await page.goto('/event/sun-chasers-labadi');
+    return null;
+  }
+  const upcoming = nextWebsiteEvents(catalogue, Date.parse(catalogue.updatedAt));
+  const listing = upcoming.find(event => catalogue.screens?.some(screen =>
+    screen.event.slug === event.slug && screen.host?.brandName === 'The Yorke Way'));
+  expect(listing, 'A current branded listing is required').toBeDefined();
+  await page.goto('/event/' + listing!.slug);
+  await expect(page.getByRole('heading', { level: 1, name: listing!.title, exact: true })).toBeVisible();
+  return listing!;
+}
 
 async function readyPortrait(page: Page, selector: string) {
   const portrait = page.locator(selector);
@@ -146,8 +162,8 @@ test('The Yorke Way signature preserves Kofi’s personal profile and source art
   await page.screenshot({ path: test.info().outputPath('yorke-profile.png'), fullPage: true, scale: 'css' });
 });
 
-test('linked event gives the host a subordinate brand credit without replacing organizer or poster', async ({ page }) => {
-  await page.goto('/event/sun-chasers-labadi');
+test('linked event gives the host a subordinate brand credit without replacing organizer or poster', async ({ page, catalogue }) => {
+  const listing = await visitBrandedEvent(page, catalogue);
   const host = page.locator('.event-host').filter({ has: page.getByRole('heading', { name: 'Kofi Bills', exact: true }) });
   await expect(host.locator('.host-brand-eyebrow')).toHaveText('The Yorke Way');
   await readyPortrait(page, '.event-host .host-portrait');
@@ -155,8 +171,9 @@ test('linked event gives the host a subordinate brand credit without replacing o
   await expectHostButton(host);
   await expect(host.locator('.host-brand-eyebrow')).toHaveCSS('text-transform', 'none');
   await expect(host.getByRole('link', { name: 'View Host', exact: true })).toHaveAttribute('href', '/hosts/kofi-bills');
-  await expect(page.locator('.event-detail-poster img')).toHaveAttribute('src', /on-the-guest-list/);
-  await expect(page.locator('.event-detail-story')).toContainText('Club House Inc');
+  await expect(page.locator('.event-detail-poster img')).toHaveAttribute('src', listing?.image ?? /on-the-guest-list/);
+  if (listing) await expect(page.locator('.event-detail-story')).toContainText(listing.lineup);
+  else await expect(page.locator('.event-detail-story')).toContainText('Club House Inc');
   expect((await new AxeBuilder({ page }).include('.event-host').analyze()).violations).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   await expect(page.getByTestId('brand-arrival'), 'Target screenshot must not capture the opening scene').toBeHidden();
@@ -168,7 +185,7 @@ test('linked event gives the host a subordinate brand credit without replacing o
   await expect(page.locator('.host-ticket--profile .host-ticket__copy > .hosts-box-office__label')).toHaveText('The Yorke Way');
 });
 
-test('the portrait seal and brand hierarchy stay contained on a 320px phone', async ({ page }) => {
+test('the portrait seal and brand hierarchy stay contained on a 320px phone', async ({ page, catalogue }) => {
   test.skip(test.info().project.name === 'desktop-chromium', 'Narrow phone evidence uses the phone browser context.');
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/hosts/kofi-bills');
@@ -198,7 +215,7 @@ test('the portrait seal and brand hierarchy stay contained on a 320px phone', as
   await expect(page).toHaveURL(/\/events$/);
   // Client navigation updates the URL before its destination has rendered.
   await expect(page.getByRole('heading', { name: 'The Drop', exact: true })).toBeVisible();
-  await page.goto('/event/sun-chasers-labadi');
+  await visitBrandedEvent(page, catalogue);
   await expect(page.locator('.event-host .host-brand-eyebrow')).toHaveText('The Yorke Way');
   await readyPortrait(page, '.event-host .host-portrait');
   await expect(page.locator('.event-host .host-portrait__seal')).toBeVisible();

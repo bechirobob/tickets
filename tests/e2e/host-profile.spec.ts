@@ -1,4 +1,4 @@
-import {test,expect} from './analytics-fixture';
+import {test,expect,retiredOctober,nextWebsiteEvents} from './catalogue';
 import AxeBuilder from '@axe-core/playwright';
 
 test('Kofi Bills profile shows the portrait, public socials without the temporarily unlisted event',async({page,hasTouch})=>{
@@ -35,11 +35,20 @@ test('Kofi Bills profile shows the portrait, public socials without the temporar
   await page.screenshot({path:`test-results/kofi-bills-${test.info().project.name}.png`,fullPage:true});
 });
 
-test('confirmed October RSVP respects its opening and avoids paid checkout',async({page})=>{
+test('confirmed October RSVP respects its opening and avoids paid checkout',async({page,catalogue})=>{
   // Registration fixture suites deliberately change this event to interest-only.
   test.skip(Boolean(test.info().config.configFile?.match(/registration|seev|operations/)),'Public migration state only.');
-  const catalogue=await (await page.request.get('/api/public/events')).json();
+  if (await retiredOctober(page, catalogue)) {
+    await page.goto('/hosts/kofi-bills');
+    const upcoming = nextWebsiteEvents(catalogue, Date.parse(catalogue.updatedAt));
+    const links = page.getByRole('region', { name: 'Next on the list' }).locator('article a');
+    await expect(links).toHaveCount(upcoming.length);
+    expect(await links.evaluateAll(anchors => anchors.map(a => a.getAttribute('href'))))
+      .toEqual(upcoming.map(e => '/event/' + e.slug));
+    return;
+  }
   const event=catalogue.events.find((event:{slug:string})=>event.slug==='sun-chasers-labadi');
+  if (!event?.startsAt) throw new Error('Published October RSVP must retain its confirmed date');
   expect(event.startsAt).toBe('2026-10-25T14:00:00.000Z');
   expect(event.scheduleStatus).toBe('confirmed');
   // The historical migration has three states, not only unopened/open. Use

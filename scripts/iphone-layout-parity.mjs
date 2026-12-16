@@ -6,13 +6,17 @@ export const websiteDiscoveryContract = Object.freeze({
   routes: Object.freeze(['/', '/events']),
 });
 
-export function websiteDiscoveryCatalogue(catalogue) {
+export function websiteDiscoveryCatalogue(catalogue, { live = false } = {}) {
   const { slug } = websiteDiscoveryContract;
   const events = catalogue.events;
   const screens = catalogue.screens;
+  // The candidate fixture must still contain the excluded event. Production
+  // may retire it entirely, in which case the native and web lists must agree.
+  const expected = live && Array.isArray(events) && !events.some(event => event.slug === slug) ? 0 : 1;
   if (!Array.isArray(events) || !Array.isArray(screens) ||
-    events.filter(event => event.slug === slug).length !== 1 ||
-    screens.filter(screen => screen.event.slug === slug).length !== 1 ||
+    events.filter(event => event.slug === slug).length !== expected ||
+    screens.filter(screen => screen.event.slug === slug).length !== expected ||
+    new Set(events.map(event => event.slug)).size !== events.length ||
     JSON.stringify(events.map(event => event.slug)) !== JSON.stringify(screens.map(screen => screen.event.slug))) {
     throw new Error('Native catalogue must retain the excluded event and all corresponding direct screens');
   }
@@ -38,7 +42,8 @@ export async function readDiscoveryEvidence(page, title) {
     activeSlug: document.querySelector('[data-active-night]')?.getAttribute('data-active-night') ?? null,
     excludedLinks: [...document.querySelectorAll('main a[href]')].map(link => new URL(link.href).pathname)
       .filter(pathname => pathname.split('/').includes(slug)),
-    excludedTitlePresent: document.querySelector('main')?.textContent.includes(title) ?? null,
+    excludedTitlePresent: title === null && document.querySelector('main') ? false
+      : document.querySelector('main')?.textContent.includes(title) ?? null,
   }), { slug: websiteDiscoveryContract.slug, title });
 }
 

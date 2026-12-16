@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { GET } from '../app/api/public/events/route';
 import { findEventHosts, findHostBySlug, findPrimaryHost, listEventHosts, listHostEventSlugs } from '../lib/event-experience';
-import { hostNights, siteHost, eventHostCredit } from '../lib/site-host';
+import { hostSchedule, siteHost, eventHostCredit } from '../lib/site-host';
 import { guestListSlug } from '../lib/guest-list';
 import type { CustomerEventScreen } from '../lib/customer-screen';
 import type { PublicCatalogue } from '../lib/public-event';
@@ -167,12 +167,16 @@ describe('public brand projection', () => {
   });
 
   it('counts and links both Guest List nights and future listings, excluding hidden inventory', () => {
-    const event = { startsAt: '2027-01-02T14:00:00Z', endsAt: '2027-01-02T21:00:00Z', isTestEvent: false };
+    const event = { eventState: 'on_sale' as const, startsAt: '2027-01-02T14:00:00Z', endsAt: '2027-01-02T21:00:00Z', isTestEvent: false };
     const first = { ...event, slug: guestListSlug };
     const second = { ...event, slug: 'on-the-guest-list-f349b', startsAt: '2027-01-10T14:00:00Z', endsAt: '2027-01-10T21:00:00Z' };
     const third = { ...event, slug: 'future', startsAt: null, endsAt: null };
     const catalogue = [first, second, third, { ...first, slug: 'sun-chasers-labadi' }, { ...first, slug: 'test', isTestEvent: true }];
-    expect(hostNights(catalogue, Date.parse('2026-12-16'))).toEqual([first, second, third]);
-    expect(hostNights(catalogue, Date.parse('2027-01-03'))).toEqual([second, third]);
+    const openEnded = { ...event, slug: 'shuko-clubhouse', startsAt: '2026-12-05T21:00:00Z', endsAt: null };
+    const records = [openEnded, ...catalogue, { ...first, slug: 'cancelled', eventState: 'cancelled' as const },
+      { ...first, slug: 'postponed', eventState: 'postponed' as const }];
+    expect(hostSchedule(records, Date.parse('2026-12-05T23:59:59Z')).upcoming).toContain(openEnded);
+    expect(hostSchedule(records, Date.parse('2026-12-06T00:00:00Z'))).toEqual({ upcoming: [first, second, third], past: [openEnded] });
+    expect(hostSchedule(records, Date.parse('2027-01-02T21:00:00Z'))).toEqual({ upcoming: [second, third], past: [first, openEnded] });
   });
 });
