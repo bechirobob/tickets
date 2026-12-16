@@ -5525,6 +5525,64 @@ def verify_calendar_source(source, changed):
             'Host calendar must use exactly the reviewed controls and application.')
 
 
+ROOM_DROP_BASE = 'd1c2c04d0bcba5b28c74d350208b7caf82312c3a'
+ROOM_DROP_BASE_TREE = 'a912b5e91cc3697185cd66bce0b1e0f18c7db4ea'
+ROOM_DROP_SNAPSHOT = '84f3daeb46c0cf1903d5fc92e8fde2ea94fc0482'
+ROOM_DROP_TREE = '06fa4b2ab97ce1ee9302a696ea591d50c04616ad'
+ROOM_DROP_CONTROLS = DECEMBER_CONTROLS
+ROOM_DROP_PREVIEW = 'c8439e1f0dfc66f660284632d9fae4282125fd64'
+ROOM_DROP_PREVIEW_TREE = 'f552f5f1f52954c72211a0ad7b9b0cafaebaff39'
+ROOM_DROP_BRANCH = 'release/tickets-room-shuko-20261216'
+ROOM_DROP_APP = frozenset({
+    'app/active-night-experience.tsx',
+    'app/api/payments/initialize/route.ts',
+    'app/api/registrations/route.ts',
+    'app/box-office-footer.tsx',
+    'app/box-office-home.css',
+    'app/event/[slug]/event-screen.tsx',
+    'app/events.ts',
+    'app/home-room.css',
+    'app/home-screen.tsx',
+    'app/registration-form.tsx',
+    'app/room-demo.css',
+    'app/room-preview-carousel.tsx',
+    'app/rsvp/[slug]/page.tsx',
+    'lib/event-pricing.ts',
+    'lib/registrations.ts',
+    'lib/shuko-launch.ts',
+    'public/events/shuko-clubhouse-2000s-night.webp',
+    'styles/customer.css',
+    'tests/e2e/room-demo.spec.ts',
+    'tests/mobile-ui.test.mjs',
+    'tests/payment-selection.test.ts',
+    'tests/registration-readiness.test.mjs',
+    'tests/room-demo-lifecycle.test.mjs',
+})
+ROOM_DROP_PATHS = ROOM_DROP_APP | ROOM_DROP_CONTROLS
+
+
+def verify_room_drop_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', ROOM_DROP_BASE + '^{tree}') == ROOM_DROP_BASE_TREE
+            and git('rev-parse', ROOM_DROP_PREVIEW + '^{tree}') == ROOM_DROP_PREVIEW_TREE
+            and git('rev-parse', ROOM_DROP_SNAPSHOT + '^{tree}') == ROOM_DROP_TREE
+            and git('rev-list', '--parents', '-n', '1', ROOM_DROP_SNAPSHOT).split() ==
+                [ROOM_DROP_SNAPSHOT, ROOM_DROP_PREVIEW]
+            and git('rev-list', '--parents', '-n', '1', ROOM_DROP_PREVIEW).split() ==
+                [ROOM_DROP_PREVIEW, ROOM_DROP_BASE],
+            'Room preview or Shuko snapshot differs from review.')
+    for base, head, paths in ((ROOM_DROP_BASE, trusted, ROOM_DROP_CONTROLS),
+                              (ROOM_DROP_BASE, ROOM_DROP_SNAPSHOT, ROOM_DROP_APP),
+                              (ROOM_DROP_SNAPSHOT, source, ROOM_DROP_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'Room and Shuko review scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(ROOM_DROP_CONTROLS))
+            and sorted(changed) == sorted(ROOM_DROP_PATHS) and not migration_plan(changed),
+            'Room and Shuko must use exactly the reviewed controls and application.')
+
+
 def verify_december_paths(paths):
     require(len(paths) == 95 and len(set(paths)) == len(paths)
             and not migration_plan(paths)
@@ -5555,6 +5613,10 @@ def verify_december_source(source, changed):
 
 
 def verify_december_browser(expected, lane, *, parallel):
+    if expected == ROOM_DROP_BASE or lane.get('head_branch') == ROOM_DROP_BRANCH:
+        require(expected == ROOM_DROP_BASE and lane.get('head_branch') == ROOM_DROP_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'Room and Shuko requires its own manually dispatched parallel verification.')
     if expected == CALENDAR_BASE or lane.get('head_branch') == CALENDAR_BRANCH:
         require(expected == CALENDAR_BASE and lane.get('head_branch') == CALENDAR_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -5570,7 +5632,10 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
     verify_december_browser(expected, lane, parallel=(
         lane.get('schema') == 'tickets-parallel-candidate/v2'
         and lane.get('workflow_blob') == '9437b186644e1b44820fd7ae02bd4a129b97269a'))
-    if expected == CALENDAR_BASE:
+    if expected == ROOM_DROP_BASE:
+        require(sorted(proof['changedFiles']) == sorted(ROOM_DROP_PATHS)
+                and not migration_plan(proof['changedFiles']), 'Room and Shuko file inventory differs.')
+    elif expected == CALENDAR_BASE:
         require(sorted(proof['changedFiles']) == sorted(CALENDAR_PATHS)
                 and not migration_plan(proof['changedFiles']), 'Host calendar file inventory differs.')
     elif expected == DECEMBER_LIVE:
@@ -5604,6 +5669,9 @@ def vetted_changes(expected, source, *, guest_list=False):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if expected == ROOM_DROP_BASE:
+        verify_room_drop_source(source, changed)
+        return changed
     if expected == CALENDAR_BASE:
         verify_calendar_source(source, changed)
         return changed
@@ -5948,7 +6016,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
