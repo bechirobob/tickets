@@ -14,8 +14,10 @@ test.beforeEach(async ({ page }) => {
 test('shared Home, Drop, full posters and menu use the website destinations', async ({ page }, info) => {
   await page.goto('/');
   await expect(page.locator('.night-home')).toBeVisible();
-  await expect(page.locator('.payment-footer__crypto')).toHaveText('CryptoUSDC through SeevPlus');
-  await expect(page.locator('.payment-footer')).not.toContainText('Coming soon');
+  const payments = page.getByRole('region', { name: 'Payments', exact: true });
+  await expect(payments.getByRole('img', { name: 'MTN MoMo' })).toBeVisible();
+  await expect(payments.getByRole('img', { name: 'Visa', exact: true })).toBeVisible();
+  await expect(payments).not.toContainText(/Crypto|USDC|Coming soon/i);
   const dock = page.getByRole('navigation', { name: 'Customer navigation' });
   await expect(dock.getByRole('link')).toHaveText(['Home', 'The Drop', 'My Nights']);
   await dock.getByRole('link', { name: 'The Drop', exact: true }).click();

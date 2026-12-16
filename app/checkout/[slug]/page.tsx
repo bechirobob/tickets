@@ -1,7 +1,8 @@
 import { installmentSettings } from "../../../lib/installment-settings";
-import { paystackAvailable } from "../../../lib/paystack-environment";
+import { openTableBalanceDeadline } from "../../../lib/event-table-payment-policy";
+import { paystackAvailable, paystackMobileMoneyAllowed } from "../../../lib/paystack-environment";
 import { registrationSettings, registrationsOpen } from "../../../lib/registrations";
-import { seevAvailable } from "../../../lib/seevplus";
+import { seevAvailable, seevCryptoAvailable } from "../../../lib/seevplus";
 import CheckoutForm from "./checkout-form";
 import { notFound, redirect } from "next/navigation";
 import { findCuratedEvent } from "../../events";
@@ -16,8 +17,12 @@ export default async function CheckoutPage({ params }: { params: Promise<{ slug:
   if (!registration || registration.mode !== "paid" || !registrationsOpen(registration)) redirect(`/event/${slug}`);
   if (!event.ticketTiers.some((tier) => tier.status === "available")) redirect(`/event/${slug}`);
   const { env } = await import("cloudflare:workers");
-  const installment=await installmentSettings(env.DB,slug);
-  const seevOn = slug !== "shuko-clubhouse" && seevAvailable(env, event.isTestEvent);
+  const paystackOnly = slug === "shuko-clubhouse";
+  const installment = paystackOnly ? null : await installmentSettings(env.DB,slug);
+  const seevOn = !paystackOnly && seevAvailable(env, event.isTestEvent);
   const paystackOn = paystackAvailable(env, event.isTestEvent);
-  return <CheckoutForm installmentStepMinor={installment?.stepMinor} tableDepositsEnabled={seevOn} paystackEnabled={paystackOn} paystackMobileMoneyEnabled={paystackOn && !seevOn} seevEnabled={seevOn} seevCryptoEnabled={false} slug={slug} event={event} feeBasisPoints={await resolveBookingFee(slug)} />;
+  const tableDepositsEnabled = seevOn && Boolean(openTableBalanceDeadline(event.startsAt));
+  const testCryptoOn = env.ENVIRONMENT === 'test' && !paystackOnly && seevCryptoAvailable(env, event.isTestEvent);
+  const paystackMoMoOn = paystackOn && !seevOn && (paystackOnly || paystackMobileMoneyAllowed(env, event.isTestEvent));
+  return <CheckoutForm installmentStepMinor={installment?.stepMinor} tableDepositsEnabled={tableDepositsEnabled} paystackEnabled={paystackOn} paystackMobileMoneyEnabled={paystackMoMoOn} seevEnabled={seevOn} seevCryptoEnabled={testCryptoOn} slug={slug} event={event} feeBasisPoints={await resolveBookingFee(slug)} />;
 }

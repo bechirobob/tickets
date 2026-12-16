@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes, pbkdf2Sync } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { vipTableBrowserFixture } from './vip-table-browser-fixture.mjs';
 // No remote option: all identities and bookings are isolated in local D1.
 const stamp = new Date().toISOString();
 const password = `Audit9!${randomBytes(20).toString('hex')}`;
@@ -12,7 +13,13 @@ const organizerToken=randomBytes(32).toString('base64url'), registrationToken=ra
 const email = 'operations-audit@example.com';
 const start = new Date(Date.now() + 7 * 86400000).toISOString();
 const end = new Date(Date.now() + 8 * 86400000).toISOString();
+const vipOrganizerToken = randomBytes(32).toString('base64url');
 const sql = `
+${vipTableBrowserFixture({ start, end, stamp })}
+INSERT OR REPLACE INTO staff_accounts(id,normalized_email,display_name,role,password_hash,password_salt,password_iterations,must_change_password,status,password_changed_at,created_at,created_by,updated_at)
+VALUES('vip-browser-host','vip-browser-host@example.com','VIP Fixture Host','organizer','test','test',1,0,'active','${stamp}','${stamp}','fixture','${stamp}');
+INSERT OR REPLACE INTO staff_sessions(id,account_id,token_hash,expires_at,created_at,last_seen_at) VALUES('vip-browser-host-session','vip-browser-host','${digest(vipOrganizerToken)}','${new Date(Date.now()+3600000).toISOString()}','${stamp}','${stamp}');
+INSERT OR REPLACE INTO staff_event_assignments(account_id,event_slug,assigned_by,assigned_at) VALUES('vip-browser-host','vip-table-browser','operations-audit','${stamp}');
 DELETE FROM host_applications WHERE id='host-onboarding-fixture';
 INSERT INTO host_applications(id,email,brand_name,contact_name,phone,social_url,about,status,email_verified_at,policy_versions,accepted_at,created_at,updated_at)
 VALUES('host-onboarding-fixture','host-onboarding-fixture@example.com','Host onboarding fixture','Host fixture','233240000000','https://example.com','Local test only','pending','${stamp}','[]','${stamp}','${stamp}','${stamp}');
@@ -49,4 +56,4 @@ INSERT OR REPLACE INTO support_messages (id, case_id, author_type, author_id, bo
 mkdirSync('.wrangler', { recursive: true });
 writeFileSync('.wrangler/operations-fixture.sql', sql, { mode: 0o600 });
 execFileSync('npx', ['wrangler','d1','execute','DB','--local','--persist-to','.wrangler/state','--file','.wrangler/operations-fixture.sql'], { stdio: 'inherit' });
-writeFileSync('.wrangler/operations-fixture.json', JSON.stringify({ email, password, token, organizerToken, registrationToken }), { mode: 0o600 });
+writeFileSync('.wrangler/operations-fixture.json', JSON.stringify({ email, password, token, organizerToken, registrationToken, vipOrganizerToken }), { mode: 0o600 });

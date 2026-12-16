@@ -182,6 +182,13 @@
   border-bottom: 1px solid var(--event-stage-rule);
 }
 .editorial-event .event-editorial-option > strong { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.editorial-event .compact-ticket-panel .event-editorial-option--vip { align-items: center; }
+.event-editorial-option--vip > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.event-editorial-vip-price { flex-shrink: 0; text-align: end; }
+.event-editorial-vip-price strong { font-variant-numeric: tabular-nums; }
+.event-editorial-options .vip-table-perks { font-size: .87rem; }
+.event-editorial-options .vip-table-perks summary { cursor: pointer; min-height: 44px; padding-block: 11px; }
+.event-editorial-options .vip-table-perks p { margin: 0 0 9px; color: var(--event-muted); }
 
 /* The original Shuko identity supplies the artwork and marks inside the common stage. */
 @font-face {
