@@ -4417,9 +4417,9 @@ CALENDAR_TEST_PINS = {name: ('100644', blob) for name, blob in {
 CALENDAR_OPERATOR_BLOB = CALENDAR_TEST_PINS['ops/vps/code-release.py'][1]
 
 ROOM_DROP_TEST_PINS = {name: ('100644', blob) for name, blob in {
-    'ops/vps/code-release.py': '065a83c02e8695a76e1e6ad9d9147be1eb3fc36f',
-    'ops/vps/box_office_standby_boundary.py': '2e9e47383c72fdf055be1c7aa715530bc38a60f4',
-    'ops/vps/test_box_office_standby_boundary.py': '2aa4e33acff3e94d9bb522544987f53e1b1c22f3',
+    'ops/vps/code-release.py': 'df6414d71f921f78dab78d30a38e5ac1dde4a10d',
+    'ops/vps/box_office_standby_boundary.py': 'f8bc1c3e05d87cbbbf0f0a9a9dfc48e95efce777',
+    'ops/vps/test_box_office_standby_boundary.py': 'e495f06e6bf4a55f6f0131389c429e8f577ccd96',
     'ops/vps/test_yorkeway_release.py': '15b0c7d0f7e19d276c1719e24e33ecf67cbb9192',
 }.items()}
 ROOM_DROP_OPERATOR_BLOB = ROOM_DROP_TEST_PINS['ops/vps/code-release.py'][1]
@@ -4497,6 +4497,9 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
             if manifest not in expected:
                 patched = flyer_fixture_tree(root, release.ROOM_VITE_SNAPSHOT, release.ROOM_VITE_TREE)
                 expected += ({**patched, **controls},)
+            if manifest not in expected:
+                final = flyer_fixture_tree(root, release.ROOM_RETURN_SNAPSHOT, release.ROOM_RETURN_TREE)
+                expected += ({**final, **controls},)
         elif calendar_controls:
             prior = flyer_fixture_tree(root, release.CALENDAR_BASE, release.CALENDAR_BASE_TREE)
             controls = {**CALENDAR_TEST_PINS, test_path: pin}
@@ -18989,13 +18992,17 @@ class RoomDropReleaseTests(unittest.TestCase):
         application = '\n'.join(sorted(release.ROOM_DROP_APP))
         patched, prior = release.ROOM_VITE_SNAPSHOT, release.ROOM_VITE_BASE
         verified = [release.ROOM_DROP_BASE_TREE, release.ROOM_DROP_PREVIEW_TREE, release.ROOM_DROP_TREE,
-                    release.ROOM_VITE_BASE_TREE, release.ROOM_VITE_TREE, patched + ' ' + release.ROOM_VITE_PACKAGES,
+                    release.ROOM_VITE_BASE_TREE, release.ROOM_VITE_TREE,
+                    release.ROOM_RETURN_BASE_TREE, release.ROOM_RETURN_TREE,
+                    release.ROOM_RETURN_SNAPSHOT + ' ' + release.ROOM_RETURN_BASE, patched + ' ' + release.ROOM_VITE_PACKAGES,
                     release.ROOM_VITE_PACKAGES + ' ' + prior, 'app/home-room.css',
                     snapshot + ' ' + release.ROOM_DROP_INITIAL, 'app/registration-form.tsx',
                     release.ROOM_DROP_INITIAL + ' ' + release.ROOM_DROP_PREVIEW, release.ROOM_DROP_PREVIEW + ' ' + base,
                     base, controls, base, application, snapshot, controls,
                     prior, '\n'.join(sorted(release.ROOM_VITE_FILES)),
-                    patched, '\n'.join(sorted(release.ROOM_VITE_CONTROLS)), '']
+                    patched, '\n'.join(sorted(release.ROOM_VITE_CONTROLS)),
+                    release.ROOM_RETURN_BASE, '\n'.join(sorted(release.ROOM_RETURN_FILES)),
+                    release.ROOM_RETURN_SNAPSHOT, '\n'.join(sorted(release.ROOM_RETURN_CONTROLS)), '']
         paths = sorted(release.ROOM_DROP_PATHS)
         with patch.dict(os.environ, BECORE_TRUSTED_BASE='a' * 40), patch.object(release, 'verify_trusted_operator'):
             with patch.object(release, 'git', side_effect=verified):
