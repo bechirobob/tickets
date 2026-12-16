@@ -409,6 +409,13 @@ ROOM_VITE_CONTROLS = frozenset({
 })
 
 
+ROOM_RETURN_BASE = 'd96cf53da4b9c9a2a1ca715a24c73d524a3d97f3'
+ROOM_RETURN_BASE_TREE = 'd61f05b7f59c4bedbdb4185a8d37a409d3b69ac7'
+ROOM_RETURN_SNAPSHOT = '20049031807ecd551bc0aff1cb210ab19cbcfbfa'
+ROOM_RETURN_TREE = '1424fc7f84cdd6ea52839f24d45e3824edf3bed8'
+ROOM_RETURN_CONTROLS = ROOM_VITE_CONTROLS
+
+
 def main():
     try:
         context = dict(repository=os.environ['GITHUB_REPOSITORY'],
@@ -480,6 +487,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=ROOM_VITE_CONTROLS,
                 base=ROOM_VITE_BASE, base_tree=ROOM_VITE_BASE_TREE,
                 snapshot=ROOM_VITE_SNAPSHOT, snapshot_tree=ROOM_VITE_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', ROOM_RETURN_BASE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), ROOM_RETURN_BASE, context['before'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=ROOM_RETURN_CONTROLS,
+                base=ROOM_RETURN_BASE, base_tree=ROOM_RETURN_BASE_TREE,
+                snapshot=ROOM_RETURN_SNAPSHOT, snapshot_tree=ROOM_RETURN_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact VPS-only release; Cloudflare untouched.')
