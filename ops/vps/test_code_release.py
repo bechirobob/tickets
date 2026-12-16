@@ -7511,6 +7511,23 @@ class RuntimeTransportWorkflowTests(unittest.TestCase):
         }
         for name, digest in expected.items():
             self.assertEqual(release.REVIEWED_APPLICATION_BLOBS[name], digest)
+        # The isolated controls still use the historical pair. Only the exact
+        # checked application tree may advance both files to the reviewed preview.
+        if (self.root / "app").exists():
+            family = box_office_source_family(self.root)
+            if family and family.get("ops/vps/code-release.py") == ROOM_DROP_OPERATOR_BLOB:
+                preview = {
+                    "app/room-demo.css": "742d2eec020377cf87994ef4dbeb9146a94dc0ad",
+                    "app/room-preview-carousel.tsx": "0757ffe101a05ab184d5c7f9d2cb5345f3aef882",
+                }
+                pair = {name: family[name] for name in expected}
+                self.assertIn(pair, (expected, preview))
+                if pair == preview:
+                    reviewed = flyer_fixture_tree(self.root, release.ROOM_DROP_PREVIEW, release.ROOM_DROP_PREVIEW_TREE)
+                    self.assertEqual({name: reviewed[name] for name in preview},
+                                     {name: ('100644', blob) for name, blob in preview.items()})
+                    expected = preview
+        for name, digest in expected.items():
             path = self.root / name
             if path.exists():
                 content = path.read_bytes()
