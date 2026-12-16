@@ -15,7 +15,7 @@ const shortcuts = [
 ];
 
 export default function HomeScreen({ events }: { events: CustomerEvent[] }) {
-  return <main className="night-home compact-home discovery-home" id="main-content">
+  return <main className="night-home compact-home discovery-home" id="main-content" tabIndex={-1}>
     <a className="discovery-skip" href="#drop">Skip to events</a>
     <ScrollReveal />
     <BoxOfficeHeader />
