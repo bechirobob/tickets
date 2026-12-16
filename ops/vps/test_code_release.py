@@ -4417,8 +4417,8 @@ CALENDAR_TEST_PINS = {name: ('100644', blob) for name, blob in {
 CALENDAR_OPERATOR_BLOB = CALENDAR_TEST_PINS['ops/vps/code-release.py'][1]
 
 ROOM_DROP_TEST_PINS = {name: ('100644', blob) for name, blob in {
-    'ops/vps/code-release.py': 'c997e39054a8585810ea2bb375d55938641d64d6',
-    'ops/vps/box_office_standby_boundary.py': '4bcd532e4857dd76e4f4710eaef26843cb9d7918',
+    'ops/vps/code-release.py': 'ae3e91b748fd7045e577c7665d17a70b880e947d',
+    'ops/vps/box_office_standby_boundary.py': 'e892b08aa47caa9f82651594400fed2bb5135999',
     'ops/vps/test_box_office_standby_boundary.py': '710992b8422f390c74180ec215d081754a51024f',
     'ops/vps/test_yorkeway_release.py': '15b0c7d0f7e19d276c1719e24e33ecf67cbb9192',
 }.items()}
@@ -18968,7 +18968,8 @@ class RoomDropReleaseTests(unittest.TestCase):
         controls = '\n'.join(sorted(release.ROOM_DROP_CONTROLS))
         application = '\n'.join(sorted(release.ROOM_DROP_APP))
         verified = [release.ROOM_DROP_BASE_TREE, release.ROOM_DROP_PREVIEW_TREE, release.ROOM_DROP_TREE,
-                    snapshot + ' ' + release.ROOM_DROP_PREVIEW, release.ROOM_DROP_PREVIEW + ' ' + base,
+                    snapshot + ' ' + release.ROOM_DROP_INITIAL, 'app/registration-form.tsx',
+                    release.ROOM_DROP_INITIAL + ' ' + release.ROOM_DROP_PREVIEW, release.ROOM_DROP_PREVIEW + ' ' + base,
                     base, controls, base, application, snapshot, controls, '']
         paths = sorted(release.ROOM_DROP_PATHS)
         with patch.dict(os.environ, BECORE_TRUSTED_BASE='a' * 40), patch.object(release, 'verify_trusted_operator'):

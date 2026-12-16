@@ -5527,12 +5527,13 @@ def verify_calendar_source(source, changed):
 
 ROOM_DROP_BASE = 'd1c2c04d0bcba5b28c74d350208b7caf82312c3a'
 ROOM_DROP_BASE_TREE = 'a912b5e91cc3697185cd66bce0b1e0f18c7db4ea'
-ROOM_DROP_SNAPSHOT = '84f3daeb46c0cf1903d5fc92e8fde2ea94fc0482'
-ROOM_DROP_TREE = '06fa4b2ab97ce1ee9302a696ea591d50c04616ad'
+ROOM_DROP_SNAPSHOT = 'c465c1a25fd08eda1731e801492a60799d44a322'
+ROOM_DROP_TREE = '13b645b17cf141c3ee77d9b05d871119168b479c'
 ROOM_DROP_CONTROLS = DECEMBER_CONTROLS
 ROOM_DROP_PREVIEW = 'c8439e1f0dfc66f660284632d9fae4282125fd64'
 ROOM_DROP_PREVIEW_TREE = 'f552f5f1f52954c72211a0ad7b9b0cafaebaff39'
-ROOM_DROP_BRANCH = 'release/tickets-room-shuko-20261216'
+ROOM_DROP_INITIAL = '84f3daeb46c0cf1903d5fc92e8fde2ea94fc0482'
+ROOM_DROP_BRANCH = 'release/tickets-room-shuko-20261216-r2'
 ROOM_DROP_APP = frozenset({
     'app/active-night-experience.tsx',
     'app/api/payments/initialize/route.ts',
@@ -5568,7 +5569,11 @@ def verify_room_drop_source(source, changed):
             and git('rev-parse', ROOM_DROP_PREVIEW + '^{tree}') == ROOM_DROP_PREVIEW_TREE
             and git('rev-parse', ROOM_DROP_SNAPSHOT + '^{tree}') == ROOM_DROP_TREE
             and git('rev-list', '--parents', '-n', '1', ROOM_DROP_SNAPSHOT).split() ==
-                [ROOM_DROP_SNAPSHOT, ROOM_DROP_PREVIEW]
+                [ROOM_DROP_SNAPSHOT, ROOM_DROP_INITIAL]
+            and git('diff', '--no-renames', '--name-only', ROOM_DROP_INITIAL, ROOM_DROP_SNAPSHOT) ==
+                'app/registration-form.tsx'
+            and git('rev-list', '--parents', '-n', '1', ROOM_DROP_INITIAL).split() ==
+                [ROOM_DROP_INITIAL, ROOM_DROP_PREVIEW]
             and git('rev-list', '--parents', '-n', '1', ROOM_DROP_PREVIEW).split() ==
                 [ROOM_DROP_PREVIEW, ROOM_DROP_BASE],
             'Room preview or Shuko snapshot differs from review.')
