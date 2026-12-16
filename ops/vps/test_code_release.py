@@ -4417,8 +4417,8 @@ CALENDAR_TEST_PINS = {name: ('100644', blob) for name, blob in {
 CALENDAR_OPERATOR_BLOB = CALENDAR_TEST_PINS['ops/vps/code-release.py'][1]
 
 ROOM_DROP_TEST_PINS = {name: ('100644', blob) for name, blob in {
-    'ops/vps/code-release.py': 'a6f95a95443078b530b2f436611aee78e5f83565',
-    'ops/vps/box_office_standby_boundary.py': '883de3e2efb4b5d2c8355b3f7d76c3a8c5a6fd1a',
+    'ops/vps/code-release.py': '065a83c02e8695a76e1e6ad9d9147be1eb3fc36f',
+    'ops/vps/box_office_standby_boundary.py': '2e9e47383c72fdf055be1c7aa715530bc38a60f4',
     'ops/vps/test_box_office_standby_boundary.py': '2aa4e33acff3e94d9bb522544987f53e1b1c22f3',
     'ops/vps/test_yorkeway_release.py': '15b0c7d0f7e19d276c1719e24e33ecf67cbb9192',
 }.items()}
@@ -18989,7 +18989,8 @@ class RoomDropReleaseTests(unittest.TestCase):
         application = '\n'.join(sorted(release.ROOM_DROP_APP))
         patched, prior = release.ROOM_VITE_SNAPSHOT, release.ROOM_VITE_BASE
         verified = [release.ROOM_DROP_BASE_TREE, release.ROOM_DROP_PREVIEW_TREE, release.ROOM_DROP_TREE,
-                    release.ROOM_VITE_BASE_TREE, release.ROOM_VITE_TREE, patched + ' ' + prior,
+                    release.ROOM_VITE_BASE_TREE, release.ROOM_VITE_TREE, patched + ' ' + release.ROOM_VITE_PACKAGES,
+                    release.ROOM_VITE_PACKAGES + ' ' + prior, 'app/home-room.css',
                     snapshot + ' ' + release.ROOM_DROP_INITIAL, 'app/registration-form.tsx',
                     release.ROOM_DROP_INITIAL + ' ' + release.ROOM_DROP_PREVIEW, release.ROOM_DROP_PREVIEW + ' ' + base,
                     base, controls, base, application, snapshot, controls,

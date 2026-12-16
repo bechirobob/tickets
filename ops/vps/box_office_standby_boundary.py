@@ -401,8 +401,8 @@ ROOM_DROP_CONTROLS = DECEMBER_CONTROLS
 
 ROOM_VITE_BASE = 'f2428637cc77464a229d08a73c1b38a603dbd682'
 ROOM_VITE_BASE_TREE = '2ca50063f97d78b2017a240b9d3fc1706edf2684'
-ROOM_VITE_SNAPSHOT = '41ed08043cef9bea935562e1c8a1e6990bb24aab'
-ROOM_VITE_TREE = '603bfbaaf9b11c5fabe97f7d71f61a867430781a'
+ROOM_VITE_SNAPSHOT = '5a5a014a805a966956fe6959179f89c52ed9ae4f'
+ROOM_VITE_TREE = '2f96c1fc4bcabbc5b9cbbf7e68f73d211a67a6e3'
 ROOM_VITE_CONTROLS = frozenset({
     'ops/vps/code-release.py', 'ops/vps/test_code_release.py',
     'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py',

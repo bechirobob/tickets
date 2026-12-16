@@ -5561,13 +5561,14 @@ ROOM_DROP_APP = frozenset({
 })
 ROOM_VITE_BASE = 'f2428637cc77464a229d08a73c1b38a603dbd682'
 ROOM_VITE_BASE_TREE = '2ca50063f97d78b2017a240b9d3fc1706edf2684'
-ROOM_VITE_SNAPSHOT = '41ed08043cef9bea935562e1c8a1e6990bb24aab'
-ROOM_VITE_TREE = '603bfbaaf9b11c5fabe97f7d71f61a867430781a'
+ROOM_VITE_SNAPSHOT = '5a5a014a805a966956fe6959179f89c52ed9ae4f'
+ROOM_VITE_TREE = '2f96c1fc4bcabbc5b9cbbf7e68f73d211a67a6e3'
 ROOM_VITE_CONTROLS = frozenset({
     'ops/vps/code-release.py', 'ops/vps/test_code_release.py',
     'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py',
 })
-ROOM_VITE_FILES = frozenset({'package.json', 'package-lock.json', 'mobile/package.json', 'mobile/package-lock.json'})
+ROOM_VITE_PACKAGES = '41ed08043cef9bea935562e1c8a1e6990bb24aab'
+ROOM_VITE_FILES = frozenset({'package.json', 'package-lock.json', 'mobile/package.json', 'mobile/package-lock.json', 'app/home-room.css'})
 ROOM_DROP_PATHS = ROOM_DROP_APP | ROOM_DROP_CONTROLS | ROOM_VITE_FILES
 
 
@@ -5580,7 +5581,11 @@ def verify_room_drop_source(source, changed):
             and git('rev-parse', ROOM_VITE_BASE + '^{tree}') == ROOM_VITE_BASE_TREE
             and git('rev-parse', ROOM_VITE_SNAPSHOT + '^{tree}') == ROOM_VITE_TREE
             and git('rev-list', '--parents', '-n', '1', ROOM_VITE_SNAPSHOT).split() ==
-                [ROOM_VITE_SNAPSHOT, ROOM_VITE_BASE]
+                [ROOM_VITE_SNAPSHOT, ROOM_VITE_PACKAGES]
+            and git('rev-list', '--parents', '-n', '1', ROOM_VITE_PACKAGES).split() ==
+                [ROOM_VITE_PACKAGES, ROOM_VITE_BASE]
+            and git('diff', '--no-renames', '--name-only', ROOM_VITE_PACKAGES, ROOM_VITE_SNAPSHOT) ==
+                'app/home-room.css'
             and git('rev-list', '--parents', '-n', '1', ROOM_DROP_SNAPSHOT).split() ==
                 [ROOM_DROP_SNAPSHOT, ROOM_DROP_INITIAL]
             and git('diff', '--no-renames', '--name-only', ROOM_DROP_INITIAL, ROOM_DROP_SNAPSHOT) ==
