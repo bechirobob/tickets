@@ -56,12 +56,12 @@ function RegistrationFormState({ eventSlug, mode, maxPartySize, approvalRequired
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not connect. Your details are still here. Try again.'); }
     finally { setBusy(false); inFlight.current = false; }
   }
-  if (paidOnly) return <section className="registration-form" role="status">
-    <h2>All 50 free spots are taken.</h2>
-    <p>Tickets are now GH₵200 each. If you already booked, check <Link href="/my-nights">My Nights</Link>.</p>
-    <Link className="ticket-action" href={`/event/${eventSlug}`}>View tickets</Link>
-  </section>;
   return <section className="registration-form">
+    {paidOnly ? <div role="status">
+      <h2>All 50 free spots are taken.</h2>
+      <p>Tickets are now GH₵200 each. If you already booked, check <Link href="/my-nights">My Nights</Link>.</p>
+      <Link className="ticket-action" href={`/checkout/${eventSlug}`}>Choose tickets</Link>
+    </div> : <>
     {mode === 'rsvp' && !runtime.openSecurePage ? <MyRegistrations eventSlug={eventSlug} onCountChange={setRegistrationCount} refreshKey={sent ? 1 : 0} /> : null}
     {!registrationCount ? <>
     {mode === 'rsvp' && !sent && !open ? <div className="registration-expectations">
@@ -81,5 +81,6 @@ function RegistrationFormState({ eventSlug, mode, maxPartySize, approvalRequired
     {sent && platformOptIn ? <p>Email updates: confirm the link in your inbox if needed. <Link href="/account/privacy">Manage updates</Link></p> : null}
     {sent && mode === 'rsvp' && !registrationCount ? <>{canManage ? <Link href="/my-nights?view=rsvps">View my RSVP in My Nights</Link> : <p>Already registered? <Link href="/my-nights">Use your registration email to recover your RSVP.</Link></p>}</> : null}
     {mode === 'rsvp' && (canManage || registrationCount > 0) ? <ConfirmationNotifications /> : null}
+    </>}
   </section>;
 }
