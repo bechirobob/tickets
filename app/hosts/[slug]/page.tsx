@@ -58,7 +58,11 @@ export default async function HostPage({ params }: { params: Promise<{ slug: str
         {events.length ? <div>{events.map((event) => <article key={event.slug}>
           <img src={event.image} alt={`Poster for ${event.title}`} loading="lazy" />
           <div><span>{event.shortDate} · {event.area}</span><h3>{event.title}</h3><p>{event.registrationMode === "rsvp" ? "RSVP" : event.registrationMode === "interest" ? "Keep me posted" : `From GH₵${event.price}`}</p><Link href={`/event/${event.slug}`}>See the night <ArrowUpRight size={14} /></Link></div>
-        </article>)}</div> : <div className="host-profile__empty"><p>The next invite is still under wraps. Keep an eye here.</p><ActionLink href="/events" variant="secondary" icon={<CalendarDays size={17} />}>Browse events</ActionLink></div>}
+        </article>)}</div> : null}
+        <div className="host-profile__empty">
+          {!events.length && <p>The next invite is still under wraps. Keep an eye here.</p>}
+          <ActionLink href="/events" variant="secondary" icon={<CalendarDays size={17} />}>Browse events</ActionLink>
+        </div>
       </section>
     </div>
     <BoxOfficeFooter />
