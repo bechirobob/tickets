@@ -4397,6 +4397,16 @@ VIP_PRESENTATION_STAGED_PINS = {name: pin for name, pin in VIP_PRESENTATION_TEST
                                 if name.startswith('ops/vps/') or name == '.github/workflows/deploy.yml'}
 
 
+# Only these four external bytes and the selected test module differ from
+# either exact source tree. The staged archive contains the same controls.
+DECEMBER_TEST_PINS = {name: ('100644', blob) for name, blob in {
+    'ops/vps/code-release.py': '41167920e531a3ebf9ea2b2cb1165d8390bacfe9',
+    'ops/vps/box_office_standby_boundary.py': '57d46162412da59baca54998db581e3e03466c92',
+    'ops/vps/test_box_office_standby_boundary.py': '5e72081f9a2d6be62f0cb2b906c417c76ed8a053',
+    'ops/vps/test_yorkeway_release.py': '516da3facedd0e58a4876446ff7b8c955d6271c8',
+}.items()}
+DECEMBER_OPERATOR_BLOB = DECEMBER_TEST_PINS['ops/vps/code-release.py'][1]
+
 SEEV_STAGE_TEST_PINS = {'.github/seev-hermes/recipient-20261202.pem': ('100644', '446d62412be4fc754c3ef66315e4d443e3dd312d'),
  '.github/seev-hermes/rollback-rehearsal.patch': ('100644', '213a84bd97275655c6003c67317df4abd54b1c6d'),
  '.github/seev-hermes/stage_evidence.py': ('100644', 'cb642c44e58d34bc26908632fea3604af5ed5bb6'),
@@ -4431,7 +4441,7 @@ def flyer_fixture_tree(root, revision, tree):
 
 def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_controls=False,
                             webhook_controls=False, visual_controls=False, table_payment_controls=False,
-                            vip_presentation_controls=False):
+                            vip_presentation_controls=False, december_controls=False):
     pin = ('100644', digest(BOX_OFFICE_TEST_FILE.read_bytes()))
     test_path = 'ops/vps/test_code_release.py'
     controlled = {**SHUKO_FLYER_TEST_PINS, test_path: pin}
@@ -4460,7 +4470,14 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
                 expected += ({**app, **SEEV_STAGE_TEST_PINS},)
         else:
             expected = (control, app, tooling)
-        if vip_presentation_controls:
+        if december_controls:
+            prior = flyer_fixture_tree(root, release.DECEMBER_MAIN, '7c448cdee69dfd6af0ec5a5eac2bc57acd524a54')
+            controls = {**DECEMBER_TEST_PINS, test_path: pin}
+            expected = ({**prior, **controls},)
+            if manifest not in expected:
+                snapshot = flyer_fixture_tree(root, release.DECEMBER_SNAPSHOT, release.DECEMBER_TREE)
+                expected += ({**snapshot, **controls},)
+        elif vip_presentation_controls:
             prior = flyer_fixture_tree(root, 'dea1e0bfba25ae39ac9c5bace3bb92888af59537',
                                        '4640e55e554d3a3734453562959cc37a01754721')
             expected = ({**prior, **VIP_PRESENTATION_TEST_PINS, test_path: pin},)
@@ -4510,6 +4527,8 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
             manifest.update(TABLE_PAYMENT_STAGED_PINS)
         if vip_presentation_controls:
             manifest.update(VIP_PRESENTATION_STAGED_PINS)
+        if december_controls:
+            manifest.update(DECEMBER_TEST_PINS)
         validate_staged_inventory(root, manifest)
     for name, (mode, blob) in manifest.items():
         path = root/name
@@ -4529,10 +4548,10 @@ def box_office_source_family(root):
     operator = root/'ops/vps/code-release.py'
     selected = (root/'ops/vps/test_code_release.py').resolve() == BOX_OFFICE_TEST_FILE
     operator_blob = digest(operator.read_bytes()) if operator.is_file() and not operator.is_symlink() else None
-    if operator_blob == VIP_PRESENTATION_OPERATOR_BLOB:
+    if operator_blob in (VIP_PRESENTATION_OPERATOR_BLOB, DECEMBER_OPERATOR_BLOB):
         return shuko_flyer_test_family(root, digest, seev_controls=SEEV_CATALOGUE_FIXTURE_CONTROLS,
                                       webhook_controls=True, visual_controls=True, table_payment_controls=True,
-                                      vip_presentation_controls=True)
+                                      vip_presentation_controls=True, december_controls=operator_blob == DECEMBER_OPERATOR_BLOB)
     if operator_blob == TABLE_PAYMENT_OPERATOR_BLOB:
         return shuko_flyer_test_family(root, digest, seev_controls=SEEV_CATALOGUE_FIXTURE_CONTROLS,
                                       webhook_controls=True, visual_controls=True, table_payment_controls=True)
@@ -15087,7 +15106,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (VIP_PRESENTATION_OPERATOR_BLOB, TABLE_PAYMENT_OPERATOR_BLOB, GUEST_LIST_VISUAL_OPERATOR_BLOB, SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (DECEMBER_OPERATOR_BLOB, VIP_PRESENTATION_OPERATOR_BLOB, TABLE_PAYMENT_OPERATOR_BLOB, GUEST_LIST_VISUAL_OPERATOR_BLOB, SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'

@@ -5460,6 +5460,7 @@ DECEMBER_SNAPSHOT = 'd2153d9260d443e5a9bfbdfc22d948800cc5cbf9'
 DECEMBER_TREE = '99823d36a6957b8eca85d8419c0cbea6456091be'
 DECEMBER_BRANCH = 'release/tickets-review-kofi-20261216'
 DECEMBER_CONTROLS = frozenset({
+    'ops/vps/test_yorkeway_release.py',
     'ops/vps/code-release.py', 'ops/vps/test_code_release.py',
     'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py',
 })
