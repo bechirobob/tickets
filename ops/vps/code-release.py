@@ -5533,7 +5533,7 @@ ROOM_DROP_CONTROLS = DECEMBER_CONTROLS
 ROOM_DROP_PREVIEW = 'c8439e1f0dfc66f660284632d9fae4282125fd64'
 ROOM_DROP_PREVIEW_TREE = 'f552f5f1f52954c72211a0ad7b9b0cafaebaff39'
 ROOM_DROP_INITIAL = '84f3daeb46c0cf1903d5fc92e8fde2ea94fc0482'
-ROOM_DROP_BRANCH = 'release/tickets-room-shuko-vite-20261216'
+ROOM_DROP_BRANCH = 'release/tickets-room-shuko-return-20261216'
 ROOM_DROP_APP = frozenset({
     'app/active-night-experience.tsx',
     'app/api/payments/initialize/route.ts',
@@ -5569,6 +5569,12 @@ ROOM_VITE_CONTROLS = frozenset({
 })
 ROOM_VITE_PACKAGES = '41ed08043cef9bea935562e1c8a1e6990bb24aab'
 ROOM_VITE_FILES = frozenset({'package.json', 'package-lock.json', 'mobile/package.json', 'mobile/package-lock.json', 'app/home-room.css'})
+ROOM_RETURN_BASE = 'd96cf53da4b9c9a2a1ca715a24c73d524a3d97f3'
+ROOM_RETURN_BASE_TREE = 'd61f05b7f59c4bedbdb4185a8d37a409d3b69ac7'
+ROOM_RETURN_SNAPSHOT = '20049031807ecd551bc0aff1cb210ab19cbcfbfa'
+ROOM_RETURN_TREE = '1424fc7f84cdd6ea52839f24d45e3824edf3bed8'
+ROOM_RETURN_CONTROLS = ROOM_VITE_CONTROLS
+ROOM_RETURN_FILES = frozenset({'app/box-office-footer.tsx', 'app/home-screen.tsx', 'tests/e2e/room-demo.spec.ts'})
 ROOM_DROP_PATHS = ROOM_DROP_APP | ROOM_DROP_CONTROLS | ROOM_VITE_FILES
 
 
@@ -5580,6 +5586,10 @@ def verify_room_drop_source(source, changed):
             and git('rev-parse', ROOM_DROP_SNAPSHOT + '^{tree}') == ROOM_DROP_TREE
             and git('rev-parse', ROOM_VITE_BASE + '^{tree}') == ROOM_VITE_BASE_TREE
             and git('rev-parse', ROOM_VITE_SNAPSHOT + '^{tree}') == ROOM_VITE_TREE
+            and git('rev-parse', ROOM_RETURN_BASE + '^{tree}') == ROOM_RETURN_BASE_TREE
+            and git('rev-parse', ROOM_RETURN_SNAPSHOT + '^{tree}') == ROOM_RETURN_TREE
+            and git('rev-list', '--parents', '-n', '1', ROOM_RETURN_SNAPSHOT).split() ==
+                [ROOM_RETURN_SNAPSHOT, ROOM_RETURN_BASE]
             and git('rev-list', '--parents', '-n', '1', ROOM_VITE_SNAPSHOT).split() ==
                 [ROOM_VITE_SNAPSHOT, ROOM_VITE_PACKAGES]
             and git('rev-list', '--parents', '-n', '1', ROOM_VITE_PACKAGES).split() ==
@@ -5599,7 +5609,9 @@ def verify_room_drop_source(source, changed):
                               (ROOM_DROP_BASE, ROOM_DROP_SNAPSHOT, ROOM_DROP_APP),
                               (ROOM_DROP_SNAPSHOT, ROOM_VITE_BASE, ROOM_DROP_CONTROLS),
                               (ROOM_VITE_BASE, ROOM_VITE_SNAPSHOT, ROOM_VITE_FILES),
-                              (ROOM_VITE_SNAPSHOT, source, ROOM_VITE_CONTROLS)):
+                              (ROOM_VITE_SNAPSHOT, ROOM_RETURN_BASE, ROOM_VITE_CONTROLS),
+                              (ROOM_RETURN_BASE, ROOM_RETURN_SNAPSHOT, ROOM_RETURN_FILES),
+                              (ROOM_RETURN_SNAPSHOT, source, ROOM_RETURN_CONTROLS)):
         require(git('merge-base', base, head) == base
                 and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
                 'Room and Shuko review scope or ancestry differs.')
