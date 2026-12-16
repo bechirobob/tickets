@@ -393,6 +393,12 @@ CALENDAR_SNAPSHOT = 'dbf39b5b97e9b1eb0365f78da9ee67f4546f7973'
 CALENDAR_TREE = '08c5ae40bc582ab7650fb0d574ab3708f73815a6'
 CALENDAR_CONTROLS = DECEMBER_CONTROLS
 
+ROOM_DROP_BASE = 'd1c2c04d0bcba5b28c74d350208b7caf82312c3a'
+ROOM_DROP_BASE_TREE = 'a912b5e91cc3697185cd66bce0b1e0f18c7db4ea'
+ROOM_DROP_SNAPSHOT = '84f3daeb46c0cf1903d5fc92e8fde2ea94fc0482'
+ROOM_DROP_TREE = '06fa4b2ab97ce1ee9302a696ea591d50c04616ad'
+ROOM_DROP_CONTROLS = DECEMBER_CONTROLS
+
 
 def main():
     try:
@@ -453,6 +459,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=CALENDAR_CONTROLS,
                 base=CALENDAR_BASE, base_tree=CALENDAR_BASE_TREE,
                 snapshot=CALENDAR_SNAPSHOT, snapshot_tree=CALENDAR_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', ROOM_DROP_BASE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), ROOM_DROP_BASE, context['before'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=ROOM_DROP_CONTROLS,
+                base=ROOM_DROP_BASE, base_tree=ROOM_DROP_BASE_TREE,
+                snapshot=ROOM_DROP_SNAPSHOT, snapshot_tree=ROOM_DROP_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact VPS-only release; Cloudflare untouched.')
