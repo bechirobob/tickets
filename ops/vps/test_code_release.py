@@ -4409,8 +4409,8 @@ DECEMBER_OPERATOR_BLOB = DECEMBER_TEST_PINS['ops/vps/code-release.py'][1]
 
 # The live calendar update uses the same staged paths with its own byte pins.
 CALENDAR_TEST_PINS = {name: ('100644', blob) for name, blob in {
-    'ops/vps/code-release.py': 'f536649b411ede0e8430b9c304e7bf883d41966a',
-    'ops/vps/box_office_standby_boundary.py': '71d3a8652ce72fe456e9a71d5119967eec8d4d6f',
+    'ops/vps/code-release.py': '9b44f844d7149fd8186c9d1ff0e23d8ac545d35a',
+    'ops/vps/box_office_standby_boundary.py': '830c391cddc92c4fe0f02d3354bc8bc1fac10065',
     'ops/vps/test_box_office_standby_boundary.py': 'edbc46e28de154711944053cb5ebff2e9a19d477',
     'ops/vps/test_yorkeway_release.py': '7a95dece5ef858b56e2cfdca8dc34c80c288f1dd',
 }.items()}
@@ -18907,7 +18907,8 @@ class CalendarReleaseTests(unittest.TestCase):
         base, snapshot = release.CALENDAR_BASE, release.CALENDAR_SNAPSHOT
         controls = '\n'.join(sorted(release.CALENDAR_CONTROLS))
         application = '\n'.join(sorted(release.CALENDAR_APP))
-        verified = [release.CALENDAR_BASE_TREE, release.CALENDAR_TREE, snapshot + ' ' + release.CALENDAR_PROFILE,
+        verified = [release.CALENDAR_BASE_TREE, release.CALENDAR_TREE, snapshot + ' ' + release.CALENDAR_LAYOUT,
+                    release.CALENDAR_LAYOUT + ' ' + release.CALENDAR_PROFILE,
                     release.CALENDAR_PROFILE + ' ' + base, 'app/globals.css',
                     base, controls, base, application, snapshot, controls, '']
         paths = sorted(release.CALENDAR_PATHS)

@@ -5471,17 +5471,30 @@ DECEMBER_PATHS_SHA256 = '4f6932d0ac1bb85174f8899dd1926084a28bff59041f9c312e6fca7
 CALENDAR_BASE = 'cab81baa799ae75034d701f330d6c77678075cd7'
 CALENDAR_BASE_TREE = '578747932730f64a97d25a5de0791a194cfd25a6'
 CALENDAR_PROFILE = '296b3646365b1d4be81b0160707fff585e71eb80'
-CALENDAR_SNAPSHOT = '8dfa2c5cac7bb70a29d34373d842fdbddf9c0e0a'
-CALENDAR_TREE = '86899de10c3bd39c9df62454edd8e804d4d4c137'
+CALENDAR_LAYOUT = '8dfa2c5cac7bb70a29d34373d842fdbddf9c0e0a'
+CALENDAR_SNAPSHOT = 'dbf39b5b97e9b1eb0365f78da9ee67f4546f7973'
+CALENDAR_TREE = '08c5ae40bc582ab7650fb0d574ab3708f73815a6'
 CALENDAR_CONTROLS = DECEMBER_CONTROLS
 CALENDAR_BRANCH = 'release/tickets-host-calendar-20261216'
 CALENDAR_APP = frozenset({
+    'app/box-office-home.css',
     'app/globals.css',
     'app/hosts/[slug]/page.tsx',
     'app/hosts/page.tsx',
     'lib/site-host.ts',
     'scripts/capture-iphone-layouts.mjs',
     'scripts/iphone-layout-parity.mjs',
+    'tests/e2e/catalogue.ts',
+    'tests/e2e/cuppy-guest.spec.ts',
+    'tests/e2e/customer-feedback.spec.ts',
+    'tests/e2e/guest-clarity.spec.ts',
+    'tests/e2e/host-brand-identity.spec.ts',
+    'tests/e2e/host-profile.spec.ts',
+    'tests/e2e/mobile-app-behavior.spec.ts',
+    'tests/e2e/public-runtime-evidence.spec.ts',
+    'tests/e2e/room-identity.spec.ts',
+    'tests/e2e/shuko-checkout-flyer.spec.ts',
+    'tests/e2e/website-event-unlisting.spec.ts',
     'tests/host-brand-identity.test.ts',
     'tests/iphone-layout-parity.test.mjs',
 })
@@ -5494,10 +5507,13 @@ def verify_calendar_source(source, changed):
     require(git('rev-parse', CALENDAR_BASE + '^{tree}') == CALENDAR_BASE_TREE
             and git('rev-parse', CALENDAR_SNAPSHOT + '^{tree}') == CALENDAR_TREE
             and git('rev-list', '--parents', '-n', '1', CALENDAR_SNAPSHOT).split() ==
-                [CALENDAR_SNAPSHOT, CALENDAR_PROFILE]
+                [CALENDAR_SNAPSHOT, CALENDAR_LAYOUT]
+            and git('rev-list', '--parents', '-n', '1', CALENDAR_LAYOUT).split() ==
+                [CALENDAR_LAYOUT, CALENDAR_PROFILE]
             and git('rev-list', '--parents', '-n', '1', CALENDAR_PROFILE).split() ==
                 [CALENDAR_PROFILE, CALENDAR_BASE]
-            and git('diff', '--name-only', CALENDAR_PROFILE, CALENDAR_SNAPSHOT) == 'app/globals.css', 'Host calendar snapshot differs from review.')
+            and git('diff', '--name-only', CALENDAR_PROFILE, CALENDAR_LAYOUT) == 'app/globals.css',
+            'Host calendar snapshot differs from review.')
     for base, head, paths in ((CALENDAR_BASE, trusted, CALENDAR_CONTROLS),
                               (CALENDAR_BASE, CALENDAR_SNAPSHOT, CALENDAR_APP),
                               (CALENDAR_SNAPSHOT, source, CALENDAR_CONTROLS)):
