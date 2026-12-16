@@ -18841,5 +18841,58 @@ class GuestListVisualAdmissionTests(unittest.TestCase):
                     release.verify_guest_list_visual_host_scope(expected, source, proof, changed, **dict(flags, **{key: True}))
 
 
+class DecemberReleaseTests(unittest.TestCase):
+    def test_manual_branch_and_live_source_are_exclusive(self):
+        expected = release.DECEMBER_LIVE
+        lane = dict(head_branch=release.DECEMBER_BRANCH, event='workflow_dispatch')
+        self.assertTrue(release.admitted_parallel_ref(lane['event'], lane['head_branch']))
+        self.assertFalse(release.admitted_parallel_ref('push', lane['head_branch']))
+        release.verify_december_browser(expected, lane, parallel=True)
+        for base, candidate, parallel in (
+            ('0' * 40, lane, True), (expected, dict(lane, head_branch='main'), True),
+            (expected, dict(lane, event='push'), True), (expected, lane, False),
+        ):
+            with self.subTest(base=base, candidate=candidate), self.assertRaises(release.ReleaseError):
+                release.verify_december_browser(base, candidate, parallel=parallel)
+
+    def test_host_rejects_any_other_manifest_provider_or_migration(self):
+        paths = ['app/file-%d' % i for i in range(94)]
+        lane = dict(head_branch=release.DECEMBER_BRANCH, event='workflow_dispatch',
+                    schema='tickets-parallel-candidate/v2', workflow_blob=release.SEEV_RELEASE_BROWSER_WORKFLOW)
+        proof = dict(candidateVerification=lane, migrations=[], changedFiles=paths,
+                     dependencyAudit=dict(status='clean', npmExitCode=0))
+        flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared='')
+        with patch.object(release, 'DECEMBER_PATHS_SHA256',
+                          release.hashlib.sha256(('\n'.join(sorted(paths)) + '\n').encode()).hexdigest()):
+            release.verify_december_host(release.DECEMBER_LIVE, proof, **flags)
+            for bad in (dict(migrations=['extra']), dict(changedFiles=paths[:-1] + ['app/elsewhere']),
+                        dict(changedFiles=paths + paths[:1]), dict(candidateVerification=dict(lane, workflow_blob='f' * 40)),
+                        dict(dependencyAudit=dict(status='known-advisory-exception', npmExitCode=1))):
+                with self.subTest(change=bad), self.assertRaises(release.ReleaseError):
+                    release.verify_december_host(release.DECEMBER_LIVE, proof | bad, **flags)
+            for key in flags:
+                with self.subTest(flag=key), self.assertRaises(release.ReleaseError):
+                    release.verify_december_host(release.DECEMBER_LIVE, proof, **(flags | {key: True}))
+
+    def test_snapshot_requires_both_parents_and_control_isolation(self):
+        source, trusted = 'c' * 40, 'a' * 40
+        paths = list(release.DECEMBER_CONTROLS)
+        parents = [release.DECEMBER_SNAPSHOT, release.DECEMBER_MAIN, release.DECEMBER_LIVE]
+        valid = [release.DECEMBER_TREE, ' '.join(parents), release.DECEMBER_MAIN, '\n'.join(paths),
+                 release.DECEMBER_SNAPSHOT, '\n'.join(paths), '']
+        with patch.dict(os.environ, BECORE_TRUSTED_BASE=trusted), \
+                patch.object(release, 'verify_trusted_operator') as operator, \
+                patch.object(release, 'verify_december_paths') as inventory:
+            with patch.object(release, 'git', side_effect=valid):
+                release.verify_december_source(source, ['expected-path'])
+                operator.assert_called_once_with(source)
+                inventory.assert_called_once_with(['expected-path'])
+            for i, bad in enumerate(['0' * 40, ' '.join(parents[:-1]), '0' * 40, 'app/added',
+                                     '0' * 40, 'lib/unreviewed', paths[0]]):
+                with self.subTest(index=i), patch.object(release, 'git', side_effect=valid[:i]+[bad]+valid[i+1:]), \
+                        self.assertRaises(release.ReleaseError):
+                    release.verify_december_source(source, [])
+
+
 if __name__ == "__main__":
     unittest.main()

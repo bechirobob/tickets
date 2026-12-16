@@ -168,6 +168,21 @@ class StandbyBoundaryTests(unittest.TestCase):
         self.put('app/later.tsx', 'ordinary future app work')
         self.assertTrue(self.outcome(before=self.head, head=self.commit('ordinary later push')))
 
+    def test_december_standby_requires_exact_app_plus_separate_controls(self):
+        trusted, snapshot, head = self.canvas_fixture(boundary.DECEMBER_CONTROLS)
+        options = dict(before=trusted, head=head, controls=boundary.DECEMBER_CONTROLS,
+                       base=self.head, base_tree=self.rev_tree(self.head),
+                       snapshot=snapshot, snapshot_tree=self.rev_tree(snapshot))
+        self.assertFalse(self.outcome(**options))
+        with self.assertRaises(boundary.BoundaryError):
+            self.outcome(**(options | dict(snapshot_tree='0' * 40)))
+        self.put('app/page.tsx', 'changed after review')
+        drift = self.commit('unreviewed edit')
+        with self.assertRaises(boundary.BoundaryError):
+            self.outcome(**(options | dict(head=drift)))
+        self.assertTrue(self.outcome(**(options | dict(before=head, head=drift))))
+
+
     def test_exact_canvas_push_defers_then_later_unrelated_main_allows(self):
         trusted, snapshot, head = self.canvas_fixture()
         self.assertEqual(self.classify_canvas(trusted, snapshot, head), (0, 'allow_cloudflare=false\n'))

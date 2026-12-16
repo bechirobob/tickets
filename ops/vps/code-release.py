@@ -5451,6 +5451,64 @@ def verify_vip_presentation_host_scope(expected, source, proof, *, run_id, attem
             'VIP presentation requires the authenticated Linux archive receipt.')
 
 
+# One application snapshot reconciles the two previously separate histories.
+# Only the four independently merged control files may differ from that tree.
+DECEMBER_LIVE = '7217881c5eb6fea06c20c462224d97f14ae50ab1'
+DECEMBER_MAIN = '77dd635f1496da403ebda00619d865eeca37125e'
+DECEMBER_SNAPSHOT = '079805e258f71ab9db3ff6cded1c20398d97abfa'
+DECEMBER_TREE = '2ff2d4f6fe8c37ce965ff74029595073e8624a56'
+DECEMBER_BRANCH = 'release/tickets-review-kofi-20261216'
+DECEMBER_CONTROLS = frozenset({
+    'ops/vps/code-release.py', 'ops/vps/test_code_release.py',
+    'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py',
+})
+DECEMBER_PATHS_SHA256 = 'cf4af702e5be3fdfac3515de7dd56868dd97d645e6e7d25944541dc109eb5e51'
+
+
+def verify_december_paths(paths):
+    require(len(paths) == 94 and len(set(paths)) == len(paths)
+            and not migration_plan(paths)
+            and hashlib.sha256(('\n'.join(sorted(paths)) + '\n').encode()).hexdigest() == DECEMBER_PATHS_SHA256,
+            'December release file list differs or introduces a migration.')
+
+
+def verify_december_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', DECEMBER_SNAPSHOT + '^{tree}') == DECEMBER_TREE
+            and git('rev-list', '--parents', '-n', '1', DECEMBER_SNAPSHOT).split() ==
+            [DECEMBER_SNAPSHOT, DECEMBER_MAIN, DECEMBER_LIVE],
+            'December application snapshot or live ancestry differs.')
+    for base, head in ((DECEMBER_MAIN, trusted), (DECEMBER_SNAPSHOT, source)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == DECEMBER_CONTROLS,
+                'December application and release controls must stay separate.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(DECEMBER_CONTROLS)),
+            'December controls differ from the trusted operator.')
+    verify_december_paths(changed)
+
+
+def verify_december_browser(expected, lane, *, parallel):
+    if expected == DECEMBER_LIVE or lane.get('head_branch') == DECEMBER_BRANCH:
+        require(expected == DECEMBER_LIVE and lane.get('head_branch') == DECEMBER_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'December release requires its dedicated manual three-browser run.')
+
+
+def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, recover_prepared):
+    lane = proof.get('candidateVerification') or {}
+    verify_december_browser(expected, lane, parallel=(
+        lane.get('schema') == 'tickets-parallel-candidate/v2'
+        and lane.get('workflow_blob') == '9437b186644e1b44820fd7ae02bd4a129b97269a'))
+    if expected != DECEMBER_LIVE:
+        return
+    verify_december_paths(proof['changedFiles'])
+    require(proof.get('migrations') == [] and not enable_crypto and not enable_first_host and not recover_prepared
+            and proof.get('dependencyAudit', {}).get('status') == 'clean'
+            and proof['dependencyAudit'].get('npmExitCode') == 0,
+            'December release requires a clean audit and unchanged data, configuration and recovery state.')
+
+
 def vetted_changes(expected, source, *, guest_list=False):
     require(source != VIP_PRESENTATION_SOURCE, 'VIP presentation requires dedicated manual host admission.')
     require(expected != TABLE_PAYMENT_BASE and source != TABLE_PAYMENT_SOURCE,
@@ -5472,6 +5530,9 @@ def vetted_changes(expected, source, *, guest_list=False):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if expected == DECEMBER_LIVE:
+        verify_december_source(source, changed)
+        return changed
     if guest_list:
         verify_guest_list_release_source(expected, source, changed)
         return changed
@@ -5810,7 +5871,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
@@ -6218,6 +6279,7 @@ def verify_ci(args):
     verify_run(runtime, workflow="vps-runtime.yml", source=args.source, repository=args.repository)
     candidate_mode = getattr(args, "candidate_mode", "legacy")
     require(candidate_mode in ("legacy", "parallel-v1", "parallel-retry-v3"), "Unknown candidate verification mode.")
+    verify_december_browser(args.expected, candidate, parallel=candidate_mode == "parallel-v1")
     guest_list = candidate.get('head_branch') == GUEST_LIST_BRANCH
     if guest_list:
         verify_guest_list_browser_scope(args.expected, candidate, parallel_v1=candidate_mode == 'parallel-v1')
@@ -7453,6 +7515,8 @@ class Deployment:
                     and not migration_plan(changes)
                     and not self.enable_crypto and not self.enable_first_host and not self.recover_prepared,
                     'Seev verifier must not change checkout routing, schema, or recovery state.')
+        verify_december_host(self.expected, self.proof, enable_crypto=self.enable_crypto,
+                             enable_first_host=self.enable_first_host, recover_prepared=self.recover_prepared)
         verify_box_office_host_scope(self.expected, changes, self.proof,
                                      enable_crypto=self.enable_crypto, enable_first_host=self.enable_first_host,
                                      recover_prepared=self.recover_prepared)
