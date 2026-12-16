@@ -223,6 +223,16 @@ class StandbyBoundaryTests(unittest.TestCase):
         with self.assertRaises(boundary.BoundaryError):
             self.outcome(**(options | dict(head=self.commit('extra footer changes'))))
 
+    def test_shuko_email_defers_only_the_exact_snapshot(self):
+        trusted, snapshot, head = self.canvas_fixture(boundary.SHUKO_EMAIL_CONTROLS)
+        options = dict(before=trusted, head=head, controls=boundary.SHUKO_EMAIL_CONTROLS,
+                       base=self.head, base_tree=self.rev_tree(self.head),
+                       snapshot=snapshot, snapshot_tree=self.rev_tree(snapshot))
+        self.assertFalse(self.outcome(**options))
+        self.put('lib/registrations.ts', 'unreviewed recipient')
+        with self.assertRaises(boundary.BoundaryError):
+            self.outcome(**(options | dict(head=self.commit('extra email changes'))))
+
     def test_exact_canvas_push_defers_then_later_unrelated_main_allows(self):
         trusted, snapshot, head = self.canvas_fixture()
         self.assertEqual(self.classify_canvas(trusted, snapshot, head), (0, 'allow_cloudflare=false\n'))

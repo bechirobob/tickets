@@ -4417,9 +4417,9 @@ CALENDAR_TEST_PINS = {name: ('100644', blob) for name, blob in {
 CALENDAR_OPERATOR_BLOB = CALENDAR_TEST_PINS['ops/vps/code-release.py'][1]
 
 ROOM_DROP_TEST_PINS = {name: ('100644', blob) for name, blob in {
-    'ops/vps/code-release.py': 'df6414d71f921f78dab78d30a38e5ac1dde4a10d',
-    'ops/vps/box_office_standby_boundary.py': 'f8bc1c3e05d87cbbbf0f0a9a9dfc48e95efce777',
-    'ops/vps/test_box_office_standby_boundary.py': 'e495f06e6bf4a55f6f0131389c429e8f577ccd96',
+    'ops/vps/code-release.py': 'bc55611f8b4ffe0b4d12a7613c561464e9b416ed',
+    'ops/vps/box_office_standby_boundary.py': '2059de92d720f8853050c75b3d36b377bb0f68bd',
+    'ops/vps/test_box_office_standby_boundary.py': '42bcf5670c839bebf527988dac2bd0ee261b3ccd',
     'ops/vps/test_yorkeway_release.py': '15b0c7d0f7e19d276c1719e24e33ecf67cbb9192',
 }.items()}
 ROOM_DROP_OPERATOR_BLOB = ROOM_DROP_TEST_PINS['ops/vps/code-release.py'][1]
@@ -4488,18 +4488,12 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
         else:
             expected = (control, app, tooling)
         if room_drop_controls:
-            prior = flyer_fixture_tree(root, release.ROOM_DROP_BASE, release.ROOM_DROP_BASE_TREE)
+            prior = flyer_fixture_tree(root, release.SHUKO_EMAIL_BASE, release.SHUKO_EMAIL_BASE_TREE)
             controls = {**ROOM_DROP_TEST_PINS, test_path: pin}
             expected = ({**prior, **controls},)
             if manifest not in expected:
-                snapshot = flyer_fixture_tree(root, release.ROOM_DROP_SNAPSHOT, release.ROOM_DROP_TREE)
+                snapshot = flyer_fixture_tree(root, release.SHUKO_EMAIL_SNAPSHOT, release.SHUKO_EMAIL_TREE)
                 expected += ({**snapshot, **controls},)
-            if manifest not in expected:
-                patched = flyer_fixture_tree(root, release.ROOM_VITE_SNAPSHOT, release.ROOM_VITE_TREE)
-                expected += ({**patched, **controls},)
-            if manifest not in expected:
-                final = flyer_fixture_tree(root, release.ROOM_RETURN_SNAPSHOT, release.ROOM_RETURN_TREE)
-                expected += ({**final, **controls},)
         elif calendar_controls:
             prior = flyer_fixture_tree(root, release.CALENDAR_BASE, release.CALENDAR_BASE_TREE)
             controls = {**CALENDAR_TEST_PINS, test_path: pin}
@@ -18960,6 +18954,47 @@ class CalendarReleaseTests(unittest.TestCase):
                 with self.subTest(index=index), self.assertRaises(release.ReleaseError), \
                         patch.object(release, 'git', side_effect=verified[:index] + ['drift'] + verified[index+1:]):
                     release.verify_calendar_source('c' * 40, paths)
+
+
+class ShukoConfirmationReleaseTests(unittest.TestCase):
+    def test_exact_email_snapshot_and_independent_controls(self):
+        base, snapshot = release.SHUKO_EMAIL_BASE, release.SHUKO_EMAIL_SNAPSHOT
+        controls = '\n'.join(sorted(release.SHUKO_EMAIL_CONTROLS))
+        verified = [release.SHUKO_EMAIL_BASE_TREE, release.SHUKO_EMAIL_TREE, snapshot + ' ' + base,
+                    release.SHUKO_EMAIL_LIVE, release.SHUKO_FLYER_INHERITED, base, controls,
+                    base, '\n'.join(sorted(release.SHUKO_EMAIL_APP)), snapshot, controls, '']
+        paths = sorted(release.SHUKO_EMAIL_PATHS)
+        with patch.dict(os.environ, BECORE_TRUSTED_BASE='a' * 40), patch.object(release, 'verify_trusted_operator'):
+            with patch.object(release, 'git', side_effect=verified):
+                release.verify_shuko_email_source('c' * 40, paths)
+            for index in range(len(verified)):
+                with self.subTest(index=index), self.assertRaises(release.ReleaseError), \
+                        patch.object(release, 'git', side_effect=verified[:index] + ['drift'] + verified[index+1:]):
+                    release.verify_shuko_email_source('c' * 40, paths)
+
+    def test_only_the_shuko_email_run_and_exact_host_inventory(self):
+        base = release.SHUKO_EMAIL_LIVE
+        lane = dict(head_branch=release.SHUKO_EMAIL_BRANCH, event='workflow_dispatch',
+                    schema='tickets-parallel-candidate/v2', workflow_blob=release.SEEV_RELEASE_BROWSER_WORKFLOW)
+        self.assertTrue(release.admitted_parallel_ref(lane['event'], lane['head_branch']))
+        self.assertFalse(release.admitted_parallel_ref('push', lane['head_branch']))
+        paths = sorted(release.SHUKO_EMAIL_PATHS)
+        proof = dict(candidateVerification=lane, migrations=[], changedFiles=paths,
+                     dependencyAudit=dict(status='clean', npmExitCode=0))
+        flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared='')
+        release.verify_december_host(base, proof, **flags)
+        for change in (dict(changedFiles=paths[:-1]), dict(changedFiles=paths + ['lib/email-delivery.ts']),
+                       dict(migrations=['extra']), dict(candidateVerification=dict(lane, head_branch=release.ROOM_DROP_BRANCH)),
+                       dict(candidateVerification=dict(lane, event='push')),
+                       dict(candidateVerification=dict(lane, workflow_blob='a' * 40)),
+                       dict(dependencyAudit=dict(status='known-advisory-exception', npmExitCode=1))):
+            with self.subTest(change=change), self.assertRaises(release.ReleaseError):
+                release.verify_december_host(base, proof | change, **flags)
+        for flag in flags:
+            with self.subTest(flag=flag), self.assertRaises(release.ReleaseError):
+                release.verify_december_host(base, proof, **(flags | {flag: True}))
+        with self.assertRaises(release.ReleaseError):
+            release.verify_december_browser(release.ROOM_DROP_BASE, lane, parallel=True)
 
 
 class RoomDropReleaseTests(unittest.TestCase):
