@@ -103,10 +103,15 @@ test("filtering keeps search focus and reduced motion leaves posters still", asy
   const quip = await firstCard.locator(".drop-card__quip").innerText();
   await search.fill(title);
   await expect(search).toBeFocused();
-  await expect(page.locator(".drop-card")).toHaveCount(1);
-  await expect(page.locator(".drop-card__quip")).toHaveText(quip);
+  const matching = nextWebsiteEvents(catalogue, localFixture ? Date.parse("2026-09-19T12:00:00Z") : Date.now())
+    .filter(event => [event.title, event.venue, event.area, event.lineup].join(' ').toLowerCase().includes(title.toLowerCase()))
+    .slice(0, 12);
+  await expect(page.locator(".drop-card")).toHaveCount(matching.length);
+  expect(await page.locator(".drop-card").evaluateAll(cards => cards.map(card => card.getAttribute('data-event-slug'))))
+    .toEqual(matching.map(event => event.slug));
+  await expect(firstCard.locator(".drop-card__quip")).toHaveText(quip);
   await expect(page.locator(".discovery-grid")).toHaveCSS("animation-name", "none");
-  await expect(page.locator(".poster-link")).toHaveCSS("transform", "none");
+  for (const poster of await page.locator(".poster-link").all()) await expect(poster).toHaveCSS("transform", "none");
   await search.fill("No matching night 987654");
   await expect(page.getByRole("heading", { name: "Even Accra has a quiet corner." })).toBeVisible();
   await expect(search).toBeFocused();

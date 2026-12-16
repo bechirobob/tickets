@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "./catalogue";
+import { expect, test, currentListing } from "./catalogue";
 
 // The signed-in Room fixture never contacts live attendee APIs or a live socket.
 test.use({ serviceWorkers: "block" });
@@ -32,9 +32,10 @@ test('an announcement link reveals the host bubble above later chat messages', a
 // Each route gets the normal timeout: a slow response must identify its page,
 // rather than consume the time left after eight unrelated navigations.
 for (const route of ["/", "/events", "/hosts", "/organizer/submit", "/checkout/$published", "/help", "/terms", "/admin/login", "/admin/recover"]) {
-  test(`the rendered identity stays legible on ${route}`, async ({ page, eventSlug }, testInfo) => {
+  test(`the rendered identity stays legible on ${route}`, async ({ page, catalogue, eventSlug }, testInfo) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    const path = route.replace("$published", eventSlug);
+    const selected = process.env.E2E_BASE_URL && route.includes("$published") ? currentListing(catalogue).slug : eventSlug;
+    const path = route.replace("$published", selected);
     await page.goto(path, { waitUntil: "domcontentloaded" });
     if (path === "/checkout/shuko-clubhouse" && new URL(page.url()).pathname === "/event/shuko-clubhouse") {
       const wordmark = page.getByRole("banner").getByRole("link", { name: "BeCore Tickets", exact: true });

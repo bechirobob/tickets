@@ -1,12 +1,12 @@
 import { writeFile } from 'node:fs/promises';
-import { expect, test } from './catalogue';
+import { expect, test, currentListing } from './catalogue';
 
 // A short, read-only lab observation, not field Core Web Vitals or a capacity SLA.
 // No new performance thresholds are imposed by this evidence collection.
 const observationMs = 1_000;
 
 for (const path of ['/', '/events', '/event/$published']) {
-  test(`${path} records public runtime metrics and critical asset health`, async ({ page, eventSlug, request }, info) => {
+  test(`${path} records public runtime metrics and critical asset health`, async ({ page, catalogue, eventSlug, request }, info) => {
     const pageErrors: string[] = [];
     const consoleErrors: string[] = [];
     const failedAssets: Array<{ url: string; type: string; failure: string }> = [];
@@ -26,7 +26,8 @@ for (const path of ['/', '/events', '/event/$published']) {
         new PerformanceObserver(list => { for (const entry of list.getEntries() as Shift[]) if (!entry.hadRecentInput) metrics.shifts.push({ time: entry.startTime, value: entry.value }); }).observe({ type: 'layout-shift', buffered: true });
       }
     });
-    const route = path.replace('$published', eventSlug);
+    const selected = process.env.E2E_BASE_URL && path.includes('$published') ? currentListing(catalogue).slug : eventSlug;
+    const route = path.replace('$published', selected);
     const response = await page.goto(route, { waitUntil: 'load' });
     await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
     if (route === '/event/shuko-clubhouse') {
