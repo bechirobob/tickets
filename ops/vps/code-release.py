@@ -5452,12 +5452,13 @@ def verify_vip_presentation_host_scope(expected, source, proof, *, run_id, attem
 
 
 # One application snapshot reconciles the two previously separate histories.
-# Only the four independently merged control files may differ from that tree.
+# Only the five independently merged control files may differ from that tree.
 DECEMBER_LIVE = '7217881c5eb6fea06c20c462224d97f14ae50ab1'
 DECEMBER_MAIN = '77dd635f1496da403ebda00619d865eeca37125e'
 DECEMBER_INTEGRATION = '079805e258f71ab9db3ff6cded1c20398d97abfa'
-DECEMBER_SNAPSHOT = 'd2153d9260d443e5a9bfbdfc22d948800cc5cbf9'
-DECEMBER_TREE = '99823d36a6957b8eca85d8419c0cbea6456091be'
+DECEMBER_MOBILE = 'd2153d9260d443e5a9bfbdfc22d948800cc5cbf9'
+DECEMBER_SNAPSHOT = '9ca54ca013289f7e1e49bac241a655e96f5bd766'
+DECEMBER_TREE = '4e809598c2d34b9be3f2b66e2f8a4df1746f08c3'
 DECEMBER_BRANCH = 'release/tickets-review-kofi-20261216'
 DECEMBER_CONTROLS = frozenset({
     'ops/vps/test_yorkeway_release.py',
@@ -5479,10 +5480,13 @@ def verify_december_source(source, changed):
     trusted = os.environ['BECORE_TRUSTED_BASE']
     require(git('rev-parse', DECEMBER_SNAPSHOT + '^{tree}') == DECEMBER_TREE
             and git('rev-list', '--parents', '-n', '1', DECEMBER_SNAPSHOT).split() ==
-            [DECEMBER_SNAPSHOT, DECEMBER_INTEGRATION]
+            [DECEMBER_SNAPSHOT, DECEMBER_MOBILE]
+            and git('rev-list', '--parents', '-n', '1', DECEMBER_MOBILE).split() ==
+            [DECEMBER_MOBILE, DECEMBER_INTEGRATION]
             and git('rev-list', '--parents', '-n', '1', DECEMBER_INTEGRATION).split() ==
             [DECEMBER_INTEGRATION, DECEMBER_MAIN, DECEMBER_LIVE]
-            and git('diff', '--name-only', DECEMBER_INTEGRATION, DECEMBER_SNAPSHOT) == 'mobile/tests/app.spec.ts',
+            and git('diff', '--name-only', DECEMBER_INTEGRATION, DECEMBER_MOBILE) == 'mobile/tests/app.spec.ts'
+            and git('diff', '--name-only', DECEMBER_MOBILE, DECEMBER_SNAPSHOT) == 'app/hosts/[slug]/page.tsx',
             'December application snapshot or live ancestry differs.')
     for base, head in ((DECEMBER_MAIN, trusted), (DECEMBER_SNAPSHOT, source)):
         require(git('merge-base', base, head) == base

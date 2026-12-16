@@ -378,8 +378,8 @@ GUEST_LIST_CONTROLS = frozenset({
 
 DECEMBER_MAIN = '77dd635f1496da403ebda00619d865eeca37125e'
 DECEMBER_MAIN_TREE = '7c448cdee69dfd6af0ec5a5eac2bc57acd524a54'
-DECEMBER_SNAPSHOT = 'd2153d9260d443e5a9bfbdfc22d948800cc5cbf9'
-DECEMBER_TREE = '99823d36a6957b8eca85d8419c0cbea6456091be'
+DECEMBER_SNAPSHOT = '9ca54ca013289f7e1e49bac241a655e96f5bd766'
+DECEMBER_TREE = '4e809598c2d34b9be3f2b66e2f8a4df1746f08c3'
 DECEMBER_CONTROLS = frozenset({
     'ops/vps/test_yorkeway_release.py',
     'ops/vps/code-release.py', 'ops/vps/test_code_release.py',

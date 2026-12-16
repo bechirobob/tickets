@@ -4400,8 +4400,8 @@ VIP_PRESENTATION_STAGED_PINS = {name: pin for name, pin in VIP_PRESENTATION_TEST
 # Only these four external bytes and the selected test module differ from
 # either exact source tree. The staged archive contains the same controls.
 DECEMBER_TEST_PINS = {name: ('100644', blob) for name, blob in {
-    'ops/vps/code-release.py': '41167920e531a3ebf9ea2b2cb1165d8390bacfe9',
-    'ops/vps/box_office_standby_boundary.py': '57d46162412da59baca54998db581e3e03466c92',
+    'ops/vps/code-release.py': '36078f09cde2e02301df6dd3b72b1c115fa56352',
+    'ops/vps/box_office_standby_boundary.py': 'b074e918e5fe4d4325a856d68116b7b549d3578f',
     'ops/vps/test_box_office_standby_boundary.py': '5e72081f9a2d6be62f0cb2b906c417c76ed8a053',
     'ops/vps/test_yorkeway_release.py': '516da3facedd0e58a4876446ff7b8c955d6271c8',
 }.items()}
@@ -18897,8 +18897,9 @@ class DecemberReleaseTests(unittest.TestCase):
         source, trusted = 'c' * 40, 'a' * 40
         paths = list(release.DECEMBER_CONTROLS)
         parents = [release.DECEMBER_INTEGRATION, release.DECEMBER_MAIN, release.DECEMBER_LIVE]
-        valid = [release.DECEMBER_TREE, release.DECEMBER_SNAPSHOT + ' ' + release.DECEMBER_INTEGRATION,
-                 ' '.join(parents), 'mobile/tests/app.spec.ts', release.DECEMBER_MAIN, '\n'.join(paths),
+        valid = [release.DECEMBER_TREE, release.DECEMBER_SNAPSHOT + ' ' + release.DECEMBER_MOBILE,
+                 release.DECEMBER_MOBILE + ' ' + release.DECEMBER_INTEGRATION, ' '.join(parents),
+                 'mobile/tests/app.spec.ts', 'app/hosts/[slug]/page.tsx', release.DECEMBER_MAIN, '\n'.join(paths),
                  release.DECEMBER_SNAPSHOT, '\n'.join(paths), '']
         with patch.dict(os.environ, BECORE_TRUSTED_BASE=trusted), \
                 patch.object(release, 'verify_trusted_operator') as operator, \
@@ -18907,7 +18908,8 @@ class DecemberReleaseTests(unittest.TestCase):
                 release.verify_december_source(source, ['expected-path'])
                 operator.assert_called_once_with(source)
                 inventory.assert_called_once_with(['expected-path'])
-            for i, bad in enumerate(['0' * 40, '0' * 40, ' '.join(parents[:-1]), 'mobile/src/main.tsx', '0' * 40, 'app/added',
+            for i, bad in enumerate(['0' * 40, '0' * 40, '0' * 40, ' '.join(parents[:-1]),
+                                     'mobile/src/main.tsx', 'app/hosts/page.tsx', '0' * 40, 'app/added',
                                      '0' * 40, 'lib/unreviewed', paths[0]]):
                 with self.subTest(index=i), patch.object(release, 'git', side_effect=valid[:i]+[bad]+valid[i+1:]), \
                         self.assertRaises(release.ReleaseError):
