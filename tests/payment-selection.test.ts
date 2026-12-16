@@ -48,6 +48,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? "{}")) as { reference?: string };
+    if (String(url) === "https://api.resend.com/emails") return Response.json({ id: crypto.randomUUID() });
     if (String(url).endsWith("/transaction/initialize")) {
       return Response.json({ status: true, message: "Authorization URL created", data: { reference: body.reference, authorization_url: "https://checkout.paystack.com/test-session" } });
     }
@@ -299,7 +300,45 @@ describe("Shuko Clubhouse 2000s Night", () => {
     body: JSON.stringify({ eventSlug: slug, email: `guest${n}@example.test`, guestName: "Test guest", phone: "233000000001", partySize, acceptedTerms: true }),
   });
 
-  it("issues the 50th free pass once, switches stale RSVP links and caps paid reservations at another 200", async () => {
+  // Process after the switch to paid, including an earlier push-only receipt.
+  async function verifyFreeConfirmations() {
+    const { processRegistrations } = await import("../lib/registrations");
+    const now = new Date().toISOString();
+    const origin = "https://tickets.becoreops.com";
+    const guests = await env.DB.prepare("SELECT id, normalized_email AS email, version FROM event_registrations WHERE event_slug=? ORDER BY normalized_email")
+      .bind(slug).all<{id:string; email:string; version:number}>();
+    const [prior, ...rest] = guests.results;
+    await env.DB.batch([
+      env.DB.prepare("UPDATE event_registrations SET notified_version=version WHERE id=?").bind(prior.id),
+      env.DB.prepare("INSERT INTO confirmation_deliveries(id,status,created_at,completed_at) VALUES(?,'push',?,?)")
+        .bind(`registration-update/${prior.id}/${prior.version}`,now,now),
+    ]);
+    const push = vi.spyOn(await import("../lib/notifications"), "confirmationNotice").mockResolvedValue(1);
+    try {
+      push.mockResolvedValueOnce(0).mockResolvedValueOnce(0); // First new guest has no push subscription.
+      for (const guest of rest) await processRegistrations(env,origin,guest.id);
+      const sendBatch = vi.fn(async () => {});
+      const scheduled = { ...env, EMAIL_DELIVERY_QUEUE: { sendBatch } } as unknown as Cloudflare.Env;
+      await processRegistrations(scheduled, origin);
+      expect(sendBatch).toHaveBeenCalledWith([{body:{deliveryId:`registration-confirmation:${prior.id}`}}]);
+      await Promise.all([processRegistrations(env,origin,prior.id),processRegistrations(env,origin,prior.id)]);
+      await processRegistrations(env,origin,rest[0].id);
+      await processRegistrations(scheduled, origin);
+      expect(sendBatch).toHaveBeenCalledTimes(1);
+      expect(push.mock.calls.filter(call => call[3] !== false)).toHaveLength(49);
+      const emails = await env.DB.prepare("SELECT recipient, status, payload_json AS payload FROM delivery_events WHERE kind='registration_update' ORDER BY recipient")
+        .all<{recipient:string; status:string; payload:string}>();
+      expect(emails.results.map(row => row.recipient)).toEqual(guests.results.map(guest => guest.email));
+      for (const row of emails.results) {
+        expect(row.status).toBe('sent');
+        const message = JSON.parse(row.payload);
+        expect(message.subject).toBe("Shuko Clubhouse 2000s Night · RSVP confirmed");
+        expect(message.text).toContain(`${origin}/my-nights/${slug}?view=passes`);
+      }
+    } finally { push.mockRestore(); }
+  }
+
+  it("issues the 50th free pass once, emails every confirmed guest, switches stale RSVP links and caps paid reservations at another 200", async () => {
     const { POST: register } = await import("../app/api/registrations/route");
     const { registrationSettings, registrationShareState } = await import("../lib/registrations");
     const now = new Date().toISOString();
@@ -333,6 +372,7 @@ describe("Shuko Clubhouse 2000s Night", () => {
     expect(await env.DB.prepare("SELECT status,COUNT(*) AS n FROM event_registrations WHERE event_slug=? GROUP BY status").bind(slug).all().then(r=>r.results)).toEqual([{status:"confirmed",n:50}]);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tickets WHERE event_slug=? AND status='issued'").bind(slug).first("n")).toBe(50);
     expect(registrationShareState(await registrationSettings(env.DB,slug))).toMatchObject({ready:true,mode:"paid"});
+    await verifyFreeConfirmations();
     const paid = (await findCuratedEvent(slug))!;
     expect(paid.priceFromMinor).toBe(20000);
     expect(discoveryOffer(paid)).toEqual({label:"From GH₵200",action:"Get tickets",href:`/checkout/${slug}`});
