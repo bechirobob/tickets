@@ -18,6 +18,7 @@ function loadRegistrationForm(runtime = {}) {
     if (specifier === 'next/link') return { __esModule: true, default: ({ children, ...props }) => createElement('a', props, children) };
     if (specifier === './action') return { ActionButton: ({ children, ...props }) => { delete props.icon; delete props.variant; return createElement('button', props, children); } };
     if (specifier === './customer-runtime') return { useCustomerRuntime: () => runtime };
+    if (specifier === '../lib/shuko-launch') return { SHUKO_2000S: 'shuko-clubhouse-2000s-night' };
     if (specifier === '../lib/registration-guidance') return { rsvpGuestGuidance: () => ({ beforeRequest: 'Request your place', form: 'Guest details' }) };
     if (specifier === '../lib/registration-draft') return { registrationDrafts: { read() { throw new Error('Server rendering must not read browser drafts'); } } };
     return requireDependency(specifier);
@@ -55,3 +56,10 @@ for (const [surface, runtime] of [['website/PWA', {}], ['secure-browser wrapper'
     });
   }
 }
+
+test('the limited Clubhouse offer explains the price transition without promising a waitlist', () => {
+  const html = renderToStaticMarkup(createElement(RegistrationForm, { eventSlug: 'shuko-clubhouse-2000s-night', mode: 'rsvp', maxPartySize: 1, approvalRequired: false, initiallyOpen: true }));
+  assert.match(html, /First 50 guests get in free/u);
+  assert.match(html, /GH₵200 each/u);
+  assert.doesNotMatch(html, /waitlist/iu);
+});

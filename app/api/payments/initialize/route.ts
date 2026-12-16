@@ -180,7 +180,7 @@ export async function POST(request: Request) {
         AND event.archived_at IS NULL AND event.removed_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM event_registration_settings registration WHERE registration.event_slug = event.slug AND (registration.mode <> 'paid' OR registration.accepting=0 OR (registration.closes_at IS NOT NULL AND registration.closes_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now')))) AND tier.id = ? AND tier.code = ?
         AND (event.status = 'published' OR (event.status = 'scheduled' AND event.scheduled_publish_at <= ?))
-        AND (event.schedule_status = 'confirmed' OR (event.slug = 'shuko-clubhouse' AND event.schedule_status = 'end_pending'))
+        AND (event.schedule_status = 'confirmed' OR (event.slug IN ('shuko-clubhouse', 'shuko-clubhouse-2000s-night') AND event.schedule_status = 'end_pending'))
         AND (event.event_state IN ('on_sale', 'rescheduled') OR (event.event_state = 'sold_out' AND ? IS NOT NULL))
         AND (tier.status = 'available' OR ? IS NOT NULL)
         AND (? IS NULL OR EXISTS (SELECT 1 FROM event_waitlist_entries w WHERE w.id=?

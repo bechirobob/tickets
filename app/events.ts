@@ -1,5 +1,5 @@
 import type { TicketTier } from "../lib/ticket-tiers";
-import { shukoSalesWithOpenEnd } from "../lib/shuko-launch";
+import { SHUKO_2000S, shukoSalesWithOpenEnd } from "../lib/shuko-launch";
 
 import type { CuratedEvent, EventState } from "../lib/customer-screen";
 export type { CuratedEvent, EventState } from "../lib/customer-screen";
@@ -108,6 +108,7 @@ function formatEvent(record: EventRecord, tiers: TicketTier[], index: number): C
 }
 
 function resolveTierStatus(record: EventRecord, tier: TierRecord, now: string): TicketTier["status"] {
+  if (record.slug === SHUKO_2000S && record.registrationMode !== "paid") return "hidden";
   if (tier.configuredStatus === "hidden") return "hidden";
   if (record.scheduleStatus !== "confirmed" && !shukoSalesWithOpenEnd(record.slug,record.scheduleStatus)) return "upcoming";
   if (record.eventState === "cancelled" || record.eventState === "postponed") return "closed";
