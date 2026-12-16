@@ -171,3 +171,16 @@ test('capture keeps unmodified native app data and all direct routes separate fr
   const repositoryTests = await readFile(new URL('./repository-boundaries.test.mjs', import.meta.url), 'utf8');
   assert.match(repositoryTests, /import '\.\/iphone-layout-parity.test.mjs'/u);
 });
+
+test('only a live catalogue can retire the excluded event and its screen together', () => {
+  const original = catalogue();
+  const retired = websiteDiscoveryCatalogue(original);
+  assert.throws(() => websiteDiscoveryCatalogue(retired), /Native catalogue must retain/u);
+  assert.deepEqual(websiteDiscoveryCatalogue(retired, { live: true }), retired);
+  assert.deepEqual(websiteDiscoveryCatalogue(original, { live: true }), retired);
+  for (const mismatch of [
+    { ...retired, screens: original.screens }, { ...retired, events: original.events },
+    { ...retired, screens: [...retired.screens].reverse() },
+    { ...retired, screens: [...retired.screens, retired.screens[0]], events: [...retired.events, retired.events[0]] },
+  ]) assert.throws(() => websiteDiscoveryCatalogue(mismatch, { live: true }), /Native catalogue must retain/u);
+});

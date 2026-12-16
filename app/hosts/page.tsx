@@ -7,14 +7,14 @@ import { ActionLink } from "../action";
 import VelvetRope from "./velvet-rope";
 
 import { getPublicEvents } from "../events";
-import { hostNights, siteHost } from "../../lib/site-host";
+import { hostSchedule, siteHost } from "../../lib/site-host";
 
 export const dynamic = "force-dynamic";
 
 export default async function HostsPage() {
   const { env } = await import("cloudflare:workers");
   const [host, catalogue] = await Promise.all([siteHost(env.DB), getPublicEvents()]);
-  const eventCount = hostNights(catalogue).length;
+  const eventCount = hostSchedule(catalogue).upcoming.length;
   return <main className="hosts-page hosts-box-office">
     <BoxOfficeHeader />
     <div className="hosts-box-office__content">

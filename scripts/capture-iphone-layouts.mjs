@@ -40,8 +40,8 @@ if(!response.ok) throw new Error('Public catalogue unavailable');
 const catalogue = await response.json();
 if(!catalogue.screens || !catalogue.events?.length) throw new Error('No live events available for layout review');
 const originalCatalogue = JSON.stringify(catalogue);
-const discoveryCatalogue = websiteDiscoveryCatalogue(catalogue);
-const excludedEventTitle = catalogue.events.find(event => event.slug === websiteDiscoveryContract.slug).title;
+const discoveryCatalogue = websiteDiscoveryCatalogue(catalogue, {live: !candidate});
+const excludedEventTitle = catalogue.events.find(event => event.slug === websiteDiscoveryContract.slug)?.title ?? null;
 const server = spawn(process.execPath, [path.join(repo,'mobile/node_modules/vite/bin/vite.js'), 'preview', '--host', '127.0.0.1', '--port', '4174'], {cwd:path.join(repo,'mobile'),stdio:'inherit'});
 for(let i=0;i<50;i++){try{if((await fetch('http://127.0.0.1:4174')).ok)break;}catch{} await new Promise(r=>setTimeout(r,200));}
 const browser = await webkit.launch();
@@ -122,6 +122,9 @@ async function capture(title,kind='App screen',single=false) {
       const assessment = assessLayoutParity({route, app:appSnapshots.get(route), website:snapshot,
         reference:reference?.snapshot, referenceDiscovery:reference?.discovery,
         discovery:websiteDiscoveryContract.routes.includes(route) ? await readDiscoveryEvidence(page, excludedEventTitle) : undefined});
+      if (excludedEventTitle === null && !assessment.strictMatch) {
+        throw new Error(`Live catalogue requires exact app/browser parity: ${route}`);
+      }
       parity.push(assessment);
       await writeFile(path.join(out, 'parity.json'), JSON.stringify(parity, null, 2));
       if (!assessment.match) throw new Error(`App/browser screen mismatch: ${route}: ${assessment.problems.join('; ')}`);
