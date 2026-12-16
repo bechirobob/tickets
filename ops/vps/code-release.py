@@ -5470,8 +5470,9 @@ DECEMBER_PATHS_SHA256 = '4f6932d0ac1bb85174f8899dd1926084a28bff59041f9c312e6fca7
 
 CALENDAR_BASE = 'cab81baa799ae75034d701f330d6c77678075cd7'
 CALENDAR_BASE_TREE = '578747932730f64a97d25a5de0791a194cfd25a6'
-CALENDAR_SNAPSHOT = '296b3646365b1d4be81b0160707fff585e71eb80'
-CALENDAR_TREE = 'b41d7f416cd0f60141cb4d6cee8e4a1a6e002f42'
+CALENDAR_PROFILE = '296b3646365b1d4be81b0160707fff585e71eb80'
+CALENDAR_SNAPSHOT = '8dfa2c5cac7bb70a29d34373d842fdbddf9c0e0a'
+CALENDAR_TREE = '86899de10c3bd39c9df62454edd8e804d4d4c137'
 CALENDAR_CONTROLS = DECEMBER_CONTROLS
 CALENDAR_BRANCH = 'release/tickets-host-calendar-20261216'
 CALENDAR_APP = frozenset({
@@ -5493,7 +5494,10 @@ def verify_calendar_source(source, changed):
     require(git('rev-parse', CALENDAR_BASE + '^{tree}') == CALENDAR_BASE_TREE
             and git('rev-parse', CALENDAR_SNAPSHOT + '^{tree}') == CALENDAR_TREE
             and git('rev-list', '--parents', '-n', '1', CALENDAR_SNAPSHOT).split() ==
-                [CALENDAR_SNAPSHOT, CALENDAR_BASE], 'Host calendar snapshot differs from review.')
+                [CALENDAR_SNAPSHOT, CALENDAR_PROFILE]
+            and git('rev-list', '--parents', '-n', '1', CALENDAR_PROFILE).split() ==
+                [CALENDAR_PROFILE, CALENDAR_BASE]
+            and git('diff', '--name-only', CALENDAR_PROFILE, CALENDAR_SNAPSHOT) == 'app/globals.css', 'Host calendar snapshot differs from review.')
     for base, head, paths in ((CALENDAR_BASE, trusted, CALENDAR_CONTROLS),
                               (CALENDAR_BASE, CALENDAR_SNAPSHOT, CALENDAR_APP),
                               (CALENDAR_SNAPSHOT, source, CALENDAR_CONTROLS)):
