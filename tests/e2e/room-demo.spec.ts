@@ -206,3 +206,50 @@ test("Room hardware and independent tapbacks retain a clear mobile silhouette", 
   await phone.screenshot({ path: testInfo.outputPath("room-hardware-tapbacks-static.png") });
   await page.locator("#the-room").screenshot({ path: testInfo.outputPath("room-hardware-tapbacks-section.png") });
 });
+
+test("Room scene choices follow the record, rail and keyboard", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#the-room");
+  const room = page.locator("#the-room");
+  const track = room.locator(".room-product-scene__phones");
+  const onTheWay = room.getByRole("button", { name: "On the way", exact: true });
+  const inside = room.getByRole("button", { name: "Inside", exact: true });
+
+  await expect(onTheWay).toHaveAttribute("aria-pressed", "true");
+  await inside.click();
+  await expect(inside).toHaveAttribute("aria-pressed", "true");
+  await expect(room.locator(".room-product-phone--inside")).toBeInViewport({ ratio: .55 });
+  await expect(room.getByText(/Get host updates and Flashes/)).toBeVisible();
+  await room.getByRole("button", { name: "Flip record to On the way" }).click();
+  await expect(onTheWay).toHaveAttribute("aria-pressed", "true");
+  await track.press("ArrowRight");
+  await expect(inside).toHaveAttribute("aria-pressed", "true");
+  await track.press("ArrowLeft");
+  await expect(onTheWay).toHaveAttribute("aria-pressed", "true");
+  await track.evaluate(el => el.scrollTo({ left: el.scrollWidth, behavior: "instant" }));
+  await expect(inside).toHaveAttribute("aria-pressed", "true");
+  await onTheWay.click();
+  await expect(track).toHaveJSProperty("scrollLeft", 0);
+  await expect(room.locator(".room-product-phone--arrival")).toBeInViewport({ ratio: .55 });
+});
+
+test("The compact footer keeps guest shortcuts and payment marks usable", async ({ page }) => {
+  await page.goto("/");
+  const guestLinks = page.getByRole("region", { name: "Good to go." });
+  for (const [title, path] of [["Your tickets", "/my-nights"], ["The Room", "/help#room-private"], ["Host updates", "/help#room-notifications"]]) {
+    const link = guestLinks.getByRole("link", { name: new RegExp(title) });
+    await expect(link).toBeVisible();
+    expect(await link.evaluate(el => {
+      const url = new URL((el as HTMLAnchorElement).href);
+      return url.pathname + url.hash;
+    })).toBe(path);
+  }
+  const payments = page.locator(".payment-footer img");
+  await page.locator(".payment-footer").scrollIntoViewIfNeeded();
+  await expect(payments).toHaveCount(7);
+  await expect.poll(() => payments.evaluateAll(images => images.every(image =>
+    (image as HTMLImageElement).naturalWidth > 0 && image.getBoundingClientRect().width >= 20
+  ))).toBe(true);
+  await page.getByRole("link", { name: "Back to top" }).click();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+});
