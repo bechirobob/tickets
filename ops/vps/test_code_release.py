@@ -4397,6 +4397,16 @@ VIP_PRESENTATION_STAGED_PINS = {name: pin for name, pin in VIP_PRESENTATION_TEST
                                 if name.startswith('ops/vps/') or name == '.github/workflows/deploy.yml'}
 
 
+# Only these four external bytes and the selected test module differ from
+# either exact source tree. The staged archive contains the same controls.
+DECEMBER_TEST_PINS = {name: ('100644', blob) for name, blob in {
+    'ops/vps/code-release.py': '36078f09cde2e02301df6dd3b72b1c115fa56352',
+    'ops/vps/box_office_standby_boundary.py': 'b074e918e5fe4d4325a856d68116b7b549d3578f',
+    'ops/vps/test_box_office_standby_boundary.py': '5e72081f9a2d6be62f0cb2b906c417c76ed8a053',
+    'ops/vps/test_yorkeway_release.py': '516da3facedd0e58a4876446ff7b8c955d6271c8',
+}.items()}
+DECEMBER_OPERATOR_BLOB = DECEMBER_TEST_PINS['ops/vps/code-release.py'][1]
+
 SEEV_STAGE_TEST_PINS = {'.github/seev-hermes/recipient-20261202.pem': ('100644', '446d62412be4fc754c3ef66315e4d443e3dd312d'),
  '.github/seev-hermes/rollback-rehearsal.patch': ('100644', '213a84bd97275655c6003c67317df4abd54b1c6d'),
  '.github/seev-hermes/stage_evidence.py': ('100644', 'cb642c44e58d34bc26908632fea3604af5ed5bb6'),
@@ -4431,7 +4441,7 @@ def flyer_fixture_tree(root, revision, tree):
 
 def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_controls=False,
                             webhook_controls=False, visual_controls=False, table_payment_controls=False,
-                            vip_presentation_controls=False):
+                            vip_presentation_controls=False, december_controls=False):
     pin = ('100644', digest(BOX_OFFICE_TEST_FILE.read_bytes()))
     test_path = 'ops/vps/test_code_release.py'
     controlled = {**SHUKO_FLYER_TEST_PINS, test_path: pin}
@@ -4460,7 +4470,14 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
                 expected += ({**app, **SEEV_STAGE_TEST_PINS},)
         else:
             expected = (control, app, tooling)
-        if vip_presentation_controls:
+        if december_controls:
+            prior = flyer_fixture_tree(root, release.DECEMBER_MAIN, '7c448cdee69dfd6af0ec5a5eac2bc57acd524a54')
+            controls = {**DECEMBER_TEST_PINS, test_path: pin}
+            expected = ({**prior, **controls},)
+            if manifest not in expected:
+                snapshot = flyer_fixture_tree(root, release.DECEMBER_SNAPSHOT, release.DECEMBER_TREE)
+                expected += ({**snapshot, **controls},)
+        elif vip_presentation_controls:
             prior = flyer_fixture_tree(root, 'dea1e0bfba25ae39ac9c5bace3bb92888af59537',
                                        '4640e55e554d3a3734453562959cc37a01754721')
             expected = ({**prior, **VIP_PRESENTATION_TEST_PINS, test_path: pin},)
@@ -4510,6 +4527,8 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
             manifest.update(TABLE_PAYMENT_STAGED_PINS)
         if vip_presentation_controls:
             manifest.update(VIP_PRESENTATION_STAGED_PINS)
+        if december_controls:
+            manifest.update(DECEMBER_TEST_PINS)
         validate_staged_inventory(root, manifest)
     for name, (mode, blob) in manifest.items():
         path = root/name
@@ -4529,10 +4548,10 @@ def box_office_source_family(root):
     operator = root/'ops/vps/code-release.py'
     selected = (root/'ops/vps/test_code_release.py').resolve() == BOX_OFFICE_TEST_FILE
     operator_blob = digest(operator.read_bytes()) if operator.is_file() and not operator.is_symlink() else None
-    if operator_blob == VIP_PRESENTATION_OPERATOR_BLOB:
+    if operator_blob in (VIP_PRESENTATION_OPERATOR_BLOB, DECEMBER_OPERATOR_BLOB):
         return shuko_flyer_test_family(root, digest, seev_controls=SEEV_CATALOGUE_FIXTURE_CONTROLS,
                                       webhook_controls=True, visual_controls=True, table_payment_controls=True,
-                                      vip_presentation_controls=True)
+                                      vip_presentation_controls=True, december_controls=operator_blob == DECEMBER_OPERATOR_BLOB)
     if operator_blob == TABLE_PAYMENT_OPERATOR_BLOB:
         return shuko_flyer_test_family(root, digest, seev_controls=SEEV_CATALOGUE_FIXTURE_CONTROLS,
                                       webhook_controls=True, visual_controls=True, table_payment_controls=True)
@@ -15087,7 +15106,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (VIP_PRESENTATION_OPERATOR_BLOB, TABLE_PAYMENT_OPERATOR_BLOB, GUEST_LIST_VISUAL_OPERATOR_BLOB, SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (DECEMBER_OPERATOR_BLOB, VIP_PRESENTATION_OPERATOR_BLOB, TABLE_PAYMENT_OPERATOR_BLOB, GUEST_LIST_VISUAL_OPERATOR_BLOB, SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'
@@ -18839,6 +18858,62 @@ class GuestListVisualAdmissionTests(unittest.TestCase):
             for key in flags:
                 with self.subTest(flag=key), self.assertRaises(release.ReleaseError):
                     release.verify_guest_list_visual_host_scope(expected, source, proof, changed, **dict(flags, **{key: True}))
+
+
+class DecemberReleaseTests(unittest.TestCase):
+    def test_manual_branch_and_live_source_are_exclusive(self):
+        expected = release.DECEMBER_LIVE
+        lane = dict(head_branch=release.DECEMBER_BRANCH, event='workflow_dispatch')
+        self.assertTrue(release.admitted_parallel_ref(lane['event'], lane['head_branch']))
+        self.assertFalse(release.admitted_parallel_ref('push', lane['head_branch']))
+        release.verify_december_browser(expected, lane, parallel=True)
+        for base, candidate, parallel in (
+            ('0' * 40, lane, True), (expected, dict(lane, head_branch='main'), True),
+            (expected, dict(lane, event='push'), True), (expected, lane, False),
+        ):
+            with self.subTest(base=base, candidate=candidate), self.assertRaises(release.ReleaseError):
+                release.verify_december_browser(base, candidate, parallel=parallel)
+
+    def test_host_rejects_any_other_manifest_provider_or_migration(self):
+        paths = ['app/file-%d' % i for i in range(95)]
+        lane = dict(head_branch=release.DECEMBER_BRANCH, event='workflow_dispatch',
+                    schema='tickets-parallel-candidate/v2', workflow_blob=release.SEEV_RELEASE_BROWSER_WORKFLOW)
+        proof = dict(candidateVerification=lane, migrations=[], changedFiles=paths,
+                     dependencyAudit=dict(status='clean', npmExitCode=0))
+        flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared='')
+        with patch.object(release, 'DECEMBER_PATHS_SHA256',
+                          release.hashlib.sha256(('\n'.join(sorted(paths)) + '\n').encode()).hexdigest()):
+            release.verify_december_host(release.DECEMBER_LIVE, proof, **flags)
+            for bad in (dict(migrations=['extra']), dict(changedFiles=paths[:-1] + ['app/elsewhere']),
+                        dict(changedFiles=paths + paths[:1]), dict(candidateVerification=dict(lane, workflow_blob='f' * 40)),
+                        dict(dependencyAudit=dict(status='known-advisory-exception', npmExitCode=1))):
+                with self.subTest(change=bad), self.assertRaises(release.ReleaseError):
+                    release.verify_december_host(release.DECEMBER_LIVE, proof | bad, **flags)
+            for key in flags:
+                with self.subTest(flag=key), self.assertRaises(release.ReleaseError):
+                    release.verify_december_host(release.DECEMBER_LIVE, proof, **(flags | {key: True}))
+
+    def test_snapshot_requires_both_parents_and_control_isolation(self):
+        source, trusted = 'c' * 40, 'a' * 40
+        paths = list(release.DECEMBER_CONTROLS)
+        parents = [release.DECEMBER_INTEGRATION, release.DECEMBER_MAIN, release.DECEMBER_LIVE]
+        valid = [release.DECEMBER_TREE, release.DECEMBER_SNAPSHOT + ' ' + release.DECEMBER_MOBILE,
+                 release.DECEMBER_MOBILE + ' ' + release.DECEMBER_INTEGRATION, ' '.join(parents),
+                 'mobile/tests/app.spec.ts', 'app/hosts/[slug]/page.tsx', release.DECEMBER_MAIN, '\n'.join(paths),
+                 release.DECEMBER_SNAPSHOT, '\n'.join(paths), '']
+        with patch.dict(os.environ, BECORE_TRUSTED_BASE=trusted), \
+                patch.object(release, 'verify_trusted_operator') as operator, \
+                patch.object(release, 'verify_december_paths') as inventory:
+            with patch.object(release, 'git', side_effect=valid):
+                release.verify_december_source(source, ['expected-path'])
+                operator.assert_called_once_with(source)
+                inventory.assert_called_once_with(['expected-path'])
+            for i, bad in enumerate(['0' * 40, '0' * 40, '0' * 40, ' '.join(parents[:-1]),
+                                     'mobile/src/main.tsx', 'app/hosts/page.tsx', '0' * 40, 'app/added',
+                                     '0' * 40, 'lib/unreviewed', paths[0]]):
+                with self.subTest(index=i), patch.object(release, 'git', side_effect=valid[:i]+[bad]+valid[i+1:]), \
+                        self.assertRaises(release.ReleaseError):
+                    release.verify_december_source(source, [])
 
 
 if __name__ == "__main__":

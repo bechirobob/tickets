@@ -376,6 +376,17 @@ GUEST_LIST_CONTROLS = frozenset({
 })
 
 
+DECEMBER_MAIN = '77dd635f1496da403ebda00619d865eeca37125e'
+DECEMBER_MAIN_TREE = '7c448cdee69dfd6af0ec5a5eac2bc57acd524a54'
+DECEMBER_SNAPSHOT = '9ca54ca013289f7e1e49bac241a655e96f5bd766'
+DECEMBER_TREE = '4e809598c2d34b9be3f2b66e2f8a4df1746f08c3'
+DECEMBER_CONTROLS = frozenset({
+    'ops/vps/test_yorkeway_release.py',
+    'ops/vps/code-release.py', 'ops/vps/test_code_release.py',
+    'ops/vps/box_office_standby_boundary.py', 'ops/vps/test_box_office_standby_boundary.py',
+})
+
+
 def main():
     try:
         context = dict(repository=os.environ['GITHUB_REPOSITORY'],
@@ -423,6 +434,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=GUEST_LIST_CONTROLS,
                 base=GUEST_LIST_MAIN, base_tree=GUEST_LIST_MAIN_TREE,
                 snapshot=GUEST_LIST_SNAPSHOT, snapshot_tree=GUEST_LIST_SNAPSHOT_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', DECEMBER_MAIN + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), DECEMBER_MAIN, context['before'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=DECEMBER_CONTROLS,
+                base=DECEMBER_MAIN, base_tree=DECEMBER_MAIN_TREE,
+                snapshot=DECEMBER_SNAPSHOT, snapshot_tree=DECEMBER_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact VPS-only release; Cloudflare untouched.')
