@@ -482,6 +482,7 @@ function mountCarousel(reducedMotion = false) {
     if (!node || typeof node !== "object") return;
     if (predicate(node)) return node;
     for (const child of [node.props?.children].flat()) {
+      if (child == null) continue;
       const result = find(predicate, child);
       if (result) return result;
     }

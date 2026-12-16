@@ -1,5 +1,6 @@
 "use client";
 
+import { shukoSalesWithOpenEnd } from "../../../lib/shuko-launch";
 import DiscoveryBackLink from "../../discovery-back-link";
 import EventStory from "./event-story";
 import { eventArtworkPath } from "../../../lib/event-guest";
@@ -41,7 +42,7 @@ export default function EventScreen({ event, host, hosts, registration, promoter
   const poster = Boolean(eventArtworkPath(event.image));
   const shukoPaidListing = slug === "shuko-clubhouse" && registration?.mode === "paid";
   const shukoBrand = Boolean(shukoPaidListing && start);
-  const salesPending = event.scheduleStatus === "coming_soon" || (event.scheduleStatus === "end_pending" && !shukoPaidListing);
+  const salesPending = event.scheduleStatus === "coming_soon" || (event.scheduleStatus === "end_pending" && !shukoSalesWithOpenEnd(slug, event.scheduleStatus));
   const available = event.ticketTiers.some((tier) => tier.status === "available");
   const hasTables = event.ticketTiers.some((tier) => tier.status !== "hidden" && isTableTier(tier));
   const eventUnavailable = event.eventState === "cancelled" || event.eventState === "postponed";
