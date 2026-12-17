@@ -5578,6 +5578,38 @@ ROOM_RETURN_FILES = frozenset({'app/box-office-footer.tsx', 'app/home-screen.tsx
 ROOM_DROP_PATHS = ROOM_DROP_APP | ROOM_DROP_CONTROLS | ROOM_VITE_FILES
 
 
+SHUKO_EMAIL_BASE = '2c64dc4ce67037c32b28cff9ea65539116bd2114'
+SHUKO_EMAIL_BASE_TREE = '4248a13ed63596ee489738d1511bc1b0d17cc75c'
+SHUKO_EMAIL_SNAPSHOT = '049b3a94c28b8e87616f1d6a8743e82c582ef3df'
+SHUKO_EMAIL_TREE = 'ceb907aa3d58732321a191aab07182ae33cbfcc5'
+SHUKO_EMAIL_CONTROLS = ROOM_RETURN_CONTROLS
+SHUKO_EMAIL_LIVE = 'de8bcbb71a87182635a34437ddfecb6f27e9140d'
+SHUKO_EMAIL_BRANCH = 'release/shuko-confirmation-email'
+SHUKO_EMAIL_APP = frozenset({'lib/registrations.ts', 'tests/payment-selection.test.ts'})
+SHUKO_EMAIL_PATHS = SHUKO_EMAIL_APP | SHUKO_EMAIL_CONTROLS | {SHUKO_FLYER_INHERITED}
+
+
+def verify_shuko_email_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', SHUKO_EMAIL_BASE + '^{tree}') == SHUKO_EMAIL_BASE_TREE
+            and git('rev-parse', SHUKO_EMAIL_SNAPSHOT + '^{tree}') == SHUKO_EMAIL_TREE
+            and git('rev-list', '--parents', '-n', '1', SHUKO_EMAIL_SNAPSHOT).split() ==
+                [SHUKO_EMAIL_SNAPSHOT, SHUKO_EMAIL_BASE],
+            'Shuko confirmation snapshot differs from review.')
+    # The publication workflow was merged after activation. It must stay byte-identical.
+    for base, head, paths in ((SHUKO_EMAIL_LIVE, SHUKO_EMAIL_BASE, {SHUKO_FLYER_INHERITED}),
+                              (SHUKO_EMAIL_BASE, trusted, SHUKO_EMAIL_CONTROLS),
+                              (SHUKO_EMAIL_BASE, SHUKO_EMAIL_SNAPSHOT, SHUKO_EMAIL_APP),
+                              (SHUKO_EMAIL_SNAPSHOT, source, SHUKO_EMAIL_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'Shuko confirmation review scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(SHUKO_EMAIL_CONTROLS))
+            and sorted(changed) == sorted(SHUKO_EMAIL_PATHS) and not migration_plan(changed),
+            'Shuko confirmations require the exact reviewed controls and app.')
+
+
 def verify_room_drop_source(source, changed):
     verify_trusted_operator(source)
     trusted = os.environ['BECORE_TRUSTED_BASE']
@@ -5650,6 +5682,10 @@ def verify_december_source(source, changed):
 
 
 def verify_december_browser(expected, lane, *, parallel):
+    if expected == SHUKO_EMAIL_LIVE or lane.get('head_branch') == SHUKO_EMAIL_BRANCH:
+        require(expected == SHUKO_EMAIL_LIVE and lane.get('head_branch') == SHUKO_EMAIL_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'Shuko confirmations require their own manual parallel verification.')
     if expected == ROOM_DROP_BASE or lane.get('head_branch') == ROOM_DROP_BRANCH:
         require(expected == ROOM_DROP_BASE and lane.get('head_branch') == ROOM_DROP_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -5669,7 +5705,10 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
     verify_december_browser(expected, lane, parallel=(
         lane.get('schema') == 'tickets-parallel-candidate/v2'
         and lane.get('workflow_blob') == '9437b186644e1b44820fd7ae02bd4a129b97269a'))
-    if expected == ROOM_DROP_BASE:
+    if expected == SHUKO_EMAIL_LIVE:
+        require(sorted(proof['changedFiles']) == sorted(SHUKO_EMAIL_PATHS)
+                and not migration_plan(proof['changedFiles']), 'Shuko confirmation file inventory differs.')
+    elif expected == ROOM_DROP_BASE:
         require(sorted(proof['changedFiles']) == sorted(ROOM_DROP_PATHS)
                 and not migration_plan(proof['changedFiles']), 'Room and Shuko file inventory differs.')
     elif expected == CALENDAR_BASE:
@@ -5706,6 +5745,9 @@ def vetted_changes(expected, source, *, guest_list=False):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if expected == SHUKO_EMAIL_LIVE:
+        verify_shuko_email_source(source, changed)
+        return changed
     if expected == ROOM_DROP_BASE:
         verify_room_drop_source(source, changed)
         return changed
@@ -6053,7 +6095,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
