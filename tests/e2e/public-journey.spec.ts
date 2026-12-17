@@ -302,12 +302,19 @@ test("customer controls use neutral keyboard focus without halos", async ({ page
 });
 
 test("the public shell stays inside a lean transfer budget", async ({ page }) => {
+  const originalFlyer = "/events/shuko-clubhouse-2000s-night.webp";
+  const requested: string[] = [];
+  page.on("request", request => requested.push(new URL(request.url()).pathname));
   await page.goto("/");
   const bytes = await page.evaluate(() => performance.getEntriesByType("resource").reduce((total, entry) => {
     const resource = entry as PerformanceResourceTiming;
     return total + (resource.transferSize || 0);
   }, 0));
+  console.info("Homepage resource transfer (bytes)", bytes);
   expect(bytes).toBeLessThan(2_500_000);
+  await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toBeEnabled();
+  await expect(page.locator(`img[src*="${originalFlyer}"], [style*="${originalFlyer}"]`)).toHaveCount(0);
+  expect(requested).not.toContain(originalFlyer);
 });
 
 test("the saved door pass displays the rendered identity", async ({ page }, testInfo) => {
