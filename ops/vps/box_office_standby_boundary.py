@@ -421,6 +421,12 @@ SHUKO_EMAIL_SNAPSHOT = '049b3a94c28b8e87616f1d6a8743e82c582ef3df'
 SHUKO_EMAIL_TREE = 'ceb907aa3d58732321a191aab07182ae33cbfcc5'
 SHUKO_EMAIL_CONTROLS = ROOM_RETURN_CONTROLS
 
+HOME_PREVIEW_BASE = '56435b4eb5bc50568ffab2f4bd628560f09b8ac5'
+HOME_PREVIEW_BASE_TREE = 'a021d7ee4cd4dab4e72d57bbfb0521fa996247f8'
+HOME_PREVIEW_SNAPSHOT = 'e29de6909e56f4d1c18eef8dd24b891221ac40d1'
+HOME_PREVIEW_TREE = 'd9ab528775386b700edcfed2ba7d2a2cd42001fe'
+HOME_PREVIEW_CONTROLS = ROOM_RETURN_CONTROLS
+
 
 def main():
     try:
@@ -505,6 +511,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=SHUKO_EMAIL_CONTROLS,
                 base=SHUKO_EMAIL_BASE, base_tree=SHUKO_EMAIL_BASE_TREE,
                 snapshot=SHUKO_EMAIL_SNAPSHOT, snapshot_tree=SHUKO_EMAIL_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', HOME_PREVIEW_BASE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), HOME_PREVIEW_BASE, context['before'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=HOME_PREVIEW_CONTROLS,
+                base=HOME_PREVIEW_BASE, base_tree=HOME_PREVIEW_BASE_TREE,
+                snapshot=HOME_PREVIEW_SNAPSHOT, snapshot_tree=HOME_PREVIEW_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact VPS-only release; Cloudflare untouched.')
