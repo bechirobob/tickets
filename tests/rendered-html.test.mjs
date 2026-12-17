@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import test from "node:test";
+import sharp from "sharp";
+
+test("the homepage bundles a lightweight, uncropped preview of the Shuko flyer", async () => {
+  const artwork = new URL("../dist/client/events/shuko-clubhouse-2000s-night.webp", import.meta.url);
+  const preview = await readFile(new URL("shuko-clubhouse-2000s-night-720.webp", artwork));
+  const original = await sharp(await readFile(artwork)).metadata();
+  const { width, height } = await sharp(preview).metadata();
+  assert.equal(width, 720);
+  assert.equal(width * original.height, height * original.width);
+  assert.ok(preview.length < 350_000);
+});
 
 test("keeps the production Worker configuration portable and preserves The Room", async () => {
   const config = JSON.parse(await readFile(new URL("../dist/server/wrangler.json", import.meta.url), "utf8"));
