@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   const hostSlug = url.searchParams.get("host")?.trim() ?? "";
   const [eventPreference, hostFollow] = await Promise.all([
     eventSlug ? env.DB.prepare("SELECT keep_posted AS keepPosted FROM attendee_event_preferences WHERE attendee_id = ? AND event_slug = ? LIMIT 1").bind(identity.attendeeId, eventSlug).first<{ keepPosted: number }>() : null,
-    hostSlug ? env.DB.prepare("SELECT 1 AS following FROM attendee_host_follows follow JOIN hosts host ON host.id = follow.host_id WHERE follow.attendee_id = ? AND host.slug = ? LIMIT 1").bind(identity.attendeeId, hostSlug).first<{ following: number }>() : null,
+    hostSlug ? env.DB.prepare("SELECT 1 AS following FROM attendee_host_follows follow JOIN hosts host ON host.id = follow.host_id WHERE follow.attendee_id = ? AND host.deleted_at IS NULL AND host.slug = ? LIMIT 1").bind(identity.attendeeId, hostSlug).first<{ following: number }>() : null,
   ]);
   return Response.json({ member: true, keepPosted: Boolean(eventPreference?.keepPosted), followingHost: Boolean(hostFollow?.following) }, { headers: { "cache-control": "no-store, private" } });
 }
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   if (body.hostSlug && typeof body.followingHost === "boolean") {
     const hostSlug = body.hostSlug.trim();
     if (!/^[a-z0-9-]{1,80}$/u.test(hostSlug)) return Response.json({ error: "Host not found." }, { status: 404 });
-    const host = await env.DB.prepare("SELECT id FROM hosts WHERE slug = ? LIMIT 1").bind(hostSlug).first<{ id: string }>();
+    const host = await env.DB.prepare("SELECT id FROM hosts WHERE deleted_at IS NULL AND slug = ? LIMIT 1").bind(hostSlug).first<{ id: string }>();
     if (!host) return Response.json({ error: "Host not found." }, { status: 404 });
     if (body.followingHost) {
       await env.DB.prepare("INSERT INTO attendee_host_follows (attendee_id, host_id, created_at) VALUES (?, ?, ?) ON CONFLICT(attendee_id, host_id) DO NOTHING").bind(identity.attendeeId, host.id, now).run();

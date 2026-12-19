@@ -1,5 +1,6 @@
 "use client";
 
+import { HostPicker } from "../../admin/host-directory/host-controls";
 import { ActionButton } from "../../action";
 import Link from "next/link";
 
@@ -98,8 +99,8 @@ function RecapFacts({ recap }: { recap: SubmissionRecap }) {
   </dl>;
 }
 
-export default function PartySubmissionForm({ contactName, contactEmail, publicBoxOffice = false }: {
-  contactName?: string; contactEmail?: string; publicBoxOffice?: boolean;
+export default function PartySubmissionForm({ contactName, contactEmail, owner = false, publicBoxOffice = false }: {
+  contactName?: string; contactEmail?: string; owner?: boolean; publicBoxOffice?: boolean;
 } = {}) {
   const [state, setState] = useState<"idle" | "preparing" | "sending" | "done" | "error">("idle");
   const [message, setMessage] = useState("");
@@ -231,6 +232,10 @@ export default function PartySubmissionForm({ contactName, contactEmail, publicB
       </header>}
       <input className="submission-honeypot" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
       <section data-step="0" hidden={step !== 0}>
+        {owner && !publicBoxOffice ? <HostPicker onPrimary={(name,previous) => {
+          const field = formRef.current?.elements.namedItem("organizerName");
+          if (field instanceof HTMLInputElement && (!field.value.trim() || field.value === previous)) field.value = name;
+        }} /> : null}
         <div className="submission-fields">
           <label>Organiser or collective<input name="organizerName" required maxLength={120} autoComplete="organization" placeholder="Nightlife Accra" /></label>
           <label>Your name<input name="contactName" defaultValue={contactName} autoComplete="name" required maxLength={120} placeholder="Nana Mensah" /></label>

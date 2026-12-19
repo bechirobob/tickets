@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { allowedWorkspaceReturn, readAdminSession, safeReturnTo } from "../../lib/admin-session";
+import { allowedWorkspaceReturn, defaultWorkspace, readAdminSession, safeReturnTo } from "../../lib/admin-session";
 import AdminLoginPage from "../admin/login/page";
 import "../../styles/workspace.css";
 
@@ -12,7 +12,9 @@ export default async function StaffEntryPage({ searchParams }: { searchParams: P
   const session = await readAdminSession((await headers()).get("cookie"));
   if (session) {
     const { returnTo: requested, source } = await searchParams;
-    const destination = session.mustChangePassword ? "/admin/account" : allowedWorkspaceReturn(session.role, safeReturnTo(typeof requested === "string" ? requested : undefined));
+    const target = typeof requested === "string" && /^\/(admin|scan|organizer)(?:[/?#]|$)/.test(requested)
+      ? safeReturnTo(requested) : defaultWorkspace(session.role);
+    const destination = session.mustChangePassword ? "/admin/account" : allowedWorkspaceReturn(session.role, target);
     if (source === "staff-pwa") {
       const launch = new URL(destination, "https://tickets.becoreops.com");
       launch.searchParams.set("source", "staff-pwa");

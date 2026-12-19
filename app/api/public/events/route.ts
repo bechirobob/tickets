@@ -1,4 +1,4 @@
-import { siteHost, eventHostCredit } from "../../../../lib/site-host";
+import { publicCredits } from "../../../../lib/site-host";
 import { customerEvent, type CustomerEventScreen } from "../../../../lib/customer-screen";
 import { registrationSettings, registrationsOpen } from '../../../../lib/registrations';
 import { getPublicEvents } from '../../../events';
@@ -27,14 +27,14 @@ export async function GET() {
       guestPerk: event.guestPerk ?? null, awarenessNote: event.awarenessNote ?? null,
       lineup: event.lineup, ageRestriction: event.ageRestriction, note: event.note, quip: event.quip,
     }));
-    const profile = await siteHost(env.DB);
+    const credits = await publicCredits(env.DB,records.map(e=>e.slug));
     const screens: CustomerEventScreen[] = records.filter(event => !event.isTestEvent).map(event => {
-      const host = eventHostCredit(profile, event.slug);
+      const hosts = credits.get(event.slug) ?? [];
       const registration = settings.get(event.slug);
       return {
         event: customerEvent(event),
-        host,
-        hosts: host ? [host] : [],
+        host: hosts[0] ?? null,
+        hosts,
         registration: registration ? { mode: registration.mode, open: registrationsOpen(registration), maxPartySize: registration.maxPartySize, approvalRequired: Boolean(registration.approvalRequired), roomAccess: Boolean(registration.roomAccess), deadline: registration.closesAt ?? null } : null,
       };
     });

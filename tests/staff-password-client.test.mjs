@@ -68,7 +68,7 @@ async function loginEntry(session, returnTo) {
   return page.default({ searchParams: Promise.resolve({ returnTo }) });
 }
 
-for (const [role, destination] of Object.entries({ owner: '/admin', curator: '/admin', finance: '/admin/orders', support: '/admin/support', organizer: '/organizer/workspace', gate: '/scan', moderator: '/admin/rooms' })) {
+for (const [role, destination] of Object.entries({ owner: '/admin/today', curator: '/admin', finance: '/admin/orders', support: '/admin/support', organizer: '/organizer/workspace', gate: '/scan', moderator: '/admin/rooms' })) {
   test(`staff entry continues ${role} only to an allowed workspace`, async () => {
     for (const returnTo of [undefined, 'https://evil.example', '//evil.example', '/admin/../staff', '/staff', '/admin\\evil.example', ['/admin/orders', '/scan']]) {
       await assert.rejects(loginEntry({ role }, returnTo), { message: `redirect:${destination}` });

@@ -56,7 +56,7 @@ export async function reviewHostApplication(db:D1Database,id:string,action:'appr
  if(!app||app.status!=='pending'||!app.emailVerifiedAt)throw new Error('Only email-confirmed applications awaiting review can be decided.');
  const account=await db.prepare(`SELECT id,role,status FROM staff_accounts WHERE normalized_email=?`).bind(app.email).first<{id:string;role:string;status:string}>();
  if(action==='approve'&&account&&(account.role!=='organizer'||account.status!=='active'))throw new Error('This email belongs to another staff role or a disabled account. Review People & permissions first.');
- if(action==='approve'&&existingHostId&&!await db.prepare(`SELECT 1 FROM hosts WHERE id=? AND NOT EXISTS(SELECT 1 FROM host_applications WHERE host_id=? AND id<>?)`).bind(existingHostId,existingHostId,id).first())throw new Error('Choose an available host profile.');
+ if(action==='approve'&&existingHostId&&!await db.prepare(`SELECT 1 FROM hosts WHERE id=? AND deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM host_applications WHERE host_id=? AND id<>?)`).bind(existingHostId,existingHostId,id).first())throw new Error('Choose an available host profile.');
  const now=new Date().toISOString(),claim=crypto.randomUUID(),accountId=account?.id??crypto.randomUUID(),hostId=existingHostId??`host:${id}`;
  const selected=`SELECT 1 FROM host_applications WHERE id=? AND review_claim=?`;
  const statements=[db.prepare(`UPDATE host_applications SET status=?,review_note=?,reviewed_by=?,reviewed_at=?,review_claim=?,updated_at=? WHERE id=? AND status='pending' AND email_verified_at IS NOT NULL

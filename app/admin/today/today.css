@@ -1,0 +1,549 @@
+main.td-shell:has(> .workspace-topbar) {
+  --td-line: var(--line);
+  --td-button: #eee9f1;
+  --td-edge: 22px;
+  --td-gap: 15px;
+}
+main.td-shell:has(> .workspace-topbar) > .td-main {
+  max-width: 1040px;
+  padding: 36px clamp(24px, 4vw, 62px) 70px;
+  font: 15px/1.45 var(--font-system);
+  color: var(--ops-ink);
+  overflow-wrap: anywhere;
+}
+.td-main :is(h1, h2, p, fieldset) {
+  margin: 0;
+}
+.td-main h1 {
+  font-size: 32px;
+  line-height: 1.18;
+  font-weight: 680;
+}
+.td-main h2 {
+  font-size: 19px;
+  line-height: 1.35;
+  font-weight: 645;
+}
+.td-main small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ops-muted);
+}
+.td-main :is(input, select, button, a, textarea) {
+  font: inherit;
+  color: inherit;
+  text-decoration: none;
+  max-width: 100%;
+  box-shadow: none;
+}
+.td-main :is(input, textarea, select) {
+  padding: 10px 12px;
+  background: white;
+  border: 1px solid #d4cdd9;
+  border-radius: 10px;
+  min-width: 0;
+  width: 100%;
+  font-weight: 400;
+  font-size: 16px;
+}
+.td-main :is(select, button, a, input) {
+  min-height: 44px;
+}
+.td-main :is(button, a) {
+  color: var(--ops-accent);
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: center;
+  cursor: pointer;
+}
+.td-main button {
+  padding: 8px 12px;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  line-height: 1.35;
+}
+.td-main :is(button, a):hover {
+  background: var(--td-button);
+}
+.td-main :focus-visible {
+  outline: 3px solid #555;
+  outline-offset: 1px;
+}
+.td-main button.td-primary {
+  color: white;
+  background: var(--ops-accent);
+  padding-inline: 18px;
+}
+.td-main button.td-primary:hover {
+  background: #371c40;
+}
+.td-main button.td-secondary {
+  background: var(--td-button);
+  padding-inline: 16px;
+}
+.td-main button.td-secondary:hover {
+  background: #e2d9e8;
+}
+.td-main button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.td-main svg {
+  flex: none;
+}
+.td-main .td-icon,
+.td-main .td-read {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: #685672;
+  flex: none;
+}
+.td-main .td-read {
+  color: #817189;
+}
+.td-row,
+.td-heading,
+.td-actions,
+.td-person,
+.td-lookup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.td-heading {
+  margin-bottom: 24px;
+  gap: 16px;
+}
+.td-heading > div:first-child {
+  min-width: 0;
+}
+.td-heading small {
+  font-size: 14px;
+  margin-top: 6px;
+}
+.td-heading a.td-back {
+  margin-top: -12px;
+  font-size: 14px;
+  font-weight: 550;
+  color: #685672;
+}
+.td-heading a.td-back:hover,
+.td-activity a:hover {
+  background: none;
+  text-decoration: underline;
+}
+.td-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  max-width: 45%;
+  min-width: 0;
+}
+.td-picker svg {
+  position: absolute;
+  left: 14px;
+  color: #603f69;
+  pointer-events: none;
+}
+.td-picker svg:last-child {
+  left: auto;
+  right: 12px;
+}
+.td-main .td-picker select {
+  background: #fff;
+  appearance: none;
+  font-size: 14px;
+  font-weight: 560;
+  padding: 10px 37px 10px 40px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  border-color: #ddd6e1;
+}
+.td-row,
+.td-actions {
+  flex-wrap: wrap;
+}
+.td-section {
+  min-height: 44px;
+}
+.td-section > h2 {
+  flex: 1;
+  min-width: 0;
+}
+.td-section > .td-icon {
+  margin-right: -9px;
+}
+.td-count {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 0 2px 4px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 23px;
+  min-width: 23px;
+  padding: 0 6px;
+  text-align: center;
+  background: #eae5ed;
+  border-radius: 7px;
+  color: #604c66;
+}
+.td-main .td-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: #eae6ed;
+  border-radius: 11px;
+  padding: 3px;
+}
+.td-main .td-tabs button {
+  color: #665b6b;
+  padding: 6px 15px;
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 8px;
+}
+.td-main .td-tabs button[aria-pressed="true"] {
+  color: #3b2344;
+  background: white;
+}
+.td-list,
+.td-editor {
+  border: 1px solid var(--td-line);
+  border-radius: 16px;
+  background: #fff;
+  margin: 10px 0 24px;
+}
+.td-list:empty {
+  display: none;
+}
+.td-list > * + * {
+  border-top: 1px solid var(--td-line);
+}
+.td-list > *,
+.td-main .td-list .td-link {
+  padding: 18px var(--td-edge);
+}
+.td-list > .td-row {
+  padding: 0;
+  gap: 0;
+  flex-wrap: nowrap;
+}
+.td-list > .td-row > .td-icon,
+.td-list > .td-row > .td-read {
+  margin-right: calc(var(--td-edge) - 10px);
+}
+.td-main .td-list .td-link {
+  font-weight: 400;
+  font-size: 15px;
+  flex: 1;
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: var(--td-gap);
+  color: inherit;
+  text-align: left;
+}
+.td-main .td-list .td-link:hover {
+  background: #f3f0f6;
+}
+.td-list > .td-link:first-child,
+.td-list > .td-row:first-child .td-link {
+  border-start-start-radius: 15px;
+  border-start-end-radius: 15px;
+}
+.td-list > .td-link:last-child,
+.td-list > .td-row:last-child .td-link {
+  border-end-start-radius: 15px;
+  border-end-end-radius: 15px;
+}
+.td-list .td-link > span:not(.td-symbol),
+.td-person > div {
+  flex: 1;
+  min-width: 0;
+}
+.td-link > svg:last-child {
+  color: #887c90;
+}
+.td-list small {
+  margin-top: 3px;
+}
+.td-list b {
+  font-weight: 620;
+}
+.td-symbol {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 12px;
+  background: #f2edf5;
+  color: #62436d;
+}
+[data-kind="gate"] .td-symbol,
+[data-kind="incident"] .td-symbol,
+[data-kind="system"] .td-symbol {
+  background: #fbeee7;
+  color: #9c4323;
+}
+[data-kind="support"] .td-symbol,
+[data-kind="room"] .td-symbol {
+  background: #e9f0fa;
+  color: #355884;
+}
+[data-kind="readiness"] .td-symbol {
+  background: #e3f2ee;
+  color: #266557;
+}
+.td-number {
+  font-size: 16px;
+  font-weight: 630;
+  font-variant-numeric: tabular-nums;
+}
+.td-calendar time {
+  display: grid;
+  text-align: center;
+  gap: 2px;
+  flex: none;
+  min-width: 40px;
+  color: #774e7c;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.td-calendar time strong {
+  font-size: 23px;
+  color: var(--ops-ink);
+  letter-spacing: -0.03em;
+}
+.td-checks {
+  width: 30%;
+  min-width: 154px;
+  margin-right: 12px;
+}
+.td-main progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border: 0;
+  border-radius: 5px;
+  background: #eae4ed;
+  margin: 7px 0 4px;
+  color: #644073;
+}
+.td-main progress::-webkit-progress-bar {
+  background: #eae4ed;
+  border-radius: 5px;
+}
+.td-main progress::-webkit-progress-value {
+  background: #644073;
+  border-radius: 5px;
+}
+.td-main progress::-moz-progress-bar {
+  background: #644073;
+  border-radius: 5px;
+}
+.td-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ops-muted);
+  min-height: 78px;
+}
+.td-main label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-weight: 560;
+  font-size: 14px;
+}
+.td-main fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 18px;
+  padding: var(--td-edge);
+  border: 0;
+}
+.td-main fieldset small {
+  margin-top: -8px;
+}
+.td-actions {
+  justify-content: flex-start;
+}
+.td-main .td-note {
+  white-space: pre-wrap;
+  margin-top: 10px;
+}
+.td-main :is([role="status"], [role="alert"]) {
+  margin: 12px 0;
+  color: var(--ops-muted);
+}
+.td-main [role="alert"] {
+  color: #8f281e;
+}
+.td-main .td-activity b {
+  display: block;
+}
+.td-main .td-activity a {
+  text-align: left;
+  justify-content: flex-start;
+}
+.td-main .td-lookup {
+  padding: 5px 6px 5px 16px;
+  gap: 6px;
+  background: white;
+  border: 1px solid #d4cdd9;
+  border-radius: 14px;
+}
+.td-main .td-lookup:focus-within {
+  outline: 2px solid #646464;
+  outline-offset: 1px;
+}
+.td-main .td-lookup label {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 12px;
+  color: #76637c;
+}
+.td-main .td-lookup input {
+  border: none;
+  background: transparent;
+  padding: 0;
+  outline: none;
+  color: #271e2c;
+}
+.td-main .td-hint {
+  margin: 8px 2px 24px;
+}
+.td-person {
+  gap: var(--td-gap);
+}
+.td-live {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #9c4323;
+}
+.td-live::before {
+  content: "";
+  border-radius: 50%;
+  background: currentColor;
+  width: 7px;
+  height: 7px;
+  flex: none;
+}
+.td-live[data-live="true"] {
+  color: #246850;
+}
+@media (max-width: 760px) {
+  main.td-shell:has(> .workspace-topbar) > .td-main {
+    padding: 24px 16px 70px;
+    --td-edge: 14px;
+    --td-gap: 11px;
+  }
+  .td-heading {
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .td-main h1 {
+    font-size: 28px;
+  }
+  .td-main h2 {
+    font-size: 18px;
+  }
+  .td-main .td-heading .td-picker {
+    max-width: 100%;
+  }
+  .td-main .td-picker select {
+    font-size: 16px;
+  }
+  .td-main .td-picker svg {
+    left: 11px;
+  }
+  .td-main .td-picker svg:last-child {
+    left: auto;
+    right: 9px;
+  }
+  .td-main .td-picker select {
+    padding-inline: 34px 30px;
+  }
+  .td-main .td-list .td-link {
+    padding-block: 15px;
+  }
+  .td-symbol {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+  .td-main .td-list .td-calendar {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) 16px;
+    gap: 8px var(--td-gap);
+  }
+  .td-calendar time {
+    min-width: 0;
+  }
+  .td-checks {
+    grid-column: 2;
+    grid-row: 2;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+  }
+  .td-calendar > svg {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .td-list {
+    margin-bottom: 18px;
+  }
+  .td-main .td-tabs button {
+    padding-inline: 11px;
+  }
+  .td-main .td-primary {
+    padding-inline: 13px;
+  }
+  .td-live {
+    max-width: 30%;
+  }
+  .td-main fieldset {
+    gap: 16px;
+  }
+}
+@media (max-width: 370px) {
+  .td-main .td-section:has(.td-tabs) button.td-primary {
+    padding: 0;
+    width: 44px;
+  }
+  .td-section:has(.td-tabs) button.td-primary span {
+    display: none;
+  }
+  .td-main .td-lookup {
+    padding-left: 10px;
+  }
+  .td-main .td-lookup label {
+    gap: 6px;
+  }
+  .td-main .td-lookup button {
+    padding-inline: 10px;
+  }
+  .td-actions > * {
+    flex: 1 1 auto;
+  }
+}

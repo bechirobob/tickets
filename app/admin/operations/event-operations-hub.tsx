@@ -4,6 +4,7 @@ import type { BackgroundHealth } from "../../../lib/background-health";
 import type { OperationException } from "../../../lib/operations-exceptions";
 import { operationsFetch } from "../../../lib/operations-client";
 
+import {useSearchParams} from "next/navigation";
 import {
   AlertTriangle,
   BarChart3,
@@ -22,6 +23,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import type { StaffRole } from "../../../lib/admin-session";
 import {ActionLink} from "../../action";
+import RefreshButton from "../refresh-button";
 import OperationsNav from "../operations-nav";
 import HostRsvpAlerts from "../../organizer/workspace/host-rsvp-alerts";
 import OrganizerActivity from "./organizer-activity";
@@ -158,8 +160,10 @@ export default function EventOperationsHub({
     acquisition: {},
     returns: [],
   });
-  const [selected, setSelected] = useState("");
-  const [view, setView] = useState("overview");
+  const params = useSearchParams();
+  const initialView = params.get("view") ?? "";
+  const [selected, setSelected] = useState(params.get("event") ?? "");
+  const [view, setView] = useState(["issues","approvals",...(role !== "finance" ? ["readiness"] : [])].includes(initialView) ? initialView : "overview");
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -252,7 +256,6 @@ export default function EventOperationsHub({
     <main className="ops-page">
       <OperationsNav actor={actor} role={role} active="/admin/operations" />
       <section className="ops-main operations-hub">
-        {role === "owner" && accountId ? <HostRsvpAlerts accountId={accountId} owner mode="prompt" /> : null}
         <header>
           <div>
             <p>
@@ -264,10 +267,9 @@ export default function EventOperationsHub({
               {role === "finance" ? "Finance overview" : "Event operations"}
             </h1>
           </div>
-          <button onClick={() => void load()}>
-            <RefreshCw size={14} /> Refresh
-          </button>
+          <RefreshButton onClick={() => void load()} />
         </header>
+        {role === "owner" && accountId ? <HostRsvpAlerts accountId={accountId} owner mode="prompt" /> : null}
         {role === "owner" ? <OrganizerActivity /> : null}
         {loading ? (
           <div className="curation-empty">

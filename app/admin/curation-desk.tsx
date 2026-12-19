@@ -4,6 +4,7 @@
 import { Input } from '@/components/boardui/components/base/input/input';
 import { Pagination } from '@/components/boardui/components/base/pagination/pagination';
 import HostRsvpAlerts from "../organizer/workspace/host-rsvp-alerts";
+import { HostPicker } from "./host-directory/host-controls";
 import OrganizerAccess from "./organizer-access";
 
 import { operationsFetch } from "../../lib/operations-client";
@@ -102,8 +103,8 @@ export default function CurationDesk({ actor, role, accountId, initialSubmission
     <main className="curation-page workspace-boardui">
       <OperationsNav actor={actor} role={role} active="/admin" />
       <section className="curation-main">
-        {role === "owner" && accountId ? <HostRsvpAlerts accountId={accountId} owner mode="prompt" /> : null}
         <header><div><p>BeCore editorial operations</p><h1>Submission queue</h1></div><span>{items.filter((item) => groups.active.includes(item.status)).length} to review</span></header>
+        {role === "owner" && accountId ? <HostRsvpAlerts accountId={accountId} owner mode="prompt" /> : null}
         {error && !selected ? <p className="curation-error" role="alert">{error} <button onClick={() => void load()}>Retry</button></p> : null}
         {notice ? <p className="ops-message" role="status">{notice}</p> : null}
         {!selected ? <>
@@ -115,6 +116,7 @@ export default function CurationDesk({ actor, role, accountId, initialSubmission
             {selected && <article className="curation-detail">
               <div className="curation-detail__head"><div><span className={`review-status ${selected.status}`}>{labels[selected.status]}</span><h2>{selected.title}</h2><p>{selected.organizerName} · submitted {new Date(selected.createdAt).toLocaleDateString("en-GH")}</p></div>{selected.posterObjectKey && <img src={`/api/media/${selected.id}`} alt={`${selected.title} poster`} />}</div>
               <div className="curation-facts"><span><small>When</small>{new Date(selected.startsAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}</span><span><small>Where</small>{selected.venueName}, {selected.area}</span><span><small>Commercial</small>GH₵{(selected.priceFromMinor / 100).toFixed(0)} · {selected.capacity} guests</span><span><small>Audience</small>{selected.ageRestriction} · {selected.vibe}</span></div>
+              {role === "owner" && !["rejected", "archived"].includes(selected.status) ? <HostPicker key={selected.id} target={{submission:selected.id}}/> : null}
               <section><h3>The pitch</h3><p>{selected.concept}</p></section>
               <section><h3>Line-up</h3><p>{selected.lineup}</p></section>
               <section><h3>Contact</h3><p>{selected.contactName} · {selected.contactEmail} · {selected.contactPhone}</p></section>

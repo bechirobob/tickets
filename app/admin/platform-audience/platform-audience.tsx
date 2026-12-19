@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { StaffRole } from "../../../lib/staff-roles";
 import { operationsFetch } from "../../../lib/operations-client";
+import RefreshButton from "../refresh-button";
 import OperationsNav from "../operations-nav";
 
 type Audience = { contacts: { email: string; consentedAt: string; verifiedAt: string; consentVersion: string; source: string }[]; summary: { total: number; subscribed: number; pending: number; unsubscribed: number; suppressed: number }; nextCursor: string | null; deliveryEnabled: false };
@@ -24,7 +25,7 @@ export default function PlatformAudience({ actor, role }: { actor: string; role:
   }, [cursor]);
   useEffect(() => { const controller = new AbortController(); const timer = setTimeout(() => void load(controller.signal), 0); return () => { clearTimeout(timer); controller.abort(); }; }, [load]);
   return <main className="ops-page"><OperationsNav actor={actor} role={role} active="/admin/platform-audience" /><section className="ops-main event-audience">
-    <header><div><p>BeCore Tickets</p><h1>BeCore subscribers</h1><p>Guests who chose future nights from BeCore. Only the owner can see this list.</p></div><button type="button" disabled={busy} onClick={() => void load()}>Refresh</button></header>
+    <header><div><p>BeCore Tickets</p><h1>BeCore subscribers</h1><p>Guests who chose future nights from BeCore. Only the owner can see this list.</p></div><RefreshButton disabled={busy} onClick={() => void load()} /></header>
     <p>Saved locally. Provider sync and campaign sending are not enabled.</p>
     {busy ? <p role="status">Loading subscribers…</p> : null}{error ? <p role="alert">{error}</p> : null}
     {data ? <><p>{data.summary.subscribed} subscribed · {data.summary.pending} awaiting confirmation · {data.summary.unsubscribed} unsubscribed · {data.summary.suppressed} suppressed</p>

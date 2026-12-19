@@ -149,6 +149,8 @@ export const ticketAssignments = sqliteTable("ticket_assignments", {
 }, (table) => [index("ticket_assignments_attendee_idx").on(table.attendeeId, table.status)]);
 
 export const hosts = sqliteTable("hosts", {
+  deletedAt: text("deleted_at"),
+  directoryListed: integer("directory_listed").notNull().default(0),
   id: text("id").primaryKey(),
   slug: text("slug").notNull(),
   name: text("name").notNull(),
@@ -448,6 +450,7 @@ export const roomFlashModerationEvents = sqliteTable("room_flash_moderation_even
 export const partySubmissions = sqliteTable("party_submissions", {
   id: text("id").primaryKey(),
   organizerName: text("organizer_name").notNull(),
+  hostIds: text("host_ids"),
   contactName: text("contact_name").notNull(),
   contactEmail: text("contact_email").notNull(),
   contactPhone: text("contact_phone").notNull(),
@@ -500,6 +503,7 @@ export const curatedEventRecords = sqliteTable("curated_event_records", {
   id: text("id").primaryKey(),
   submissionId: text("submission_id").notNull(),
   organizerOwnerId: text("organizer_owner_id"),
+  hostRevision: text("host_revision"),
   slug: text("slug").notNull(),
   title: text("title").notNull(),
   venue: text("venue").notNull(),

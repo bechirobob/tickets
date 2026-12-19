@@ -60,7 +60,7 @@ export default function AdminLoginForm({ fixedReturnTo }: { fixedReturnTo?: stri
       const response = await fetch("/api/admin/session", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email, passwordProof, returnTo: fixedReturnTo ?? searchParams.get("returnTo") ?? "/admin" }),
+        body: JSON.stringify({ email, passwordProof, returnTo: fixedReturnTo ?? searchParams.get("returnTo") ?? undefined }),
       });
       const result = (await response.json()) as { error?: string; returnTo?: string; mfaRequired?: boolean; options?: AuthenticationOptions; exchangeToken?: string };
       if (response.status === 202 && result.mfaRequired && result.options && result.exchangeToken) {

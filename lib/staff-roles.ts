@@ -71,6 +71,7 @@ export const STAFF_ROLE_DEFINITIONS: Record<StaffRole, StaffRoleDefinition> = {
 };
 
 export const STAFF_WORKSPACE_LINKS = [
+  { href: "/admin/today", label: "Today", roles: ["owner", "curator", "support", "finance", "gate", "moderator"] },
   { href: "/admin/operations", label: "Event operations", roles: ["owner", "curator", "finance"] },
   { href: "/admin", label: "Submission queue", roles: ["owner", "curator"] },
   { href: "/admin/events", label: "Events & inventory", roles: ["owner", "curator"] },
@@ -83,6 +84,7 @@ export const STAFF_WORKSPACE_LINKS = [
   { href: "/admin/fees", label: "Fees & charges", roles: ["owner", "finance"] },
   { href: "/admin/yorkeway-audience", label: "Yorke Way list", roles: ["owner"] },
   { href: "/admin/platform-audience", label: "BeCore subscribers", roles: ["owner"] },
+  { href: "/admin/host-directory", label: "Hosts", roles: ["owner"] },
   { href: "/admin/hosts", label: "Host applications", roles: ["owner"] },
   { href: "/admin/accounts", label: "People & permissions", roles: ["owner"] },
 ] as const satisfies readonly { href: string; label: string; roles: readonly StaffRole[] }[];

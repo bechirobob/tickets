@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StaffRole } from "../../../lib/staff-roles";
 import { operationsFetch } from "../../../lib/operations-client";
+import RefreshButton from "../refresh-button";
 import OperationsNav from "../operations-nav";
 import { Button } from '@/components/boardui/components/base/buttons/button';
 import { Input } from '@/components/boardui/components/base/input/input';
@@ -40,7 +41,7 @@ export default function YorkewayAudience({ actor, role }: { actor: string; role:
   function search(value: string) { request.current?.abort(); setBusy(true); setQuery(value); setCursors(['']); }
   function paginate(next: string[]) { request.current?.abort(); setBusy(true); setCursors(next); }
   return <main className="ops-page workspace-boardui"><OperationsNav actor={actor} role={role} active="/admin/yorkeway-audience" /><section className="ops-main yorkeway-workspace">
-    <header><div><p>Owner workspace</p><h1>Yorke Way early access</h1><p>People who asked to hear about Kofi Bills’ year-end 2026 events.</p></div><Button variant="secondary" disabled={busy} onClick={() => void load()}>Refresh</Button></header>
+    <header><div><p>Owner workspace</p><h1>Yorke Way early access</h1><p>People who asked to hear about Kofi Bills’ year-end 2026 events.</p></div><RefreshButton disabled={busy} onClick={() => void load()} /></header>
     <p className="yorkeway-scope">Early-access updates only. This is not an event guest list. Campaign sending is not enabled.</p>
     {data ? <div className="yorkeway-counts"><div><span>Subscribed</span><b>{data.summary.subscribed}</b></div><div><span>Withdrawn</span><b>{data.summary.withdrawn}</b></div></div> : null}
     <div className="workspace-list-controls"><Input label="Search subscribers" type="search" value={query} onChange={search} placeholder="Name or email" fieldClassName="workspace-input" /><span>Sorted by email</span></div>

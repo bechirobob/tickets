@@ -229,6 +229,7 @@ export function safeReturnTo(value: string | null | undefined): string {
 }
 
 export function defaultWorkspace(role: StaffRole): string {
+  if (role === "owner") return "/admin/today";
   if (role === "organizer") return "/organizer/workspace";
   if (role === "gate") return "/scan";
   if (role === "moderator") return "/admin/rooms";
