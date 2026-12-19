@@ -4417,9 +4417,9 @@ CALENDAR_TEST_PINS = {name: ('100644', blob) for name, blob in {
 CALENDAR_OPERATOR_BLOB = CALENDAR_TEST_PINS['ops/vps/code-release.py'][1]
 
 ROOM_DROP_TEST_PINS = {name: ('100644', blob) for name, blob in {
-    'ops/vps/code-release.py': '7230739bf824c998d00da3c733480ef5e51bfcd8',
-    'ops/vps/box_office_standby_boundary.py': '9df3db26b66d058a68ca35b342e7d60805265671',
-    'ops/vps/test_box_office_standby_boundary.py': '4f05fb754f5b0faed247e3e827f6423ba564327f',
+    'ops/vps/code-release.py': '9b56ab7d2f2d529e5c036de60ee4d005f973256d',
+    'ops/vps/box_office_standby_boundary.py': 'fdc651add708063e8acbccdb1966bcdd01e287e7',
+    'ops/vps/test_box_office_standby_boundary.py': 'a026406b3e3b747365637f8d21491ebc6029e795',
     'ops/vps/test_yorkeway_release.py': '15b0c7d0f7e19d276c1719e24e33ecf67cbb9192',
 }.items()}
 ROOM_DROP_OPERATOR_BLOB = ROOM_DROP_TEST_PINS['ops/vps/code-release.py'][1]
@@ -4488,11 +4488,11 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
         else:
             expected = (control, app, tooling)
         if room_drop_controls:
-            prior = flyer_fixture_tree(root, release.HOME_PREVIEW_BASE, release.HOME_PREVIEW_BASE_TREE)
+            prior = flyer_fixture_tree(root, release.STAFF_HOST_BASE, release.STAFF_HOST_BASE_TREE)
             controls = {**ROOM_DROP_TEST_PINS, test_path: pin}
             expected = ({**prior, **controls},)
             if manifest not in expected:
-                snapshot = flyer_fixture_tree(root, release.HOME_PREVIEW_SNAPSHOT, release.HOME_PREVIEW_TREE)
+                snapshot = flyer_fixture_tree(root, release.STAFF_HOST_SNAPSHOT, release.STAFF_HOST_TREE)
                 expected += ({**snapshot, **controls},)
         elif calendar_controls:
             prior = flyer_fixture_tree(root, release.CALENDAR_BASE, release.CALENDAR_BASE_TREE)
@@ -18995,6 +18995,246 @@ class HomePreviewReleaseTests(unittest.TestCase):
                 release.verify_december_host(base, proof, **(flags | {flag: True}))
         with self.assertRaises(release.ReleaseError):
             release.verify_december_browser(release.SHUKO_EMAIL_LIVE, lane, parallel=True)
+
+
+class StaffHostReleaseTests(unittest.TestCase):
+    def test_exact_staff_host_snapshot_and_independent_controls(self):
+        base, snapshot = release.STAFF_HOST_BASE, release.STAFF_HOST_SNAPSHOT
+        controls = '\n'.join(sorted(release.STAFF_HOST_CONTROLS))
+        verified = [release.STAFF_HOST_BASE_TREE, release.STAFF_HOST_TREE, base,
+                    base, controls,
+                    base, '\n'.join(sorted(release.STAFF_HOST_APP)), snapshot, controls, '']
+        paths = sorted(release.STAFF_HOST_PATHS)
+        with patch.dict(os.environ, BECORE_TRUSTED_BASE='a' * 40), patch.object(release, 'verify_trusted_operator'):
+            with patch.object(release, 'git', side_effect=verified):
+                release.verify_staff_host_source('c' * 40, paths)
+            for index in range(len(verified)):
+                with self.subTest(index=index), self.assertRaises(release.ReleaseError), \
+                        patch.object(release, 'git', side_effect=verified[:index] + ['drift'] + verified[index+1:]):
+                    release.verify_staff_host_source('c' * 40, paths)
+
+    def test_only_the_staff_host_run_and_exact_host_inventory(self):
+        base = release.STAFF_HOST_BASE
+        lane = dict(head_branch=release.STAFF_HOST_BRANCH, event='workflow_dispatch',
+                    schema='tickets-parallel-candidate/v2', workflow_blob=release.SEEV_RELEASE_BROWSER_WORKFLOW)
+        self.assertTrue(release.admitted_parallel_ref(lane['event'], lane['head_branch']))
+        self.assertFalse(release.admitted_parallel_ref('push', lane['head_branch']))
+        paths = sorted(release.STAFF_HOST_PATHS)
+        proof = dict(candidateVerification=lane, migrations=release.migration_plan(release.STAFF_HOST_MIGRATIONS), changedFiles=paths,
+                     dependencyAudit=dict(status='clean', npmExitCode=0))
+        flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared='')
+        release.verify_december_host(base, proof, **flags)
+        for change in (dict(changedFiles=paths[:-1]), dict(changedFiles=paths + ['drizzle/0078_extra.sql']),
+                       dict(migrations=[]), dict(migrations=proof['migrations'][::-1]), dict(candidateVerification=dict(lane, head_branch=release.SHUKO_EMAIL_BRANCH)),
+                       dict(candidateVerification=dict(lane, event='push')),
+                       dict(candidateVerification=dict(lane, workflow_blob='a' * 40)),
+                       dict(dependencyAudit=dict(status='known-advisory-exception', npmExitCode=1))):
+            with self.subTest(change=change), self.assertRaises(release.ReleaseError):
+                release.verify_december_host(base, proof | change, **flags)
+        for flag in flags:
+            with self.subTest(flag=flag), self.assertRaises(release.ReleaseError):
+                release.verify_december_host(base, proof, **(flags | {flag: True}))
+        with self.assertRaises(release.ReleaseError):
+            release.verify_december_browser(release.SHUKO_EMAIL_LIVE, lane, parallel=True)
+
+
+    def test_staff_host_migrations_preserve_rows_reject_drift_and_replay(self):
+        plan = release.migration_plan(release.STAFF_HOST_MIGRATIONS)
+        fixture = [
+            b"""-- Internal work survives account removal. Access follows current role and assignment.
+CREATE TABLE staff_tasks (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  event_slug TEXT,
+  assignee TEXT NOT NULL,
+  assignee_role TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0,
+  revision INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX staff_tasks_assigned ON staff_tasks(assignee, done, updated_at);
+--> statement-breakpoint
+CREATE INDEX staff_tasks_open ON staff_tasks(done, updated_at);
+--> statement-breakpoint
+CREATE TABLE staff_task_updates (
+  task_id TEXT NOT NULL REFERENCES staff_tasks(id),
+  revision INTEGER NOT NULL,
+  author TEXT NOT NULL,
+  action TEXT NOT NULL,
+  recipient TEXT NOT NULL,
+  note TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY(task_id,revision)
+);
+--> statement-breakpoint
+CREATE TABLE staff_notice_reads (
+  account_id TEXT NOT NULL REFERENCES staff_accounts(id) ON DELETE CASCADE,
+  notice TEXT NOT NULL,
+  version TEXT NOT NULL,
+  PRIMARY KEY(account_id,notice)
+);
+--> statement-breakpoint
+CREATE INDEX operational_audit_time ON operational_audit_events(created_at,id);
+""",
+            b"""-- Retain host identity, followers and event history when a profile is withdrawn.
+ALTER TABLE hosts ADD COLUMN deleted_at TEXT;
+--> statement-breakpoint
+-- NULL keeps the existing organiser-name fallback for submissions without a choice.
+ALTER TABLE party_submissions ADD COLUMN host_ids TEXT;
+--> statement-breakpoint
+-- Once edited directly, publication must never rebuild an event's host list.
+ALTER TABLE curated_event_records ADD COLUMN host_revision TEXT;
+--> statement-breakpoint
+-- Keep pre-existing internal profiles out of the public directory by default.
+ALTER TABLE hosts ADD COLUMN directory_listed INTEGER NOT NULL DEFAULT 0;
+""",
+        ]
+        root = Path(__file__).resolve().parents[2]
+        for spec, sql in zip(plan, fixture):
+            if (root / spec['path']).exists():
+                self.assertEqual(sql, (root / spec['path']).read_bytes())
+            with self.assertRaises(release.ReleaseError):
+                release.reviewed_migration(sql + b' ', spec)
+        migrations = list(zip(plan, fixture))
+        with tempfile.TemporaryDirectory() as temp:
+            db = Path(temp) / 'tickets.sqlite'
+            db.touch(mode=0o600)
+            with release.closing(release.sqlite3.connect(db)) as connection:
+                for path in sorted((root / 'drizzle').glob('*.sql')):
+                    if path.name[:4] < '0076':
+                        connection.executescript(path.read_text())
+                # The staged operator archive intentionally excludes the application and drizzle.
+                # Its isolated fixture must match the same five pre-release table definitions.
+                if not (root / 'drizzle').exists():
+                    connection.executescript("""CREATE TABLE `staff_accounts` (
+	`id` text PRIMARY KEY NOT NULL,
+	`normalized_email` text NOT NULL,
+	`display_name` text NOT NULL,
+	`role` text NOT NULL,
+	`password_hash` text NOT NULL,
+	`password_salt` text NOT NULL,
+	`password_iterations` integer NOT NULL,
+	`must_change_password` integer DEFAULT true NOT NULL,
+	`status` text DEFAULT 'active' NOT NULL,
+	`failed_login_count` integer DEFAULT 0 NOT NULL,
+	`locked_until` text,
+	`last_login_at` text,
+	`password_changed_at` text NOT NULL,
+	`created_at` text NOT NULL,
+	`created_by` text NOT NULL,
+	`updated_at` text NOT NULL
+, `mfa_required` integer DEFAULT false NOT NULL);
+CREATE TABLE `operational_audit_events` (
+	`id` text PRIMARY KEY NOT NULL,
+	`actor_account_id` text,
+	`actor_email` text,
+	`actor_role` text,
+	`action` text NOT NULL,
+	`target_type` text NOT NULL,
+	`target_id` text,
+	`outcome` text NOT NULL,
+	`detail` text,
+	`request_id` text,
+	`created_at` text NOT NULL
+);
+CREATE TABLE `curated_event_records` (
+	`id` text PRIMARY KEY NOT NULL,
+	`submission_id` text NOT NULL,
+	`slug` text NOT NULL,
+	`title` text NOT NULL,
+	`venue` text NOT NULL,
+	`area` text NOT NULL,
+	`starts_at` text NOT NULL,
+	`ends_at` text NOT NULL,
+	`vibe` text NOT NULL,
+	`price_from_minor` integer NOT NULL,
+	`image_url` text NOT NULL,
+	`curation_note` text NOT NULL,
+	`status` text NOT NULL,
+	`scheduled_publish_at` text,
+	`published_at` text,
+	`created_at` text NOT NULL,
+	`updated_at` text NOT NULL
+, `capacity` integer DEFAULT 0 NOT NULL, `sales_open_at` text, `sales_close_at` text, `venue_map_url` text, `age_restriction` text DEFAULT '18+' NOT NULL, `lineup` text DEFAULT 'Line-up to be announced' NOT NULL, `event_state` text DEFAULT 'on_sale' NOT NULL, `rescheduled_from` text, `is_test_event` integer DEFAULT false NOT NULL, `dress_code` text, `colour_scheme` text, `awareness_note` text, `guest_perk` text, `schedule_status` text DEFAULT 'confirmed' NOT NULL, `is_verified` integer DEFAULT false NOT NULL, `tagline` text, `removed_at` text, schedule_label TEXT, organizer_owner_id TEXT, archived_at TEXT);
+CREATE TABLE `party_submissions` (
+	`id` text PRIMARY KEY NOT NULL,
+	`organizer_name` text NOT NULL,
+	`contact_name` text NOT NULL,
+	`contact_email` text NOT NULL,
+	`contact_phone` text NOT NULL,
+	`title` text NOT NULL,
+	`concept` text NOT NULL,
+	`venue_name` text NOT NULL,
+	`area` text NOT NULL,
+	`starts_at` text NOT NULL,
+	`ends_at` text NOT NULL,
+	`vibe` text NOT NULL,
+	`lineup` text NOT NULL,
+	`capacity` integer NOT NULL,
+	`price_from_minor` integer NOT NULL,
+	`age_restriction` text NOT NULL,
+	`social_url` text,
+	`poster_object_key` text,
+	`poster_content_type` text,
+	`status` text NOT NULL,
+	`review_note` text,
+	`curation_note` text,
+	`scheduled_publish_at` text,
+	`published_at` text,
+	`event_slug` text,
+	`created_at` text NOT NULL,
+	`updated_at` text NOT NULL
+, `poster_data` blob, `venue_map_url` text, `tagline` text, organizer_access_pending INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE `hosts` (
+	`id` text PRIMARY KEY NOT NULL,
+	`slug` text NOT NULL,
+	`name` text NOT NULL,
+	`bio` text NOT NULL,
+	`city` text DEFAULT 'Accra' NOT NULL,
+	`verification_status` text DEFAULT 'reviewed' NOT NULL,
+	`profile_image_url` text,
+	`created_at` text NOT NULL,
+	`updated_at` text NOT NULL
+, full_name TEXT, instagram_handle TEXT, snapchat_handle TEXT, brand_name TEXT, brand_logo_url TEXT);
+INSERT INTO hosts (id, slug, name, bio, created_at, updated_at)
+VALUES ('fixture', 'fixture', 'Fixture', 'Preserved profile', 'before', 'before');
+""")
+                guards = HostVerificationMigrationTests.WRITER_GUARD_STATEMENTS
+                for statement in guards[:2]:
+                    connection.execute(statement)
+                for spec in plan:
+                    for table in spec['writers']:
+                        for statement in guards[2:]:
+                            connection.execute(statement.replace('hosts', table))
+                before = connection.execute('SELECT * FROM hosts ORDER BY id').fetchall()
+                self.assertTrue(before)
+                connection.commit()
+            for wrong in [migrations[::-1], migrations[:1], migrations[1:]]:
+                with self.assertRaises(release.ReleaseError):
+                    release.migrate_database(db, Path(temp) / 'wrong', wrong)
+            def apply(label):
+                return release.migrate_database(db, Path(temp) / label, migrations)
+            self.assertTrue(apply('first')['created'])
+            self.assertTrue((Path(temp) / 'first/before.sqlite').is_file())
+            with release.closing(release.sqlite3.connect(db)) as connection:
+                after = connection.execute('SELECT * FROM hosts ORDER BY id').fetchall()
+                self.assertEqual(after, [row + (None, 0) for row in before])
+                connection.execute("UPDATE hosts SET directory_listed=1")
+                connection.commit()
+            self.assertFalse(apply('again')['created'])
+            with release.closing(release.sqlite3.connect(db)) as connection:
+                self.assertEqual(connection.execute('SELECT min(directory_listed) FROM hosts').fetchone(), (1,))
+                connection.execute('UPDATE _bct_handover_state SET frozen=1')
+                connection.commit()
+            with self.assertRaises(release.ReleaseError):
+                apply('frozen')
+            with release.closing(release.sqlite3.connect(db)) as connection:
+                connection.execute('UPDATE _bct_handover_state SET frozen=0')
+                connection.execute('DROP INDEX staff_tasks_open')
+                connection.commit()
+            with self.assertRaises(release.ReleaseError):
+                apply('drift')
 
 
 class ShukoConfirmationReleaseTests(unittest.TestCase):

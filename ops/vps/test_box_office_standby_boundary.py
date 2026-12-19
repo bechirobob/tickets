@@ -243,6 +243,16 @@ class StandbyBoundaryTests(unittest.TestCase):
         with self.assertRaises(boundary.BoundaryError):
             self.outcome(**(options | dict(head=self.commit('extra homepage changes'))))
 
+    def test_staff_host_defers_only_the_exact_snapshot(self):
+        trusted, snapshot, head = self.canvas_fixture(boundary.STAFF_HOST_CONTROLS)
+        options = dict(before=trusted, head=head, controls=boundary.STAFF_HOST_CONTROLS,
+                       base=self.head, base_tree=self.rev_tree(self.head),
+                       snapshot=snapshot, snapshot_tree=self.rev_tree(snapshot))
+        self.assertFalse(self.outcome(**options))
+        self.put('drizzle/0077_host_directory.sql', 'unreviewed DDL')
+        with self.assertRaises(boundary.BoundaryError):
+            self.outcome(**(options | dict(head=self.commit('extra migration changes'))))
+
     def test_exact_canvas_push_defers_then_later_unrelated_main_allows(self):
         trusted, snapshot, head = self.canvas_fixture()
         self.assertEqual(self.classify_canvas(trusted, snapshot, head), (0, 'allow_cloudflare=false\n'))

@@ -5642,6 +5642,122 @@ def verify_home_preview_source(source, changed):
             'Homepage preview requires the exact reviewed controls and app.')
 
 
+STAFF_HOST_BASE = '4c33a1366c889a1fa624309c08d8b0e4ad166425'
+STAFF_HOST_BASE_TREE = 'ceb20554c3c2683c6479ef68efce73a22994b263'
+STAFF_HOST_SNAPSHOT = '382c631fb1c1c6ffbb9400fc9452904331d515e5'
+STAFF_HOST_TREE = '3bb9daf4eafdcdb71170668a63feed7cb86622ac'
+STAFF_HOST_CONTROLS = ROOM_RETURN_CONTROLS
+STAFF_HOST_BRANCH = 'release/staff-host-directory'
+STAFF_HOST_APP = frozenset({
+    'app/admin/accounts/staff-accounts.tsx',
+    'app/admin/curation-desk.tsx',
+    'app/admin/events/event-operations.tsx',
+    'app/admin/host-directory/directory.tsx',
+    'app/admin/host-directory/host-controls.tsx',
+    'app/admin/host-directory/hosts.css',
+    'app/admin/host-directory/page.tsx',
+    'app/admin/hosts/host-applications.tsx',
+    'app/admin/layout.tsx',
+    'app/admin/login/login-form.tsx',
+    'app/admin/operations-nav.tsx',
+    'app/admin/operations/event-operations-hub.tsx',
+    'app/admin/orders/order-operations.tsx',
+    'app/admin/platform-audience/platform-audience.tsx',
+    'app/admin/refresh-button.tsx',
+    'app/admin/rooms/room-operations.tsx',
+    'app/admin/staff.css',
+    'app/admin/support/support-operations.tsx',
+    'app/admin/today/data.tsx',
+    'app/admin/today/page.tsx',
+    'app/admin/today/tasks.tsx',
+    'app/admin/today/today.css',
+    'app/admin/today/today.tsx',
+    'app/admin/yorkeway-audience/yorkeway-audience.tsx',
+    'app/api/admin/host-applications/route.ts',
+    'app/api/admin/hosts/route.ts',
+    'app/api/admin/operations/route.ts',
+    'app/api/admin/session/route.ts',
+    'app/api/admin/submissions/route.ts',
+    'app/api/admin/support/route.ts',
+    'app/api/admin/today/route.ts',
+    'app/api/customer/my-nights/route.ts',
+    'app/api/customer/preferences/route.ts',
+    'app/api/public/events/route.ts',
+    'app/api/submissions/route.ts',
+    'app/event/[slug]/page.tsx',
+    'app/hosts/[slug]/page.tsx',
+    'app/hosts/page.tsx',
+    'app/operations-design.css',
+    'app/organizer/submit/submission-form.tsx',
+    'app/organizer/workspace/organizer-suite.tsx',
+    'app/staff/page.tsx',
+    'app/workspace-chrome.tsx',
+    'app/workspace.css',
+    'db/schema.ts',
+    'docs/operations/workspace-navigation.md',
+    'drizzle/0076_staff_today.sql',
+    'drizzle/0077_host_directory.sql',
+    'lib/admin-session.ts',
+    'lib/event-experience.ts',
+    'lib/event-readiness.ts',
+    'lib/host-applications.ts',
+    'lib/host-directory.ts',
+    'lib/room-host-first-post.ts',
+    'lib/site-host.ts',
+    'lib/staff-roles.ts',
+    'lib/staff-tasks.ts',
+    'lib/staff-today.ts',
+    'lib/staff-views.ts',
+    'tests/e2e/operations.spec.ts',
+    'tests/host-directory.test.ts',
+    'tests/mobile-ui.test.mjs',
+    'tests/staff-password-client.test.mjs',
+    'tests/staff-today.test.ts',
+})
+STAFF_HOST_PATHS = STAFF_HOST_APP | STAFF_HOST_CONTROLS
+STAFF_HOST_MIGRATIONS = {
+    'drizzle/0076_staff_today.sql': {
+        'blob': '17641cfdb7fb6f01bf954b4c589fc481c0c3907b',
+        'sha256': 'b5214f60c06bab73410526b1421ef3fa8bfa3a99e9451c7846faca9395a05ddf',
+        'beforeSchemaSha256': 'fade7ce3fe1ef2e7e0c9881b552726234aa8b26f9e5cfae7e510e468b64660eb',
+        'schemaSha256': 'e5e6bcb0c986c4aa2488b3f6b9c0f4c5789f87e1f9842f5549ea916319897bdf',
+        'objects': ['operational_audit_events', 'operational_audit_time', 'staff_accounts',
+                    'staff_notice_reads', 'staff_task_updates', 'staff_tasks', 'staff_tasks_assigned',
+                    'staff_tasks_open'],
+        'writers': ['operational_audit_events', 'staff_accounts'],
+        'statementCount': 6,
+    },
+    'drizzle/0077_host_directory.sql': {
+        'blob': '432a509e0e5691b676386b514943ec960c75500d',
+        'sha256': '8ebf73212e225342177d04d153b7d14dc8ddf239d80370497c12527d8f076064',
+        'beforeSchemaSha256': '76197f80b45ad0f2edaab6947b277f3d0f01b28250ea1f8a7606437eb41df7c4',
+        'schemaSha256': '9a2018ddcfcb1b189eaff00b23f44c0b608aca824447d84ee2c292c9ca460efb',
+        'objects': ['curated_event_records', 'hosts', 'party_submissions'],
+        'writers': ['hosts', 'party_submissions', 'curated_event_records'],
+        'statementCount': 4,
+    },
+}
+
+
+def verify_staff_host_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', STAFF_HOST_BASE + '^{tree}') == STAFF_HOST_BASE_TREE
+            and git('rev-parse', STAFF_HOST_SNAPSHOT + '^{tree}') == STAFF_HOST_TREE
+            and git('merge-base', STAFF_HOST_BASE, STAFF_HOST_SNAPSHOT) == STAFF_HOST_BASE,
+            'Staff and hosts snapshot differs from review.')
+    for base, head, paths in ((STAFF_HOST_BASE, trusted, STAFF_HOST_CONTROLS),
+                              (STAFF_HOST_BASE, STAFF_HOST_SNAPSHOT, STAFF_HOST_APP),
+                              (STAFF_HOST_SNAPSHOT, source, STAFF_HOST_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'Staff and hosts scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(STAFF_HOST_CONTROLS))
+            and sorted(changed) == sorted(STAFF_HOST_PATHS)
+            and migration_plan(changed) == migration_plan(STAFF_HOST_MIGRATIONS),
+            'Staff and hosts requires the exact reviewed controls and app.')
+
+
 def verify_room_drop_source(source, changed):
     verify_trusted_operator(source)
     trusted = os.environ['BECORE_TRUSTED_BASE']
@@ -5714,6 +5830,10 @@ def verify_december_source(source, changed):
 
 
 def verify_december_browser(expected, lane, *, parallel):
+    if expected == STAFF_HOST_BASE or lane.get('head_branch') == STAFF_HOST_BRANCH:
+        require(expected == STAFF_HOST_BASE and lane.get('head_branch') == STAFF_HOST_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'Staff and hosts requires its own manual parallel verification.')
     if expected == HOME_PREVIEW_BASE or lane.get('head_branch') == HOME_PREVIEW_BRANCH:
         require(expected == HOME_PREVIEW_BASE and lane.get('head_branch') == HOME_PREVIEW_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -5741,6 +5861,14 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
     verify_december_browser(expected, lane, parallel=(
         lane.get('schema') == 'tickets-parallel-candidate/v2'
         and lane.get('workflow_blob') == '9437b186644e1b44820fd7ae02bd4a129b97269a'))
+    if expected == STAFF_HOST_BASE or STAFF_HOST_MIGRATIONS.keys() & set(proof.get('changedFiles', [])):
+        require(expected == STAFF_HOST_BASE and sorted(proof['changedFiles']) == sorted(STAFF_HOST_PATHS)
+                and proof.get('migrations') == migration_plan(STAFF_HOST_MIGRATIONS)
+                and not enable_crypto and not enable_first_host and not recover_prepared
+                and proof.get('dependencyAudit', {}).get('status') == 'clean'
+                and proof['dependencyAudit'].get('npmExitCode') == 0,
+                'Staff and hosts require exact source, ordered migrations, clean audit and unchanged configuration.')
+        return
     if expected == HOME_PREVIEW_BASE:
         require(sorted(proof['changedFiles']) == sorted(HOME_PREVIEW_PATHS)
                 and not migration_plan(proof['changedFiles']), 'Homepage preview file inventory differs.')
@@ -5784,6 +5912,11 @@ def vetted_changes(expected, source, *, guest_list=False):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if expected == STAFF_HOST_BASE:
+        verify_staff_host_source(source, changed)
+        return changed
+    require(not STAFF_HOST_MIGRATIONS.keys() & set(changed),
+            'Staff and host migrations require their exact release.')
     if expected == HOME_PREVIEW_BASE:
         verify_home_preview_source(source, changed)
         return changed
@@ -6137,7 +6270,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
@@ -6696,7 +6829,7 @@ def additive_statements(raw, specification):
 
 
 def migration_plan(changes):
-    definitions = REVIEWED_MIGRATIONS | TABLE_PAYMENT_MIGRATIONS
+    definitions = REVIEWED_MIGRATIONS | TABLE_PAYMENT_MIGRATIONS | STAFF_HOST_MIGRATIONS
     return [dict(path=name, **copy.deepcopy(definitions[name]))
             for name in sorted(set(changes) & definitions.keys())]
 
@@ -6786,11 +6919,11 @@ def reviewed_migration(raw, specification):
         require(not pending.strip() and len(statements) == 3,
                 "Host brand migration has an unexpected statement inventory.")
         return statements, []
-    if specification.get("path") in WORKSPACE_SCHEMA_PATHS:
+    if specification.get("path") in (*WORKSPACE_SCHEMA_PATHS, *STAFF_HOST_MIGRATIONS):
         # Only these immutable statements may alter an existing table or replace
         # triggers. This is not an extension of the additive SQL grammar.
         path = specification["path"]
-        expected = dict(path=path, **REVIEWED_MIGRATIONS[path])
+        expected = dict(path=path, **(STAFF_HOST_MIGRATIONS.get(path) or REVIEWED_MIGRATIONS[path]))
         require(specification == expected and hashlib.sha256(raw).hexdigest() == expected["sha256"]
                 and hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() == expected["blob"],
                 "Workspace schema migration differs from the exact reviewed source.")
@@ -6800,7 +6933,7 @@ def reviewed_migration(raw, specification):
             if character == ";" and sqlite3.complete_statement(pending):
                 statements.append(pending)
                 pending = ""
-        require(not pending.strip() and len(statements) == (2 if path == RECOVERABLE_ARCHIVE_PATH else 4),
+        require(not pending.strip() and len(statements) == expected.get("statementCount", 2 if path == RECOVERABLE_ARCHIVE_PATH else 4),
                 "Workspace schema migration has an unexpected statement inventory.")
         return statements, []
     if specification.get("path") == HOST_RSVP_PUSH_PATH:
@@ -7093,10 +7226,12 @@ def apply_workspace_schema(connection, specification, statements):
     path = specification["path"]
     archive = path == RECOVERABLE_ARCHIVE_PATH
     table = "curated_event_records" if archive else "event_registrations"
-    writer = workspace_writer_state(connection, table)
+    def writer_state():
+        return [workspace_writer_state(connection, name) for name in specification.get("writers", [table])]
+    writer = writer_state()
     before = schema_rows(connection)
     names = specification["objects"]
-    if not archive:
+    if path == OWNER_NOTIFICATIONS_PATH:
         require(schema_digest([row for row in before if row[1] in OWNER_NOTIFICATION_PREREQUISITES])
                 == OWNER_NOTIFICATION_PREREQUISITES_SHA256,
                 "Owner notification prerequisites differ from the exact reviewed schema.")
@@ -7112,7 +7247,7 @@ def apply_workspace_schema(connection, specification, statements):
     require(schema_digest([row for row in after if row[1] in names]) == specification["schemaSha256"]
             and [row for row in after if row[1] not in names] == [row for row in before if row[1] not in names]
             and connection.total_changes == changes
-            and workspace_writer_state(connection, table) == writer,
+            and writer_state() == writer,
             "Workspace schema migration changed unreviewed schema, rows or writer state.")
     if archive:
         require(connection.execute("SELECT 1 FROM curated_event_records WHERE archived_at IS NOT NULL LIMIT 1").fetchone() is None,
@@ -7213,7 +7348,7 @@ def migrate_database(database, staging, migrations):
             require(len(migrations) == 1, "Host brand identity must be the only migration in its release.")
             host_brand = (specification, statements)
             continue
-        if specification.get("path") in WORKSPACE_SCHEMA_PATHS:
+        if specification.get("path") in (*WORKSPACE_SCHEMA_PATHS, *STAFF_HOST_MIGRATIONS):
             transitions.append((specification, statements))
             continue
         reviewed.extend(statements)
@@ -7223,6 +7358,9 @@ def migrate_database(database, staging, migrations):
     require(not corrections or len(corrections) == len(migrations) == 1,
             "The exact host correction must be the only migration in its release.")
     paths = [specification["path"] for specification, _ in transitions]
+    if STAFF_HOST_MIGRATIONS.keys() & set(paths):
+        require(paths == sorted(STAFF_HOST_MIGRATIONS),
+                "Staff and host schema changes require the complete ordered pair.")
     require(not transitions or (len(transitions) == len(migrations) and paths == sorted(set(paths))),
             "Workspace schema transitions require an isolated, ordered, non-duplicate migration plan.")
     names = [row[1] for row in additions]
