@@ -14,12 +14,14 @@ export async function GET(request: Request) {
   if (!session) return Response.json({ error: "Customer operations access is required." }, { status: 403 });
   const url = new URL(request.url);
   const requestedPage = Math.max(1, Number.parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
-  const total = Number((await env.DB.prepare("SELECT COUNT(*) AS total FROM support_cases").first<{ total: number }>())?.total ?? 0);
+  const filters = [url.searchParams.get("case") || "", url.searchParams.get("event") || ""].flatMap(value => [value, value]);
+  const where = "WHERE (? = '' OR id = ?) AND (? = '' OR event_slug = ?)";
+  const total = Number((await env.DB.prepare("SELECT COUNT(*) AS total FROM support_cases "+where).bind(...filters).first<{ total: number }>())?.total ?? 0);
   const pageSize = 20;
   const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)));
   const rows = await env.DB.prepare(`
     WITH page_cases AS (
-      SELECT * FROM support_cases
+      SELECT * FROM support_cases ${where}
       ORDER BY CASE status WHEN 'waiting_support' THEN 0 WHEN 'open' THEN 1 ELSE 2 END, updated_at DESC, id
       LIMIT ? OFFSET ?
     )
@@ -34,7 +36,7 @@ export async function GET(request: Request) {
     LEFT JOIN support_messages message ON message.case_id = support.id
     ORDER BY CASE support.status WHEN 'waiting_support' THEN 0 WHEN 'open' THEN 1 ELSE 2 END,
       support.updated_at DESC, support.id, message.created_at, message.id
-  `).bind(pageSize, (page - 1) * pageSize).all<Record<string, unknown>>();
+  `).bind(...filters,pageSize, (page - 1) * pageSize).all<Record<string, unknown>>();
   const cases = new Map<string, Record<string, unknown> & { messages: Array<Record<string, unknown>> }>();
   for (const row of rows.results) {
     const id = String(row.id);

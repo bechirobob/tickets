@@ -8,7 +8,7 @@ export type FirstHostPost = { eventSlug: string; hostAccountId: string; senderAt
 // authorization below and at the callers remains independent of this public alias.
 // Do not expose a staff login name or guess another event's primary host.
 export const firstHostPublicName = `COALESCE((SELECT CASE WHEN COUNT(*)=1 THEN MAX(NULLIF(TRIM(host.name),'')) END
-  FROM event_hosts public_link JOIN hosts host ON host.id=public_link.host_id
+  FROM event_hosts public_link JOIN hosts host ON host.id=public_link.host_id AND host.deleted_at IS NULL
   WHERE public_link.event_slug=host_assignment.event_slug AND public_link.event_slug='puro-exceso-20261024'
     AND host.id='host:kofi-bills' AND host.slug='kofi-bills' AND host.verification_status='verified'),'Host')`;
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from '@/components/boardui/components/base/buttons/button';
+import { useSearchParams } from "next/navigation";
 import { Input } from '@/components/boardui/components/base/input/input';
 import { Pagination } from '@/components/boardui/components/base/pagination/pagination';
 import { Table, TableHeader, TableColumn, TableBody, TableRow, TableCell } from '@/components/boardui/components/base/table/table';
@@ -51,7 +52,9 @@ export default function OrderOperations({ actor, role, initialEvent = "", initia
   const [runs, setRuns] = useState<Run[]>([]);
   const [settlements, setSettlements] = useState<Settlement[]>([]);
   const [disputes, setDisputes] = useState<Dispute[]>([]);
-  const [query, setQuery] = useState("");
+  const params = useSearchParams();
+  const initialReference = useRef(params.get("reference")?.slice(0, 120) ?? "");
+  const [query, setQuery] = useState(params.get("reference")?.slice(0, 120) ?? "");
   const [status, setStatus] = useState(initialStatus);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -70,6 +73,11 @@ export default function OrderOperations({ actor, role, initialEvent = "", initia
     setLoading(false);
     if (!response.ok) { setLoadError(data.error ?? "Orders could not be loaded."); return; }
     setEvents(data.events ?? []); setOrders(data.orders ?? []); setSelectedOrder(current=>current?(data.orders??[]).find(order=>order.id===current.id)??null:null); setRuns(data.reconciliationRuns ?? []); setSettlements(data.settlements ?? []); setDisputes(data.disputes ?? []);
+    if (initialReference.current) {
+      const reference = initialReference.current;
+      initialReference.current = "";
+      if (query === reference) setSelectedOrder(data.orders?.find(item => item.reference === reference) ?? null);
+    }
     setTotal(data.total ?? 0); setPage(data.page ?? requestedPage); setPageSize(data.pageSize ?? 10);
   }, [page, query, status, provider, eventSlug, includeRemoved]);
 

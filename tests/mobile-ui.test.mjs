@@ -857,7 +857,8 @@ test("approved Hosts and ticket-holder preparation reach only the assigned organ
     readFile(cssUrl, "utf8"),
   ]);
 
-  assert.match(adminSubmissions, /db\.select\(\{ id: hosts\.id \}\).*eq\(hosts\.slug, hostSlug\)/su);
+  assert.match(adminSubmissions, /FROM hosts h\s+WHERE h\.slug=\$\{hostSlug\} AND h\.deleted_at IS NULL/u);
+  assert.match(adminSubmissions, /JOIN json_each\(s\.host_ids\) choice JOIN hosts h ON h\.id=choice\.value/u);
   assert.match(adminSubmissions, /db\.insert\(hosts\)/u);
   assert.match(adminSubmissions, /db\.insert\(eventHosts\)/u);
   assert.match(organizerWorkspaceApi, /WHERE question\.event_slug IN \(\$\{placeholders\}\)/u);

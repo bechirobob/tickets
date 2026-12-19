@@ -5,8 +5,9 @@ import { operationsFetch } from "../../../lib/operations-client";
 /* eslint-disable react-hooks/set-state-in-effect -- changing the selected Room intentionally resets its draft controls */
 /* eslint-disable @next/next/no-img-element -- private, cookie-authenticated moderation media cannot pass through the public optimizer */
 
-import { Camera, Flag, Image, Megaphone, RefreshCw, ShieldAlert as ShieldPause, Trash2, UserRoundCheck, UserRoundX } from "lucide-react";
+import { Camera, Flag, Image, Megaphone, ShieldAlert as ShieldPause, Trash2, UserRoundCheck, UserRoundX } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import RefreshButton from "../refresh-button";
 import OperationsNav from "../operations-nav";
 import type { StaffRole } from "../../../lib/admin-session";
 
@@ -46,7 +47,7 @@ export default function RoomOperations({ actor, role }: { actor: string; role: S
     operationsFetch("/api/admin/rooms", { cache: "no-store" })
       .then(async (response) => ({ response, result: await response.json() as { reports?: Report[]; flashReports?: FlashReport[]; events?: { slug: string; title: string }[]; settings?: RoomSetting[]; suspensions?: Suspension[]; error?: string } }))
       .then(({ response, result }) => {
-        if (response.ok) { setReports(result.reports ?? []); setFlashReports(result.flashReports ?? []); setEvents(result.events ?? []); setSettings(result.settings ?? []); setSuspensions(result.suspensions ?? []); setEventSlug(result.events?.[0]?.slug || ""); }
+        if (response.ok) { setReports(result.reports ?? []); setFlashReports(result.flashReports ?? []); setEvents(result.events ?? []); setSettings(result.settings ?? []); setSuspensions(result.suspensions ?? []); setEventSlug(result.events?.find(item => item.slug === new URLSearchParams(location.search).get("event"))?.slug || result.events?.[0]?.slug || ""); }
         else setNotice(result.error ?? "Reports could not be loaded.");
       })
       .catch(() => setNotice("Reports could not be loaded."));
@@ -108,7 +109,7 @@ export default function RoomOperations({ actor, role }: { actor: string; role: S
   return <main className="room-ops">
     <OperationsNav actor={actor} role={role} active="/admin/rooms" />
     <section>
-      <header><div><p>Guest conversations</p><h1>Room + Flashes</h1></div><button onClick={load}><RefreshCw size={14} /> Refresh reports</button></header>
+      <header><div><p>Guest conversations</p><h1>Room + Flashes</h1></div><RefreshButton onClick={load} label="Refresh reports" /></header>
       {notice && <button className="room-ops__notice" onClick={() => setNotice("")}>{notice}</button>}
       <div className="workspace-event-picker room-ops__event">
         <label htmlFor="room-event">Night</label>

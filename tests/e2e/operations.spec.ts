@@ -73,7 +73,7 @@ test('owner approval email links open the exact form and preserve the sign-in de
   }
 });
 for (const [path, heading] of [
-  ['/admin','Submission queue'], ['/admin/operations','Event operations'], ['/admin/events','Events & inventory'],
+  ['/admin/today','Today'], ['/admin','Submission queue'], ['/admin/operations','Event operations'], ['/admin/events','Events & inventory'],
   ['/admin/registrations','RSVP & guests'], ['/admin/orders','Orders & payments'], ['/admin/support','Ticket support'], ['/admin/promoters','Promoter links'],
   ['/admin/rooms','The Room'], ['/admin/fees','Fees & charges'], ['/admin/accounts','People & permissions'], ['/admin/account','My account'], ['/admin/help','Help centre'], ['/admin/hosts','Host applications'],
 ]) {
@@ -87,10 +87,33 @@ for (const [path, heading] of [
     await expect(page.locator('h1')).toBeVisible();
     await expect(page).not.toHaveURL(/\/admin\/login/);
     if (path !== '/admin/account') await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+    const shortcuts = page.getByRole('navigation', { name: 'Staff shortcuts' }).getByRole('link');
+    await expect(shortcuts).toHaveCount(3);
+    for (const [index, label] of ['Search', 'Notifications', 'Tasks & notes'].entries()) {
+      await expect(shortcuts.nth(index)).toHaveAccessibleName(new RegExp('^' + label + '(, [0-9]+ unread)?$'));
+    }
+    const bounds = await shortcuts.evaluateAll(links => links.map(link => {
+      const { width, height, left, right, y } = link.getBoundingClientRect();
+      return { width, height, left, right, centre: y + height / 2, shadow: getComputedStyle(link).boxShadow };
+    }));
+    for (const [index, box] of bounds.entries()) {
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.left).toBeGreaterThanOrEqual(bounds[index - 1]?.right ?? 0);
+      expect(Math.abs(box.centre - bounds[0].centre)).toBeLessThanOrEqual(1);
+      expect(box.shadow).toBe('none');
+    }
+    await expect(page.locator('.workspace-sidebar a[href*="view=search"], .workspace-sidebar a[href*="view=notifications"], .workspace-sidebar a[href*="view=tasks"]')).toHaveCount(0);
+    for (const refresh of await page.locator('header > .staff-refresh').all()) {
+      const box = await refresh.boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+    }
     // Wait for server-backed screen data before examining layout and accessibility.
     await expect(page.getByText(/Loading (real inventory|accounts|operations|events|submissions)/i)).toHaveCount(0);
     // These disclosures arrive after the common shell. Require fixture data
     // before an expanded-state scan can claim coverage.
+    if(path==='/admin/today')await expect(page.getByRole('heading',{name:/Needs attention/})).toBeVisible();
     if (path === '/admin/registrations') {
       await expect(page.locator('.registration-live__counts')).toBeVisible();
       await expect(page.locator('.registration-live summary')).toHaveText('Recent signups & changes');
@@ -108,7 +131,7 @@ for (const [path, heading] of [
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
     expect(overflow, `${path} document overflow`).toBe(false);
     expect(errors).toEqual([]); expect(apiErrors).toEqual([]);
-    if((page.viewportSize()?.width??1280)<=760){const gap=await page.evaluate(()=>{const nav=document.querySelector('.workspace-topbar')!.getBoundingClientRect();const content=document.querySelector('.ops-main,.curation-main,.room-ops > section,.host-applications')!.getBoundingClientRect();return content.top-nav.bottom;});expect(gap,`${path} space below mobile navigation`).toBeLessThan(40);}
+    if((page.viewportSize()?.width??1280)<=760){const gap=await page.evaluate(()=>{const nav=document.querySelector('.workspace-topbar')!.getBoundingClientRect();const content=document.querySelector('.ops-main,.curation-main,.room-ops > section,.host-applications,.td-main')!.getBoundingClientRect();return content.top-nav.bottom;});expect(gap,`${path} space below mobile navigation`).toBeLessThan(40);}
 
     // Expand content before opening the mobile navigation overlay; do not click
     // through an open menu. Both expanded content and navigation retain coverage.
@@ -1534,7 +1557,7 @@ test('staff entry continues the existing owner session without another login', a
   await page.goto('/staff?returnTo=%2Fadmin%2Foperations');
   await expect(page).toHaveURL(/\/admin\/operations$/);
   await page.goto('/staff?returnTo=https%3A%2F%2Fevil.example');
-  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page).toHaveURL(/\/admin\/today$/);
 });
 
 test('staff entry keeps the host in their assigned workspace', async ({ page, context, baseURL }) => {
@@ -1549,7 +1572,7 @@ test('staff app cold launch and a new window open the workspace with the staff m
   const manifest = await (await page.request.get('/staff.webmanifest')).json();
   expect(manifest.id).toBe('/staff');
   const response = await page.goto(manifest.start_url);
-  await expect(page).toHaveURL(/\/admin\?source=staff-pwa$/);
+  await expect(page).toHaveURL(/\/admin\/today\?source=staff-pwa$/);
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/staff.webmanifest?v=1');
   await expect(page.locator('.customer-dock, .workspace-return')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.staffApp)).toBe('true');
@@ -1559,8 +1582,8 @@ test('staff app cold launch and a new window open the workspace with the staff m
   await page.close();
   const reopened = await context.newPage();
   await reopened.goto(manifest.start_url);
-  await expect(reopened).toHaveURL(/\/admin\?source=staff-pwa$/);
-  await expect(reopened.getByRole('heading', { name: 'Submission queue', exact: true })).toBeVisible();
+  await expect(reopened).toHaveURL(/\/admin\/today\?source=staff-pwa$/);
+  await expect(reopened.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
   await reopened.close();
 });
 
@@ -1634,9 +1657,9 @@ test('staff app routes hosts by role and opens customer links outside its window
 test('staff app restores public history while an ordinary customer window stays public', async ({ page, context }) => {
   await context.addInitScript(() => Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }));
   await page.goto('/staff?source=staff-pwa');
-  await expect(page).toHaveURL(/\/admin\?source=staff-pwa$/);
+  await expect(page).toHaveURL(/\/admin\/today\?source=staff-pwa$/);
   await page.goto('/events');
-  await expect(page).toHaveURL(/\/admin\?source=staff-pwa$/);
+  await expect(page).toHaveURL(/\/admin\/today\?source=staff-pwa$/);
   const customer = await context.newPage();
   await customer.goto('/my-nights?source=pwa');
   await expect(customer).toHaveURL(/\/my-nights\?source=pwa$/);
@@ -1662,12 +1685,12 @@ test('staff entry is readable, separate from customer chrome, and recovers inter
   await expect(page.getByLabel('Work email')).toHaveValue(fixture.email);
   await page.unroute('**/api/admin/session?email=*');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page).toHaveURL(/\/admin\/today$/);
   await page.goto('/staff');
-  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page).toHaveURL(/\/admin\/today$/);
   await page.goto('/about');
   await page.goBack();
-  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page).toHaveURL(/\/admin\/today$/);
   await page.goForward();
   await expect(page).toHaveURL(/\/about$/);
 });
@@ -1742,5 +1765,5 @@ test('installed management opens scanner in a separate window and retains its wo
   await scanner.close();
   await page.goto('/staff?source=staff-pwa');
   await expect(page.locator('.workspace-topbar')).toBeVisible();
-  await expect(page).toHaveURL(/\/admin\?source=staff-pwa/);
+  await expect(page).toHaveURL(/\/admin\/today\?source=staff-pwa/);
 });

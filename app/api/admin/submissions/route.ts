@@ -2,6 +2,7 @@ import { limitRequestBody } from '../../../../lib/request-body';
 import { ensureOrganizerAccess } from "../../../../lib/organizer-invitations";
 import { retryFailedDeliveries } from "../../../../lib/email-delivery";
 import { normalizeEventTagline, assertOriginalEventTagline } from "../../../../lib/event-copy";
+import type { BatchItem } from "drizzle-orm/batch";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "../../../../db";
 import { curatedEventRecords, curationAuditEvents, eventHosts, eventTicketTiers, hosts, partySubmissions, staffAccounts, staffEventAssignments } from "../../../../db/schema";
@@ -117,9 +118,11 @@ export async function PATCH(request: Request) {
 
     if (["approve", "schedule", "publish", "unpublish"].includes(body.action)) {
       const publicStatus = next === "published" ? "published" : next === "scheduled" ? "scheduled" : "unpublished";
+      const hostRevision = crypto.randomUUID();
       const publishEvent = db.insert(curatedEventRecords).values({
         id: current.id,
         submissionId: current.id,
+        hostRevision: sql`(SELECT CASE WHEN host_ids IS NOT NULL THEN ${hostRevision} END FROM party_submissions WHERE id=${current.id})`,
         slug: eventSlug,
         title: current.title,
         venue: current.venueName,
@@ -159,21 +162,32 @@ export async function PATCH(request: Request) {
         status: "available", salesOpenAt: now, salesCloseAt: current.startsAt,
         sortOrder: 0, createdAt: now, updatedAt: now,
       }).onConflictDoNothing({ target: [eventTicketTiers.eventSlug, eventTicketTiers.code] });
-      const hostSlug = slugify(current.organizerName) || `host-${current.id.slice(0, 8)}`;
-      const [existingHost] = await db.select({ id: hosts.id }).from(hosts).where(eq(hosts.slug, hostSlug)).limit(1);
-      const hostId = existingHost?.id ?? `host:${hostSlug}`;
-      const publishHost = db.insert(hosts).values({
-        id: hostId, slug: hostSlug, name: current.organizerName,
-        bio: `${current.organizerName} is a reviewed event Host on BeCore Tickets.`,
-        city: "Accra", verificationStatus: "reviewed", profileImageUrl: null,
-        createdAt: now, updatedAt: now,
-      }).onConflictDoUpdate({
-        target: hosts.slug,
-        set: { name: current.organizerName, updatedAt: now },
-      });
-      const connectHost = db.insert(eventHosts).values({
-        eventSlug, hostId, role: "Host", isPrimary: true, createdAt: now,
-      }).onConflictDoNothing({ target: [eventHosts.eventSlug, eventHosts.hostId] });
+      // Resolve the owner's choices inside the publication transaction. Re-publishing
+      // cannot overwrite an edited list, including an explicitly cleared one.
+      const unassigned = sql`e.host_revision IS NULL AND NOT EXISTS (
+        SELECT 1 FROM event_hosts existing WHERE existing.event_slug=e.slug
+      )`;
+      const chosen = db.insert(eventHosts).select(sql`
+        SELECT e.slug, h.id, 'Host', choice.key=0, ${now}
+        FROM curated_event_records e JOIN party_submissions s ON s.id=e.submission_id
+        JOIN json_each(s.host_ids) choice JOIN hosts h ON h.id=choice.value
+        WHERE e.slug=${eventSlug} AND e.host_revision=${hostRevision}`);
+      const hostSteps: BatchItem<"sqlite">[] = [chosen];
+      if (body.action !== "approve" && current.hostIds === null) {
+        const hostSlug = slugify(current.organizerName) || `host-${current.id.slice(0, 8)}`;
+        const legacy = sql`FROM curated_event_records e JOIN party_submissions s ON s.id=e.submission_id
+          WHERE e.slug=${eventSlug} AND s.host_ids IS NULL AND ${unassigned}`;
+        // A public submission may never rename a pre-existing profile.
+        const publishHost = db.insert(hosts).select(sql`
+          SELECT NULL, 0, ${"host:"+hostSlug}, ${hostSlug}, ${current.organizerName},
+            ${current.organizerName+" is a reviewed event Host on BeCore Tickets."},
+            'Accra','reviewed',NULL,NULL,NULL,NULL,NULL,NULL,${now},${now} ${legacy}
+        `).onConflictDoNothing({target:hosts.slug});
+        const connectHost = db.insert(eventHosts).select(sql`
+          SELECT ${eventSlug}, h.id, 'Host', 1, ${now} FROM hosts h
+          WHERE h.slug=${hostSlug} AND h.deleted_at IS NULL AND EXISTS (SELECT 1 ${legacy})`);
+        hostSteps.push(publishHost, connectHost);
+      }
       const [linkedOrganizer] = await db.select({ id: staffAccounts.id }).from(staffAccounts).where(and(
         eq(staffAccounts.normalizedEmail, current.contactEmail.trim().toLowerCase()),
         eq(staffAccounts.role, "organizer"),
@@ -183,9 +197,9 @@ export async function PATCH(request: Request) {
         const connectOrganizer = db.insert(staffEventAssignments).values({
           accountId: linkedOrganizer.id, eventSlug, assignedBy: actor.accountId, assignedAt: now,
         }).onConflictDoNothing({ target: [staffEventAssignments.accountId, staffEventAssignments.eventSlug] });
-        await db.batch([updateSubmission, addAuditEvent, publishEvent, defaultTier, ...(body.action === "approve" ? [] : [publishHost, connectHost]), connectOrganizer]);
+        await db.batch([updateSubmission, addAuditEvent, publishEvent, defaultTier, ...hostSteps, connectOrganizer]);
       } else {
-        await db.batch([updateSubmission, addAuditEvent, publishEvent, defaultTier, ...(body.action === "approve" ? [] : [publishHost, connectHost])]);
+        await db.batch([updateSubmission, addAuditEvent, publishEvent, defaultTier, ...hostSteps]);
       }
     } else {
       await db.batch([updateSubmission, addAuditEvent]);

@@ -9,7 +9,7 @@ import { ArrowUpRight, CalendarDays, Instagram } from "lucide-react";
 import { notFound } from "next/navigation";
 import MemberActions from "../../member-actions";
 import { getPublicEvents } from "../../events";
-import { hostSchedule, siteHost } from "../../../lib/site-host";
+import { hostSchedule, siteHost, publicCredits } from "../../../lib/site-host";
 import "../hosts.css";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +32,9 @@ export default async function HostPage({ params }: { params: Promise<{ slug: str
   const { env } = await import("cloudflare:workers");
   const host = await siteHost(env.DB, slug);
   if (!host) notFound();
-  const { upcoming: events, past } = hostSchedule(await getPublicEvents());
+  const catalogue = await getPublicEvents();
+  const credits = await publicCredits(env.DB,catalogue.map(event=>event.slug));
+  const { upcoming: events, past } = hostSchedule(catalogue.filter(event=>credits.get(event.slug)?.some(item=>item.slug===slug)));
   return <main className="host-page hosts-box-office">
     <BoxOfficeHeader />
     <div className="hosts-box-office__content">

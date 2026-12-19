@@ -57,7 +57,7 @@ export async function findPrimaryHost(db: D1Database, eventSlug: string): Promis
            host.profile_image_url AS profileImageUrl, host.brand_name AS brandName,
            host.brand_logo_url AS brandLogoUrl, link.role
     FROM event_hosts link
-    JOIN hosts host ON host.id = link.host_id
+    JOIN hosts host ON host.id = link.host_id AND host.deleted_at IS NULL
     WHERE link.event_slug = ?
     ORDER BY link.is_primary DESC, host.name
     LIMIT 1
@@ -78,7 +78,7 @@ export async function findEventHosts(db: D1Database, eventSlug: string): Promise
            host.profile_image_url AS profileImageUrl, host.brand_name AS brandName,
            host.brand_logo_url AS brandLogoUrl, link.role
     FROM event_hosts link
-    JOIN hosts host ON host.id = link.host_id
+    JOIN hosts host ON host.id = link.host_id AND host.deleted_at IS NULL
     WHERE link.event_slug = ?
     ORDER BY link.is_primary DESC, host.name
   `).bind(eventSlug).all<HostRecord>();
@@ -92,7 +92,7 @@ export async function findHostBySlug(db: D1Database, slug: string): Promise<Publ
            profile_image_url AS profileImageUrl, full_name AS fullName,
            brand_name AS brandName, brand_logo_url AS brandLogoUrl,
            instagram_handle AS instagramHandle, snapchat_handle AS snapchatHandle
-    FROM hosts WHERE slug = ? LIMIT 1
+    FROM hosts WHERE deleted_at IS NULL AND slug = ? LIMIT 1
   `).bind(slug).first<HostRecord>();
   return host ? { ...host, role: "Host" } : null;
 }
@@ -114,7 +114,7 @@ export async function listEventHosts(db: D1Database, eventSlugs: string[]): Prom
            host.profile_image_url AS profileImageUrl, host.brand_name AS brandName,
            host.brand_logo_url AS brandLogoUrl, link.role
     FROM event_hosts link
-    JOIN hosts host ON host.id = link.host_id
+    JOIN hosts host ON host.id = link.host_id AND host.deleted_at IS NULL
     WHERE link.event_slug IN (${placeholders})
     ORDER BY link.is_primary DESC, host.name
   `).bind(...eventSlugs).all<HostRecord & { eventSlug: string }>();

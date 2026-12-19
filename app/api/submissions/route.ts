@@ -1,7 +1,8 @@
 import { boundedFormData, RequestBodyTooLarge } from "../../../lib/request-body";
 import { getDb } from "../../../db";
 import { partySubmissions } from "../../../db/schema";
-import { hashToken, mutationHasValidOrigin, requestMetadata, recordSecurityEvent } from "../../../lib/admin-session";
+import { availableHosts, validIds } from "../../../lib/host-directory";
+import { hashToken, mutationHasValidOrigin, requestMetadata, recordSecurityEvent, readAdminSession, hasPermission } from "../../../lib/admin-session";
 import { enforceRateLimit } from "../../../lib/security-controls";
 import { organizerPolicyKeys, recordPolicyConsents } from "../../../lib/policies";
 
@@ -52,6 +53,17 @@ export async function POST(request: Request) {
     }
     if (form.get("acceptedPolicies") !== "yes") return Response.json({ error: "Accept the organiser agreement before submitting." }, { status: 400 });
     const { env } = await import("cloudflare:workers");
+    let hostIds: string | null = null;
+    if (form.has("hostIds")) {
+      const session = await readAdminSession(request.headers.get("cookie"), env.DB);
+      if (!session || !hasPermission(session, "accounts.manage")) return Response.json({error:"Only the owner can attach public hosts."}, {status:403});
+      let ids: unknown;
+      try { ids = JSON.parse(String(form.get("hostIds"))); } catch { ids = null; }
+      if (!validIds(ids) || !ids.length || !(await availableHosts(env.DB, ids))) {
+        return Response.json({error:"A host is unavailable. Check the hosts in The people and try again."}, {status:409});
+      }
+      hostIds = JSON.stringify(ids);
+    }
     const contactEmail = String(form.get("contactEmail") ?? "").trim().toLowerCase();
     if (contactEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(contactEmail)) {
       return Response.json({ error: "Add a valid contact email address." }, { status: 400 });
@@ -108,6 +120,7 @@ export async function POST(request: Request) {
 
     const record = {
       id,
+      hostIds,
       organizerName: required(form, "organizerName", 120),
       contactName: required(form, "contactName", 120),
       contactEmail,

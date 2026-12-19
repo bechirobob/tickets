@@ -80,9 +80,13 @@ export async function GET(request: Request) {
     LEFT JOIN reserved_tables ON reserved_tables.event_slug=event.slug
     LEFT JOIN owned ON owned.event_slug = event.slug
     LEFT JOIN attendee_event_preferences preference ON preference.event_slug = event.slug AND preference.attendee_id = (SELECT attendeeId FROM identity)
-    LEFT JOIN hosts host ON host.slug = ? AND host.id = ? AND host.verification_status = 'verified'
-    LEFT JOIN event_hosts host_link ON host_link.event_slug = event.slug AND host_link.is_primary = true
-    LEFT JOIN attendee_host_follows host_follow ON host_follow.host_id = host_link.host_id AND host_follow.attendee_id = (SELECT attendeeId FROM identity)
+    LEFT JOIN hosts host ON host.deleted_at IS NULL AND host.id=CASE WHEN event.host_revision IS NULL
+      THEN (SELECT id FROM hosts WHERE slug=? AND id=? AND verification_status='verified')
+      ELSE (SELECT l.host_id FROM event_hosts l JOIN hosts h ON h.id=l.host_id AND h.deleted_at IS NULL
+        WHERE l.event_slug=event.slug ORDER BY l.is_primary DESC,h.name LIMIT 1) END
+    LEFT JOIN attendee_host_follows host_follow ON host_follow.attendee_id=(SELECT attendeeId FROM identity)
+      AND host_follow.host_id IN (SELECT l.host_id FROM event_hosts l JOIN hosts h ON h.id=l.host_id AND h.deleted_at IS NULL
+        WHERE l.event_slug=event.slug AND (event.host_revision IS NOT NULL OR l.is_primary=true))
     LEFT JOIN attendee_privacy_settings privacy ON privacy.attendee_id = (SELECT attendeeId FROM identity)
     WHERE event.status IN ('published', 'scheduled')
       AND (

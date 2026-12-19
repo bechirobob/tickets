@@ -103,8 +103,9 @@ export async function POST(request: Request) {
     );
   }
 
-  const requested = safeReturnTo(body.returnTo);
-  const returnTo = authentication.account.mustChangePassword ? "/admin/account" : allowedWorkspaceReturn(authentication.account.role, requested || defaultWorkspace(authentication.account.role));
+  const requested = typeof body.returnTo === "string" && body.returnTo.startsWith("/") && !body.returnTo.startsWith("//")
+    ? safeReturnTo(body.returnTo) : defaultWorkspace(authentication.account.role);
+  const returnTo = authentication.account.mustChangePassword ? "/admin/account" : allowedWorkspaceReturn(authentication.account.role, requested);
   const passkeys = await env.DB.prepare("SELECT COUNT(*) AS count FROM staff_passkeys WHERE account_id = ?").bind(authentication.account.id).first<{ count: number }>();
   if (authentication.account.mfaRequired || (passkeys?.count ?? 0) > 0) {
     const challenge = await beginPasskeyAuthentication(env.DB, authentication.account.id, new URL(request.url).origin, returnTo);
