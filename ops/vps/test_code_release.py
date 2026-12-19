@@ -19104,6 +19104,102 @@ ALTER TABLE hosts ADD COLUMN directory_listed INTEGER NOT NULL DEFAULT 0;
                 for path in sorted((root / 'drizzle').glob('*.sql')):
                     if path.name[:4] < '0076':
                         connection.executescript(path.read_text())
+                # The staged operator archive intentionally excludes the application and drizzle.
+                # Its isolated fixture must match the same five pre-release table definitions.
+                if not (root / 'drizzle').exists():
+                    connection.executescript("""CREATE TABLE `staff_accounts` (
+	`id` text PRIMARY KEY NOT NULL,
+	`normalized_email` text NOT NULL,
+	`display_name` text NOT NULL,
+	`role` text NOT NULL,
+	`password_hash` text NOT NULL,
+	`password_salt` text NOT NULL,
+	`password_iterations` integer NOT NULL,
+	`must_change_password` integer DEFAULT true NOT NULL,
+	`status` text DEFAULT 'active' NOT NULL,
+	`failed_login_count` integer DEFAULT 0 NOT NULL,
+	`locked_until` text,
+	`last_login_at` text,
+	`password_changed_at` text NOT NULL,
+	`created_at` text NOT NULL,
+	`created_by` text NOT NULL,
+	`updated_at` text NOT NULL
+, `mfa_required` integer DEFAULT false NOT NULL);
+CREATE TABLE `operational_audit_events` (
+	`id` text PRIMARY KEY NOT NULL,
+	`actor_account_id` text,
+	`actor_email` text,
+	`actor_role` text,
+	`action` text NOT NULL,
+	`target_type` text NOT NULL,
+	`target_id` text,
+	`outcome` text NOT NULL,
+	`detail` text,
+	`request_id` text,
+	`created_at` text NOT NULL
+);
+CREATE TABLE `curated_event_records` (
+	`id` text PRIMARY KEY NOT NULL,
+	`submission_id` text NOT NULL,
+	`slug` text NOT NULL,
+	`title` text NOT NULL,
+	`venue` text NOT NULL,
+	`area` text NOT NULL,
+	`starts_at` text NOT NULL,
+	`ends_at` text NOT NULL,
+	`vibe` text NOT NULL,
+	`price_from_minor` integer NOT NULL,
+	`image_url` text NOT NULL,
+	`curation_note` text NOT NULL,
+	`status` text NOT NULL,
+	`scheduled_publish_at` text,
+	`published_at` text,
+	`created_at` text NOT NULL,
+	`updated_at` text NOT NULL
+, `capacity` integer DEFAULT 0 NOT NULL, `sales_open_at` text, `sales_close_at` text, `venue_map_url` text, `age_restriction` text DEFAULT '18+' NOT NULL, `lineup` text DEFAULT 'Line-up to be announced' NOT NULL, `event_state` text DEFAULT 'on_sale' NOT NULL, `rescheduled_from` text, `is_test_event` integer DEFAULT false NOT NULL, `dress_code` text, `colour_scheme` text, `awareness_note` text, `guest_perk` text, `schedule_status` text DEFAULT 'confirmed' NOT NULL, `is_verified` integer DEFAULT false NOT NULL, `tagline` text, `removed_at` text, schedule_label TEXT, organizer_owner_id TEXT, archived_at TEXT);
+CREATE TABLE `party_submissions` (
+	`id` text PRIMARY KEY NOT NULL,
+	`organizer_name` text NOT NULL,
+	`contact_name` text NOT NULL,
+	`contact_email` text NOT NULL,
+	`contact_phone` text NOT NULL,
+	`title` text NOT NULL,
+	`concept` text NOT NULL,
+	`venue_name` text NOT NULL,
+	`area` text NOT NULL,
+	`starts_at` text NOT NULL,
+	`ends_at` text NOT NULL,
+	`vibe` text NOT NULL,
+	`lineup` text NOT NULL,
+	`capacity` integer NOT NULL,
+	`price_from_minor` integer NOT NULL,
+	`age_restriction` text NOT NULL,
+	`social_url` text,
+	`poster_object_key` text,
+	`poster_content_type` text,
+	`status` text NOT NULL,
+	`review_note` text,
+	`curation_note` text,
+	`scheduled_publish_at` text,
+	`published_at` text,
+	`event_slug` text,
+	`created_at` text NOT NULL,
+	`updated_at` text NOT NULL
+, `poster_data` blob, `venue_map_url` text, `tagline` text, organizer_access_pending INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE `hosts` (
+	`id` text PRIMARY KEY NOT NULL,
+	`slug` text NOT NULL,
+	`name` text NOT NULL,
+	`bio` text NOT NULL,
+	`city` text DEFAULT 'Accra' NOT NULL,
+	`verification_status` text DEFAULT 'reviewed' NOT NULL,
+	`profile_image_url` text,
+	`created_at` text NOT NULL,
+	`updated_at` text NOT NULL
+, full_name TEXT, instagram_handle TEXT, snapchat_handle TEXT, brand_name TEXT, brand_logo_url TEXT);
+INSERT INTO hosts (id, slug, name, bio, created_at, updated_at)
+VALUES ('fixture', 'fixture', 'Fixture', 'Preserved profile', 'before', 'before');
+""")
                 guards = HostVerificationMigrationTests.WRITER_GUARD_STATEMENTS
                 for statement in guards[:2]:
                     connection.execute(statement)
