@@ -331,3 +331,9 @@ main:has(> .workspace-topbar[data-staff="true"] + .workspace-sidebar) {
     }
   }
 }
+
+/* Intrinsic date and select widths must not expand the event form on narrow screens. */
+@media (max-width: 600px) {
+  .ops-editor .ops-section > .ops-grid { grid-template-columns: minmax(0, 1fr); }
+  .ops-editor .ops-grid :is(input, select, textarea, label) { min-width: 0; max-width: 100%; }
+}
