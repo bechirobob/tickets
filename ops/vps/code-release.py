@@ -5758,6 +5758,51 @@ def verify_staff_host_source(source, changed):
             'Staff and hosts requires the exact reviewed controls and app.')
 
 
+HOST_SUITE_BASE = '0a64c336164ffdd84bcfe724b932177486d2d5fa'
+HOST_SUITE_BASE_TREE = 'aa6b839e7ee14ecf09e968b5e3ac60e1780a1e42'
+HOST_SUITE_SNAPSHOT = '034329d7e31b53e9b6eeba117c1654f0e97b1abb'
+HOST_SUITE_TREE = 'fcdac0f17844c041d90b6dff6a2ace6501ae55a6'
+HOST_SUITE_CONTROLS = ROOM_RETURN_CONTROLS
+HOST_SUITE_BRANCH = 'release/host-workspace'
+HOST_SUITE_APP = frozenset({
+    'app/admin/host-directory/directory.tsx',
+    'app/admin/today/data.tsx',
+    'app/admin/today/tasks.tsx',
+    'app/api/organizer/tools/route.ts',
+    'app/organizer/workspace/host-dashboard.css',
+    'app/organizer/workspace/host-dashboard.tsx',
+    'app/organizer/workspace/organizer-suite.tsx',
+    'app/organizer/workspace/page.tsx',
+    'app/organizer/workspace/suite-shared.tsx',
+    'app/workspace-chrome.tsx',
+    'docs/operations/workspace-navigation.md',
+    'lib/organizer-records.ts',
+    'lib/staff-tasks.ts',
+    'tests/e2e/operations.spec.ts',
+    'tests/organizer-business.test.ts',
+})
+HOST_SUITE_PATHS = HOST_SUITE_APP | HOST_SUITE_CONTROLS
+
+
+def verify_host_suite_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', HOST_SUITE_BASE + '^{tree}') == HOST_SUITE_BASE_TREE
+            and git('rev-parse', HOST_SUITE_SNAPSHOT + '^{tree}') == HOST_SUITE_TREE
+            and git('rev-list', '--parents', '-n', '1', HOST_SUITE_SNAPSHOT).split() ==
+                [HOST_SUITE_SNAPSHOT, HOST_SUITE_BASE],
+            'Host workspace snapshot differs from review.')
+    for base, head, paths in ((HOST_SUITE_BASE, trusted, HOST_SUITE_CONTROLS),
+                              (HOST_SUITE_BASE, HOST_SUITE_SNAPSHOT, HOST_SUITE_APP),
+                              (HOST_SUITE_SNAPSHOT, source, HOST_SUITE_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'Host workspace scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(HOST_SUITE_CONTROLS))
+            and sorted(changed) == sorted(HOST_SUITE_PATHS) and not migration_plan(changed),
+            'Host workspace requires the exact reviewed controls and app.')
+
+
 def verify_room_drop_source(source, changed):
     verify_trusted_operator(source)
     trusted = os.environ['BECORE_TRUSTED_BASE']
@@ -5834,6 +5879,10 @@ def verify_december_browser(expected, lane, *, parallel):
         require(expected == STAFF_HOST_BASE and lane.get('head_branch') == STAFF_HOST_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
                 'Staff and hosts requires its own manual parallel verification.')
+    if expected == HOST_SUITE_BASE or lane.get('head_branch') == HOST_SUITE_BRANCH:
+        require(expected == HOST_SUITE_BASE and lane.get('head_branch') == HOST_SUITE_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'Host workspace requires its own manual parallel verification.')
     if expected == HOME_PREVIEW_BASE or lane.get('head_branch') == HOME_PREVIEW_BRANCH:
         require(expected == HOME_PREVIEW_BASE and lane.get('head_branch') == HOME_PREVIEW_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -5869,7 +5918,10 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
                 and proof['dependencyAudit'].get('npmExitCode') == 0,
                 'Staff and hosts require exact source, ordered migrations, clean audit and unchanged configuration.')
         return
-    if expected == HOME_PREVIEW_BASE:
+    if expected == HOST_SUITE_BASE:
+        require(sorted(proof['changedFiles']) == sorted(HOST_SUITE_PATHS)
+                and not migration_plan(proof['changedFiles']), 'Host workspace file inventory differs.')
+    elif expected == HOME_PREVIEW_BASE:
         require(sorted(proof['changedFiles']) == sorted(HOME_PREVIEW_PATHS)
                 and not migration_plan(proof['changedFiles']), 'Homepage preview file inventory differs.')
     elif expected == SHUKO_EMAIL_LIVE:
@@ -5917,6 +5969,9 @@ def vetted_changes(expected, source, *, guest_list=False):
         return changed
     require(not STAFF_HOST_MIGRATIONS.keys() & set(changed),
             'Staff and host migrations require their exact release.')
+    if expected == HOST_SUITE_BASE:
+        verify_host_suite_source(source, changed)
+        return changed
     if expected == HOME_PREVIEW_BASE:
         verify_home_preview_source(source, changed)
         return changed
@@ -6270,7 +6325,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
