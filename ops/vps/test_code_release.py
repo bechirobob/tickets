@@ -4417,9 +4417,9 @@ CALENDAR_TEST_PINS = {name: ('100644', blob) for name, blob in {
 CALENDAR_OPERATOR_BLOB = CALENDAR_TEST_PINS['ops/vps/code-release.py'][1]
 
 ROOM_DROP_TEST_PINS = {name: ('100644', blob) for name, blob in {
-    'ops/vps/code-release.py': '9b56ab7d2f2d529e5c036de60ee4d005f973256d',
-    'ops/vps/box_office_standby_boundary.py': 'fdc651add708063e8acbccdb1966bcdd01e287e7',
-    'ops/vps/test_box_office_standby_boundary.py': 'a026406b3e3b747365637f8d21491ebc6029e795',
+    'ops/vps/code-release.py': 'cb925addce5975f0733af699ba3245caccf0ea1b',
+    'ops/vps/box_office_standby_boundary.py': '579191ec0d008694a94a3b71aef286333bf8d34a',
+    'ops/vps/test_box_office_standby_boundary.py': 'dcd3a9a64bc39404377a159c03f54e701ceb4e30',
     'ops/vps/test_yorkeway_release.py': '15b0c7d0f7e19d276c1719e24e33ecf67cbb9192',
 }.items()}
 ROOM_DROP_OPERATOR_BLOB = ROOM_DROP_TEST_PINS['ops/vps/code-release.py'][1]
@@ -4488,11 +4488,11 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
         else:
             expected = (control, app, tooling)
         if room_drop_controls:
-            prior = flyer_fixture_tree(root, release.STAFF_HOST_BASE, release.STAFF_HOST_BASE_TREE)
+            prior = flyer_fixture_tree(root, release.HOST_SUITE_BASE, release.HOST_SUITE_BASE_TREE)
             controls = {**ROOM_DROP_TEST_PINS, test_path: pin}
             expected = ({**prior, **controls},)
             if manifest not in expected:
-                snapshot = flyer_fixture_tree(root, release.STAFF_HOST_SNAPSHOT, release.STAFF_HOST_TREE)
+                snapshot = flyer_fixture_tree(root, release.HOST_SUITE_SNAPSHOT, release.HOST_SUITE_TREE)
                 expected += ({**snapshot, **controls},)
         elif calendar_controls:
             prior = flyer_fixture_tree(root, release.CALENDAR_BASE, release.CALENDAR_BASE_TREE)
@@ -19235,6 +19235,47 @@ VALUES ('fixture', 'fixture', 'Fixture', 'Preserved profile', 'before', 'before'
                 connection.commit()
             with self.assertRaises(release.ReleaseError):
                 apply('drift')
+
+
+class HostSuiteReleaseTests(unittest.TestCase):
+    def test_exact_host_suite_snapshot_and_independent_controls(self):
+        base, snapshot = release.HOST_SUITE_BASE, release.HOST_SUITE_SNAPSHOT
+        controls = '\n'.join(sorted(release.HOST_SUITE_CONTROLS))
+        verified = [release.HOST_SUITE_BASE_TREE, release.HOST_SUITE_TREE, snapshot + ' ' + base,
+                    base, controls,
+                    base, '\n'.join(sorted(release.HOST_SUITE_APP)), snapshot, controls, '']
+        paths = sorted(release.HOST_SUITE_PATHS)
+        with patch.dict(os.environ, BECORE_TRUSTED_BASE='a' * 40), patch.object(release, 'verify_trusted_operator'):
+            with patch.object(release, 'git', side_effect=verified):
+                release.verify_host_suite_source('c' * 40, paths)
+            for index in range(len(verified)):
+                with self.subTest(index=index), self.assertRaises(release.ReleaseError), \
+                        patch.object(release, 'git', side_effect=verified[:index] + ['drift'] + verified[index+1:]):
+                    release.verify_host_suite_source('c' * 40, paths)
+
+    def test_only_the_host_suite_run_and_exact_host_inventory(self):
+        base = release.HOST_SUITE_BASE
+        lane = dict(head_branch=release.HOST_SUITE_BRANCH, event='workflow_dispatch',
+                    schema='tickets-parallel-candidate/v2', workflow_blob=release.SEEV_RELEASE_BROWSER_WORKFLOW)
+        self.assertTrue(release.admitted_parallel_ref(lane['event'], lane['head_branch']))
+        self.assertFalse(release.admitted_parallel_ref('push', lane['head_branch']))
+        paths = sorted(release.HOST_SUITE_PATHS)
+        proof = dict(candidateVerification=lane, migrations=[], changedFiles=paths,
+                     dependencyAudit=dict(status='clean', npmExitCode=0))
+        flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared='')
+        release.verify_december_host(base, proof, **flags)
+        for change in (dict(changedFiles=paths[:-1]), dict(changedFiles=paths + ['drizzle/0078_unreviewed.sql']),
+                       dict(migrations=['extra']), dict(candidateVerification=dict(lane, head_branch=release.SHUKO_EMAIL_BRANCH)),
+                       dict(candidateVerification=dict(lane, event='push')),
+                       dict(candidateVerification=dict(lane, workflow_blob='a' * 40)),
+                       dict(dependencyAudit=dict(status='known-advisory-exception', npmExitCode=1))):
+            with self.subTest(change=change), self.assertRaises(release.ReleaseError):
+                release.verify_december_host(base, proof | change, **flags)
+        for flag in flags:
+            with self.subTest(flag=flag), self.assertRaises(release.ReleaseError):
+                release.verify_december_host(base, proof, **(flags | {flag: True}))
+        with self.assertRaises(release.ReleaseError):
+            release.verify_december_browser(release.SHUKO_EMAIL_LIVE, lane, parallel=True)
 
 
 class ShukoConfirmationReleaseTests(unittest.TestCase):
