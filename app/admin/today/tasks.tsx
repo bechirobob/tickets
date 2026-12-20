@@ -6,11 +6,18 @@ import type { Task, TaskUpdate, Person } from "../../../lib/staff-tasks";
 import { STAFF_ROLE_DEFINITIONS, type StaffRole } from "../../../lib/staff-roles";
 import { api, date, Pager, useData, useMutation } from "./data";
 
-type Props = { role: StaffRole; event: string; id: string; accountId: string; refresh: () => void };
+type Props = {
+  host?: boolean;
+  role: StaffRole;
+  event: string;
+  id: string;
+  accountId: string;
+  refresh: () => void;
+};
 export default function Tasks(props: Props) {
   return <TaskView key={props.id} {...props} />;
 }
-function TaskView({ role, event, id, accountId, refresh }: Props) {
+function TaskView({ host, role, event, id, accountId, refresh }: Props) {
   const [done, setDone] = useState(false);
   const [cursor, setCursor] = useState({ event, page: 1 });
   const page = cursor.event === event ? cursor.page : 1;
@@ -20,9 +27,10 @@ function TaskView({ role, event, id, accountId, refresh }: Props) {
     [recipient, setRecipient] = useState("");
   const [draftId, setDraftId] = useState("");
   const [showForm, setShowForm] = useState(false);
-  const { busy, save, feedback } = useMutation();
+  const endpoint = role === "organizer" ? "/api/organizer/tools" : api;
+  const { busy, save, feedback } = useMutation(endpoint);
   const items = useData<{ tasks: Task[]; updates?: TaskUpdate[]; total: number }>(
-    api +
+    endpoint +
       "?" +
       new URLSearchParams({
         view: "tasks",
@@ -41,7 +49,7 @@ function TaskView({ role, event, id, accountId, refresh }: Props) {
   );
   const assignment = recipient || task?.assignee || accountId;
   const eligible = assignees.data?.people.some((x) => x.id === assignment);
-  const needEvent = !id && !event && (role === "gate" || role === "moderator");
+  const needEvent = !id && !event && (role === "gate" || role === "moderator" || role === "organizer");
   async function submit(action: string) {
     const key = id || draftId || crypto.randomUUID();
     if (!id) setDraftId(key);
@@ -227,7 +235,22 @@ function TaskView({ role, event, id, accountId, refresh }: Props) {
                   <Link
                     key={t.id}
                     className="td-link"
-                    href={"/admin/today?view=tasks&task=" + encodeURIComponent(t.id)}
+                    href={
+                      host
+                        ? "/organizer/workspace?" +
+                          new URLSearchParams({ area: "tasks", event: event || "all", task: t.id })
+                        : "/admin/today?view=tasks&task=" + encodeURIComponent(t.id)
+                    }
+                    onClick={
+                      host
+                        ? (e) => {
+                            if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                              e.preventDefault();
+                              window.history.pushState(null, "", e.currentTarget.href);
+                            }
+                          }
+                        : undefined
+                    }
                   >
                     <span>
                       <b>{t.title}</b>

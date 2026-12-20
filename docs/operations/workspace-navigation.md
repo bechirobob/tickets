@@ -54,3 +54,11 @@ In **Submit a Night**, choose one or more hosts or add a new one in the picker. 
 Deletion hides the profile and keeps the event records and followers. Restore it from **Deleted** to show it again. Changing host credits never creates a staff login or changes event permissions.
 
 Apply the additive migrations `0076_staff_today.sql` and `0077_host_directory.sql` in order before activating the app. The prior application can run against the expanded schema.
+
+## Host workspace
+
+Use **Host overview** to filter by event or venue, see upcoming events and open pending RSVP requests. **Search**, **Notifications** and **Tasks & notes** stay in the header on desktop and mobile. Use **Back to workspace** to return to an event or an unfinished submission.
+
+Hosts see activity for assigned events only. Notifications group pending requests, recent confirmed RSVPs and paid orders by event. Reading an update clears it for your account. A host can create and complete their own tasks and add notes for an assigned event. Owners can read those notes. Removing the event assignment ends the host’s access.
+
+Owners can also select **Hosts** in the Host workspace to manage the same directory used in Operations. Use **Submit a Night** to attach existing hosts to a program.

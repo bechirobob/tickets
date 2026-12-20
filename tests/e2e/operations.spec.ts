@@ -1560,11 +1560,41 @@ test('staff entry continues the existing owner session without another login', a
   await expect(page).toHaveURL(/\/admin\/today$/);
 });
 
+test('owners can manage host profiles without leaving the Host workspace', async ({ page }) => {
+  await page.goto('/organizer/workspace?area=overview');
+  await page.getByRole('button', { name: 'Hosts', exact: true }).click();
+  await expect(page).toHaveURL(/organizer\/workspace\?area=hosts/);
+  await expect(page.getByRole('button', { name: 'Add host', exact: true })).toBeVisible();
+});
+
 test('staff entry keeps the host in their assigned workspace', async ({ page, context, baseURL }) => {
   await context.clearCookies();
   await context.addCookies([{ name: 'bct_staff', value: fixture.organizerToken, url: baseURL!, httpOnly: true, sameSite: 'Strict' }]);
   await page.goto('/staff?returnTo=%2Fadmin%2Faccounts');
   await expect(page).toHaveURL(/\/organizer\/workspace$/);
+  await expect(page.getByRole('heading', { name: 'Host overview' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hosts', exact: true })).toHaveCount(0);
+  const actions = page.getByRole('navigation', { name: 'Staff shortcuts' });
+  const links = actions.getByRole('link');
+  await expect(links).toHaveCount(3);
+  const buttons = await links.evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
+  for (const [i, rect] of buttons.entries()) {
+    expect(rect.height).toBeGreaterThanOrEqual(44);
+    expect(rect.width).toBeGreaterThanOrEqual(44);
+    expect(rect.y).toEqual(buttons[0].y);
+    if (i) expect(rect.left).toBeGreaterThanOrEqual(buttons[i-1].right);
+  }
+  await page.getByRole('button', { name: 'Submit a Night', exact: true }).click();
+  await page.getByLabel('Organiser or collective').fill('Draft for this host');
+  await actions.getByRole('link', { name: 'Search' }).click();
+  await page.getByLabel('Search host workspace').fill('rsvp-browser');
+  await expect(page.locator('.hw-tool .hw-record')).toHaveCount(1);
+  await actions.getByRole('link', { name: /Notifications/ }).click();
+  await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
+  await actions.getByRole('link', { name: 'Tasks & notes' }).click();
+  await expect(page.getByRole('heading', { name: 'Tasks & notes' })).toBeVisible();
+  await page.getByRole('button', { name: /Back to workspace/ }).click();
+  await expect(page.getByLabel('Organiser or collective')).toHaveValue('Draft for this host');
 });
 
 test('staff app cold launch and a new window open the workspace with the staff manifest', async ({ page, context }) => {

@@ -1,3 +1,4 @@
+import {GET as hostTools, POST as changeHostTools} from "../app/api/organizer/tools/route";
 import { GET as analytics } from '../app/api/organizer/analytics/route';
 import { GET as legacyWorkspace } from '../app/api/organizer/workspace/route';
 import { GET as assistantEvents } from '../app/api/organizer/assistant/events/route';
@@ -251,4 +252,78 @@ describe('organizer business suite',()=>{
  it('guest recovery contacts the current holder and never returns access tokens to the host',async()=>{const f=await fixture(),c=await issueComplimentary(env.DB,f.session,comp(f,{quantity:1}));const t=await env.DB.prepare('SELECT t.id FROM tickets t JOIN orders o ON o.id=t.order_id WHERE o.reference=?').bind(c.reference).first<{id:string}>();const aid=crypto.randomUUID();await env.DB.batch([env.DB.prepare("INSERT INTO attendee_profiles(id,normalized_email,display_name,email_verified_at,status,created_at,updated_at) VALUES (?,'newholder@example.com','New Holder',?,'active',?,?)").bind(aid,now(),now(),now()),env.DB.prepare("INSERT INTO ticket_assignments(ticket_id,attendee_id,assigned_by,status,assigned_at) VALUES (?,?,'transfer','active',?)").bind(t!.id,aid,now())]);expect((await readGuests(env.DB,f.session,f.slug,new URLSearchParams({q:'newholder@example.com'}))).rows).toHaveLength(1);mockPayment();const response=await POST(new Request(`${origin}/api/organizer/business`,{method:'POST',headers:{origin,cookie:f.cookie,'content-type':'application/json'},body:JSON.stringify({action:'guest_recovery',eventSlug:f.slug,ticketId:t!.id,email:'attacker@example.com'})}));expect(response.status).toBe(200);expect(await response.text()).not.toContain('token');const mail=vi.mocked(fetch).mock.calls.find(([,init])=>String(init?.body).includes('newholder@example.com'));expect(mail).toBeTruthy();});
  it('CSV handles quoted names and rejects duplicate recipients or malformed imports',()=>{expect(parseComplimentaryCsv('name,email,quantity\r\n"Mensah, Ama",AMA@example.com,2')).toEqual([{name:'Mensah, Ama',email:'ama@example.com',quantity:2}]);expect(()=>parseComplimentaryCsv('name,email,quantity\nAma,a@example.com,1\nOther,A@example.com,2')).toThrow('appears twice');expect(()=>parseComplimentaryCsv('name,email,quantity\n"unclosed,a@example.com,1')).toThrow('not closed');});
  it('CSV exports neutralize formulas and protect cross-event records',async()=>{const f=await fixture();await issueComplimentary(env.DB,f.session,comp(f,{name:'=HYPERLINK("evil")'}));const csv=await GET(req(f.cookie,'guests',f.slug,'format=csv'));expect(csv.headers.get('content-type')).toContain('text/csv');expect(await csv.text()).toContain('"\'=HYPERLINK');});
+});
+
+describe("Host workspace shortcuts", () => {
+  const url = origin + "/api/organizer/tools";
+  const read = (cookie: string, query = "view=notifications") =>
+    hostTools(new Request(url + "?" + query, { headers: { cookie } }));
+  const update = (cookie: string, body: object, from = origin) =>
+    changeHostTools(
+      new Request(url, {
+        method: "POST",
+        headers: { cookie, origin: from, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+  it("isolates task history by account, assignment and current role", async () => {
+    const a = await fixture(),
+      b = await fixture(),
+      id = crypto.randomUUID();
+    const draft = {
+      id,
+      action: "create",
+      title: "Confirm the stage time",
+      event: a.slug,
+      note: "Call the sound team",
+    };
+    expect((await read("")).status).toBe(403);
+    expect((await read((await staff("support")).cookie)).status).toBe(403);
+    expect((await update(a.cookie, draft, "https://other.example")).status).toBe(403);
+    expect((await update(b.cookie, draft)).status).toBe(409);
+    expect((await update(a.cookie, { ...draft, assignee: b.id })).status).toBe(409);
+    expect((await update(a.cookie, draft)).status).toBe(200);
+    const detail = "view=tasks&task=" + id;
+    expect(await (await read(a.cookie, detail)).json()).toMatchObject({
+      tasks: [{ title: draft.title }],
+      updates: [{ note: draft.note }],
+    });
+    expect((await read(b.cookie, detail)).status).toBe(404);
+    expect((await update(b.cookie, { action: "complete", id, revision: 1 })).status).toBe(409);
+    expect((await update(a.cookie, { action: "note", id, revision: 1, note: "Confirmed" })).status).toBe(200);
+    expect((await update(a.cookie, { action: "complete", id, revision: 2 })).status).toBe(200);
+    await env.DB.prepare("DELETE FROM staff_event_assignments WHERE account_id=?").bind(a.id).run();
+    expect((await read(a.cookie, detail)).status).toBe(404);
+    expect((await update(a.cookie, { action: "reopen", id, revision: 3 })).status).toBe(409);
+  });
+  it("keeps activity summaries and read receipts scoped to the host", async () => {
+    const a = await fixture(),
+      b = await fixture(),
+      owner = await staff("owner");
+    for (const event of [a.slug, b.slug]) {
+      await env.DB.prepare(
+        `INSERT INTO event_registrations(id,event_slug,normalized_email,guest_name,party_size,kind,status,created_at,updated_at)
+      VALUES (?,?,?,'Guest',1,'rsvp','requested',?,?)`,
+      )
+        .bind(crypto.randomUUID(), event, "guest@example.com", now(), now())
+        .run();
+    }
+    type Alert = { key: string; slug: string; latest: string; seen: number };
+    async function notices(cookie: string) {
+      return ((await (await read(cookie)).json()) as { notices: Alert[] }).notices;
+    }
+    const first = await notices(a.cookie);
+    expect(first).toMatchObject([{ kind: "requests", slug: a.slug, count: 1, seen: 0 }]);
+    expect(JSON.stringify(first)).not.toContain("guest@example.com");
+    const mark = { action: "read", key: first[0].key, latest: first[0].latest };
+    expect((await update(b.cookie, mark)).status).toBe(409);
+    expect((await update(a.cookie, mark)).status).toBe(200);
+    expect((await notices(a.cookie))[0].seen).toBe(1);
+    expect((await notices(owner.cookie)).find((x) => x.slug === a.slug)?.seen).toBe(0);
+    await env.DB.prepare("UPDATE event_registrations SET updated_at=? WHERE event_slug=?")
+      .bind(future(1), a.slug)
+      .run();
+    expect((await notices(a.cookie))[0].seen).toBe(0);
+    expect((await update(a.cookie, mark)).status).toBe(409);
+  });
 });
