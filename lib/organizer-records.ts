@@ -3,7 +3,7 @@ import { OrganizerError, organizerScope, requireOrganizerEvent } from './organiz
 
 export async function listOrganizerEvents(db:D1Database,session:AdminSession){
   const scope=organizerScope(session);
-  return (await db.prepare(`SELECT e.slug,e.title,e.starts_at AS startsAt,e.ends_at AS endsAt,e.status,e.event_state AS eventState,e.venue,e.area,e.capacity,
+  return (await db.prepare(`SELECT e.slug,e.title,e.starts_at AS startsAt,e.ends_at AS endsAt,e.status,e.event_state AS eventState,e.schedule_status AS scheduleStatus,e.venue,e.area,e.capacity,
     CASE WHEN e.organizer_owner_id=? OR EXISTS (SELECT 1 FROM party_submissions s WHERE s.id=e.submission_id AND lower(trim(s.contact_email))=?) THEN 1 ELSE 0 END AS isLead,
     (SELECT COUNT(*) FROM event_registrations r WHERE r.event_slug=e.slug AND r.status='requested') AS pendingRequests,
     (SELECT COUNT(*) FROM tickets t WHERE t.event_slug=e.slug AND t.status IN ('issued','checked_in')) AS admissions,

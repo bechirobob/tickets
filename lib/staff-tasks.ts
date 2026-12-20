@@ -27,13 +27,13 @@ export function taskScope(session: AdminSession) {
   return {
     sql: `t.assignee=? AND t.assignee_role=? AND (t.event_slug IS NULL OR EXISTS(
     SELECT 1 FROM curated_event_records e WHERE e.slug=t.event_slug AND e.removed_at IS NULL AND e.archived_at IS NULL
-    AND (? NOT IN ('gate','moderator') OR EXISTS(SELECT 1 FROM staff_event_assignments a WHERE a.account_id=t.assignee AND a.event_slug=e.slug))))`,
+    AND (? NOT IN ('gate','moderator','organizer') OR EXISTS(SELECT 1 FROM staff_event_assignments a WHERE a.account_id=t.assignee AND a.event_slug=e.slug))))`,
     args: [session.accountId, session.role, session.role],
   };
 }
 
 const fields = `t.id,t.title,t.event_slug AS eventSlug,e.title AS eventTitle,t.assignee,
-  CASE WHEN s.status='active' AND s.role=t.assignee_role AND (s.role NOT IN ('gate','moderator') OR EXISTS(
+  CASE WHEN s.status='active' AND s.role=t.assignee_role AND (s.role NOT IN ('gate','moderator','organizer') OR EXISTS(
   SELECT 1 FROM staff_event_assignments a WHERE a.account_id=s.id AND a.event_slug=t.event_slug)) THEN s.display_name END AS name,
   t.revision,t.done,t.updated_at AS updated`;
 const tables =
@@ -71,7 +71,10 @@ export async function taskUpdates(db: D1Database, session: AdminSession, id: str
   return result.results;
 }
 // Reuse the same recipient rules for the picker and inside the atomic write.
-function eligible(event: string) {
+function eligible(event: string, hostSelf = false) {
+  // Only self-authored tasks on an assigned event are available to a host.
+  if (hostSelf) return `s.status='active' AND s.role='organizer' AND EXISTS(
+    SELECT 1 FROM staff_event_assignments a WHERE a.account_id=s.id AND a.event_slug=${event})`;
   return `s.status='active' AND s.role<>'organizer' AND
   (s.role NOT IN ('gate','moderator') OR EXISTS(SELECT 1 FROM staff_event_assignments a WHERE a.account_id=s.id AND a.event_slug=${event}))`;
 }
@@ -115,7 +118,7 @@ export async function saveTask(db: D1Database, session: AdminSession, body: Reco
     write = db
       .prepare(
         `INSERT INTO staff_tasks(id,title,event_slug,assignee,assignee_role,updated_at)
-    SELECT ?,?,NULLIF(?,''),s.id,s.role,? FROM staff_accounts s WHERE s.id=? AND ${eligible("?")}
+    SELECT ?,?,NULLIF(?,''),s.id,s.role,? FROM staff_accounts s WHERE s.id=? AND ${eligible("?", session.role === "organizer")}
     AND (?='' OR EXISTS(SELECT 1 FROM curated_event_records WHERE slug=? AND removed_at IS NULL AND archived_at IS NULL))
     ON CONFLICT(id) DO NOTHING`,
       )

@@ -53,14 +53,14 @@ export function useData<T>(url: string, body?: string, live = false) {
     );
   return { data: result?.data, status, refresh };
 }
-export function useMutation() {
+export function useMutation(endpoint=api) {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   async function save(body: object, success: string) {
     if (busy) return false;
     setBusy(true);
     setMessage("");
-    const response = await operationsFetch(api, post(JSON.stringify(body)));
+    const response = await operationsFetch(endpoint, post(JSON.stringify(body)));
     setMessage(response.ok ? success : ((await response.json()) as { error: string }).error);
     setBusy(false);
     return response.ok;
