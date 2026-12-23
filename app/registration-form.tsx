@@ -12,16 +12,18 @@ const subscribeToReadiness = () => () => {};
 const clientIsReady = () => true;
 const serverIsReady = () => false;
 
-type RegistrationFormProps = { eventSlug: string; mode: 'rsvp' | 'interest'; maxPartySize: number; approvalRequired: boolean; initiallyOpen?: boolean; deadline?: string; schedulePending?: boolean; roomAccess?: boolean };
+type RegistrationFormProps = { eventSlug: string; mode: 'rsvp' | 'interest'; maxPartySize: number; approvalRequired: boolean; initiallyOpen?: boolean; deadline?: string; schedulePending?: boolean; roomAccess?: boolean; freeThenPaidLimit?: number; priceMinor?: number };
 export default function RegistrationForm(props: RegistrationFormProps) {
   return <RegistrationFormState key={`${props.eventSlug}:${props.mode}`} {...props} />;
 }
-function RegistrationFormState({ eventSlug, mode, maxPartySize, approvalRequired, initiallyOpen=false, deadline, schedulePending=false, roomAccess }: RegistrationFormProps) {
+function RegistrationFormState({ eventSlug, mode, maxPartySize, approvalRequired, initiallyOpen=false, deadline, schedulePending=false, roomAccess, freeThenPaidLimit, priceMinor=20000 }: RegistrationFormProps) {
   const runtime = useCustomerRuntime();
   const ready = useSyncExternalStore(subscribeToReadiness, clientIsReady, serverIsReady);
   const guidance = rsvpGuestGuidance({ approvalRequired, schedulePending, roomAccess });
-  if (eventSlug === SHUKO_2000S && mode === 'rsvp') {
-    guidance.beforeRequest = guidance.form = 'First 50 guests get in free. One spot per RSVP. After that, tickets are GH₵200 each.';
+  const openingLimit = freeThenPaidLimit || (eventSlug === SHUKO_2000S ? 50 : 0);
+  const price = new Intl.NumberFormat('en-GH',{maximumFractionDigits:2}).format(priceMinor/100);
+  if (openingLimit && mode === 'rsvp') {
+    guidance.beforeRequest = guidance.form = `First ${openingLimit} guests get in free. One spot per RSVP. After that, tickets are GH₵${price} each plus the booking fee.`;
   }
   const [open, setOpen] = useState(initiallyOpen), [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [sent, setSent] = useState(false);
   const inFlight = useRef(false);
@@ -44,7 +46,7 @@ function RegistrationFormState({ eventSlug, mode, maxPartySize, approvalRequired
     try {
       const response = await fetch('/api/registrations', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: attribution.get('source'), ref: attribution.get('ref'), eventSlug, email: form.get('email'), guestName: form.get('guestName'), phone: form.get('phone') ?? '', partySize: Number(form.get('partySize') ?? 1), acceptedTerms: form.get('acceptedTerms') === 'on', announcementsOptIn: mode === 'interest' && form.get('announcementsOptIn') === 'on', platformAnnouncementsOptIn: mode === 'rsvp' && form.get('platformAnnouncementsOptIn') === 'on' }) });
       const data = await response.json() as { error?: string; message: string; canManage?: boolean };
-      if (response.status === 409 && eventSlug === SHUKO_2000S) {
+      if (response.status === 409 && openingLimit > 0) {
         setPaidOnly(true);
         return;
       }
@@ -58,8 +60,8 @@ function RegistrationFormState({ eventSlug, mode, maxPartySize, approvalRequired
   }
   return <section className="registration-form">
     {paidOnly ? <div role="status">
-      <h2>All 50 free spots are taken.</h2>
-      <p>Tickets are now GH₵200 each. If you already booked, check <Link href="/my-nights">My Nights</Link>.</p>
+      <h2>All {openingLimit} free spots are taken.</h2>
+      <p>Tickets are now GH₵{price} each plus the booking fee. If you already booked, check <Link href="/my-nights">My Nights</Link>.</p>
       <Link className="ticket-action" href={`/checkout/${eventSlug}`}>Choose tickets</Link>
     </div> : <>
     {mode === 'rsvp' && !runtime.openSecurePage ? <MyRegistrations eventSlug={eventSlug} onCountChange={setRegistrationCount} refreshKey={sent ? 1 : 0} /> : null}

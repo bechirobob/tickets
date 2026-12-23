@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   request = bounded;
 
   if (!mutationHasValidOrigin(request)) return Response.json({ error: 'This event action was not accepted.' }, { status: 403 });
-  const body = await request.json().catch(() => null) as { eventSlug?: string; action?: string; id?: string; mode?: string; capacity?: number; priceMinor?: number; maxPartySize?: number; approvalRequired?: boolean; roomAccess?: boolean; accepting?: boolean; closesAt?: string | null; notifyHost?: boolean } | null;
+  const body = await request.json().catch(() => null) as { eventSlug?: string; action?: string; id?: string; mode?: string; capacity?: number; priceMinor?: number; maxPartySize?: number; approvalRequired?: boolean; roomAccess?: boolean; accepting?: boolean; closesAt?: string | null; notifyHost?: boolean; freeThenPaidLimit?: number } | null;
   if (typeof body?.eventSlug !== 'string') return Response.json({ error: 'Choose an event.' }, { status: 400 });
   const { env, session } = await access(request, body.eventSlug);
   if (!session) return Response.json({ error: 'This event is not assigned to your account.' }, { status: 403 });
@@ -53,7 +53,15 @@ export async function POST(request: Request) {
       if ((count?.guests ?? 0) > body.capacity || ((count?.guests ?? 0) > 0 && body.mode !== 'rsvp')) throw new Error('Keep enough capacity and RSVP access for the confirmed guests.');
       const paid = await env.DB.prepare(`SELECT 1 AS found FROM orders WHERE event_slug = ? AND payment_provider <> 'rsvp' AND status IN ('paid', 'payment_pending') LIMIT 1`).bind(body.eventSlug).first();
       if (paid && body.mode !== 'paid') throw new Error('This event already has paid or pending bookings. Keep its paid ticket mode.');
-      const tier = await env.DB.prepare("SELECT id,price_minor AS priceMinor FROM event_ticket_tiers WHERE event_slug=? AND status <> 'hidden' ORDER BY sort_order,id LIMIT 1").bind(body.eventSlug).first<{id:string;priceMinor:number}>();
+      const tier = await env.DB.prepare("SELECT id,price_minor AS priceMinor,capacity_admissions AS capacity,admissions_per_unit AS admissionsPerUnit,status FROM event_ticket_tiers WHERE event_slug=? AND status <> 'hidden' ORDER BY sort_order,id LIMIT 1").bind(body.eventSlug).first<{id:string;priceMinor:number;capacity:number;admissionsPerUnit:number;status:string}>();
+      const currentLimit = s.freeThenPaidLimit ?? 0;
+      const nextLimit = body.freeThenPaidLimit ?? currentLimit;
+      if (!Number.isInteger(nextLimit) || nextLimit < 0 || nextLimit > 50000) throw new Error('Check the free opening allocation.');
+      const activate = currentLimit === 0 && nextLimit > 0;
+      // Preserve the operator's existing price and total capacity; the free quota comes from the base tier.
+      if (currentLimit && (nextLimit !== currentLimit || body.mode !== s.mode)) throw new Error('The opening allocation is already set. Do not reopen or change it after publication.');
+      if (nextLimit && body.mode === 'rsvp' && (nextLimit !== body.capacity || body.maxPartySize !== 1 || body.approvalRequired)) throw new Error('Use one guest per RSVP, automatic confirmation and the opening quota as capacity.');
+      if (activate && (s.mode !== 'paid' || body.mode !== 'rsvp' || s.scheduleStatus !== 'confirmed' || !tier || tier.status !== 'available' || tier.priceMinor < 100 || tier.admissionsPerUnit !== 1 || tier.capacity <= nextLimit)) throw new Error('Start with a confirmed paid event and enough general admissions for the free allocation and paid tickets.');
       const priceMinor = body.priceMinor ?? tier?.priceMinor ?? 0;
       if (body.mode === 'paid' && (!Number.isInteger(priceMinor) || priceMinor < 100 || priceMinor > 10000000 || body.capacity < 1)) throw new Error('Add a paid registration price of at least GHS 1 and an admission capacity.');
       const accepting = body.accepting === undefined ? s.accepting !== 0 : body.accepting;
@@ -63,15 +71,20 @@ export async function POST(request: Request) {
       const deadline = closesAt ? new Date(closesAt).toISOString() : null;
       if (deadline && registrationStartConfirmed(s) && deadline>s.startsAt) throw new Error('Set the registration deadline before the event starts.');
       const stamp = new Date().toISOString();
-      const settingStatement = env.DB.prepare(`INSERT INTO event_registration_settings (event_slug, mode, capacity, max_party_size, approval_required, room_access, updated_at, accepting, closes_at, notify_host)
-        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE
+      const settingStatement = env.DB.prepare(`INSERT INTO event_registration_settings (event_slug, mode, capacity, max_party_size, approval_required, room_access, updated_at, accepting, closes_at, notify_host, free_then_paid_limit)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE
           (SELECT COALESCE(SUM(party_size), 0) FROM event_registrations WHERE event_slug = ? AND status = 'confirmed') <= ?
           AND NOT EXISTS (SELECT 1 FROM event_registrations WHERE event_slug = ? AND status IN ('confirmed', 'waitlisted', 'requested') AND (party_size > ? OR ? <> 'rsvp'))
           AND (? = 'paid' OR NOT EXISTS (SELECT 1 FROM orders WHERE event_slug = ? AND payment_provider <> 'rsvp' AND status IN ('paid', 'payment_pending')))
           AND (? <> 'paid' OR (SELECT COALESCE(SUM(admission_count),0) FROM inventory_reservations WHERE ticket_tier_id=? AND (status='consumed' OR (status='held' AND expires_at>?))) <= ?)
-        ON CONFLICT(event_slug) DO UPDATE SET mode = excluded.mode, capacity = excluded.capacity, max_party_size = excluded.max_party_size, approval_required = excluded.approval_required, room_access = excluded.room_access, updated_at = excluded.updated_at, accepting=excluded.accepting, closes_at=excluded.closes_at, notify_host=excluded.notify_host`)
-        .bind(body.eventSlug, body.mode, body.capacity, body.maxPartySize, body.approvalRequired ? 1 : 0, body.roomAccess ? 1 : 0, stamp, accepting ? 1 : 0, deadline, notifyHost ? 1 : 0, body.eventSlug, body.capacity, body.eventSlug, body.maxPartySize, body.mode, body.mode, body.eventSlug,body.mode,tier?.id??"",stamp,body.capacity);
-      const pricingStatements = body.mode !== 'paid' ? [] : [
+        AND COALESCE((SELECT NULLIF(free_then_paid_limit,0) FROM event_registration_settings WHERE event_slug=?),CASE WHEN ?='shuko-clubhouse-2000s-night' THEN 50 ELSE 0 END)=?
+        AND (?=0 OR (EXISTS (SELECT 1 FROM event_registration_settings WHERE event_slug=? AND mode='paid' AND free_then_paid_limit=0)
+            AND EXISTS (SELECT 1 FROM event_ticket_tiers WHERE id=? AND status='available' AND price_minor>=100 AND admissions_per_unit=1 AND capacity_admissions>?)
+            AND NOT EXISTS (SELECT 1 FROM event_registrations WHERE event_slug=? AND status IN ('confirmed','waitlisted','requested'))
+            AND NOT EXISTS (SELECT 1 FROM inventory_reservations WHERE event_slug=? AND (status='consumed' OR (status='held' AND expires_at>?)))))
+        ON CONFLICT(event_slug) DO UPDATE SET mode = excluded.mode, capacity = excluded.capacity, max_party_size = excluded.max_party_size, approval_required = excluded.approval_required, room_access = excluded.room_access, updated_at = excluded.updated_at, accepting=excluded.accepting, closes_at=excluded.closes_at, notify_host=excluded.notify_host, free_then_paid_limit=excluded.free_then_paid_limit`)
+        .bind(body.eventSlug, body.mode, body.capacity, body.maxPartySize, body.approvalRequired ? 1 : 0, body.roomAccess ? 1 : 0, stamp, accepting ? 1 : 0, deadline, notifyHost ? 1 : 0, nextLimit, body.eventSlug, body.capacity, body.eventSlug, body.maxPartySize, body.mode, body.mode, body.eventSlug,body.mode,tier?.id??"",stamp,body.capacity,body.eventSlug,body.eventSlug,currentLimit,activate ? 1 : 0,body.eventSlug,tier?.id??'',nextLimit,body.eventSlug,body.eventSlug,stamp);
+      const pricingStatements = activate ? [env.DB.prepare(`UPDATE event_ticket_tiers SET capacity_admissions=capacity_admissions-?,updated_at=? WHERE id=? AND changes()=1 AND EXISTS(SELECT 1 FROM event_registration_settings WHERE event_slug=? AND updated_at=? AND free_then_paid_limit=?)`).bind(nextLimit,stamp,tier!.id,body.eventSlug,stamp,nextLimit)] : body.mode !== 'paid' ? [] : [
         tier ? env.DB.prepare(`UPDATE event_ticket_tiers SET price_minor=?,capacity_admissions=?,updated_at=? WHERE id=? AND EXISTS (SELECT 1 FROM event_registration_settings WHERE event_slug=? AND updated_at=?)`).bind(priceMinor,body.capacity,stamp,tier.id,body.eventSlug,stamp)
         : env.DB.prepare(`INSERT INTO event_ticket_tiers (id,event_slug,code,name,description,price_minor,admissions_per_unit,capacity_admissions,max_units_per_order,status,sort_order,created_at,updated_at)
           SELECT ?,?,'registration','Registration','One admission',?,1,?,?,'available',0,?,? WHERE EXISTS (SELECT 1 FROM event_registration_settings WHERE event_slug=? AND updated_at=?)
@@ -80,7 +93,7 @@ export async function POST(request: Request) {
         env.DB.prepare(`UPDATE curated_event_records SET price_from_minor=(SELECT MIN(price_minor) FROM event_ticket_tiers WHERE event_slug=? AND status <> 'hidden'),capacity=(SELECT SUM(capacity_admissions) FROM event_ticket_tiers WHERE event_slug=? AND status <> 'hidden'),updated_at=? WHERE slug=? AND EXISTS (SELECT 1 FROM event_registration_settings WHERE event_slug=? AND updated_at=?)`).bind(body.eventSlug,body.eventSlug,stamp,body.eventSlug,body.eventSlug,stamp),
       ];
       const [saved] = await env.DB.batch([settingStatement,...pricingStatements]);
-      auditDetail = `Entry changed from ${s.mode} to ${body.mode}; capacity ${body.capacity}${body.mode === 'paid' ? `; base price GHS ${(priceMinor/100).toFixed(2)}` : ''}; ${accepting ? 'open' : 'closed'}${deadline ? ` until ${deadline}` : ''}; host email alerts ${notifyHost ? 'on' : 'off'}.`;
+      auditDetail = `Entry changed from ${s.mode} to ${body.mode}; capacity ${body.capacity}${activate ? `; first ${nextLimit} free, deducted from paid tier` : ''}${body.mode === 'paid' ? `; base price GHS ${(priceMinor/100).toFixed(2)}` : ''}; ${accepting ? 'open' : 'closed'}${deadline ? ` until ${deadline}` : ''}; host email alerts ${notifyHost ? 'on' : 'off'}.`;
       if (saved.meta.changes !== 1) throw new Error('Existing bookings need the current entry mode, party size or capacity. Refresh and check the guest list.');
       if (!body.roomAccess) await env.THE_ROOM.getByName(body.eventSlug).refreshAdmissionAccess();
       if (!body.approvalRequired) await env.DB.prepare("UPDATE event_registrations SET status = 'waitlisted', version = version + 1, updated_at = ? WHERE event_slug = ? AND status = 'requested'").bind(new Date().toISOString(), body.eventSlug).run();

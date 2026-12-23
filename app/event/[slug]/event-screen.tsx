@@ -52,7 +52,7 @@ export default function EventScreen({ event, host, hosts, registration, promoter
     : event.eventState === "postponed" ? "Postponed"
     : salesPending ? "Bookings not open"
     : registration && !registration.open ? (registrationMode === "rsvp" ? "RSVP not open" : "Bookings not open")
-    : registrationMode === "rsvp" ? (registration?.approvalRequired ? "Free RSVP · Host approval" : "Free RSVP")
+    : registrationMode === "rsvp" ? (event.freeThenPaidLimit ? `Free RSVP · First ${event.freeThenPaidLimit}` : registration?.approvalRequired ? "Free RSVP · Host approval" : "Free RSVP")
     : registrationMode === "interest" ? "Event updates"
     : available ? "Tickets available" : "Tickets unavailable";
   const sellingTickets = registrationMode === "paid" && bookingOpen;
@@ -144,7 +144,7 @@ export default function EventScreen({ event, host, hosts, registration, promoter
         {!shukoPaidListing ? <aside className="compact-ticket-panel" id="register" tabIndex={-1} aria-label={registrationMode === "rsvp" ? "RSVP details" : registrationMode === "interest" ? "Event updates" : "Tickets and entry"} inert={runtime.stale || undefined} onClickCapture={e => { if (runtime.stale) { e.preventDefault(); e.stopPropagation(); } }}>
           {registration && registration.mode !== "paid" ? <>
             <h2 className="event-editorial-section-title">{registration.mode === "interest" ? "Event updates" : "RSVP"}</h2>
-            {registration.open ? <RegistrationForm eventSlug={slug} mode={registration.mode} maxPartySize={registration.maxPartySize} approvalRequired={registration.approvalRequired} schedulePending={!event.startsAt} roomAccess={registration.roomAccess} deadline={registration.deadline ?? undefined} /> : <p>{registrationOpeningMessage(event.salesOpenAt) ?? "The guest list is closed for this one."}</p>}
+            {registration.open ? <RegistrationForm eventSlug={slug} mode={registration.mode} maxPartySize={registration.maxPartySize} approvalRequired={registration.approvalRequired} schedulePending={!event.startsAt} roomAccess={registration.roomAccess} deadline={registration.deadline ?? undefined} freeThenPaidLimit={event.freeThenPaidLimit} priceMinor={event.priceFromMinor || 20000} /> : <p>{registrationOpeningMessage(event.salesOpenAt) ?? "The guest list is closed for this one."}</p>}
           </> : <>
             <EventTicketOptions event={event} salesPending={salesPending} />
             {salesPending ? <p className="event-state-notice">Ticket sales open soon.</p> : event.eventState === "cancelled" ? <p className="event-state-notice">This one’s been called off. Already paid? Check My Nights for refund help.</p> : event.eventState === "postponed" ? <p className="event-state-notice">New date loading. Hold onto your ticket and check back for the host’s update.</p> : registration && !registration.open ? <p className="event-state-notice">The guest list is closed for this one.</p> : !available ? <span className="checkout-link checkout-link--disabled">Tickets are taking a breather</span> : null}

@@ -1129,6 +1129,7 @@ export const eventRegistrationSettings = sqliteTable("event_registration_setting
   notifyHost: integer("notify_host").notNull().default(1),
   eventSlug: text("event_slug").primaryKey(),
   allowUndatedRsvp: integer("allow_undated_rsvp", { mode: "boolean" }).notNull().default(false),
+  freeThenPaidLimit: integer("free_then_paid_limit").notNull().default(0),
   mode: text("mode", { enum: ["paid", "rsvp", "interest"] }).notNull().default("paid"),
   capacity: integer("capacity").notNull().default(0),
   maxPartySize: integer("max_party_size").notNull().default(1),

@@ -244,3 +244,21 @@ it('searches long guest names literally across RSVP and audience views',async()=
    expect(await wildcard.json()).toMatchObject({total:0});
  }
 });
+
+it('configures a reusable opening allocation, preserves total capacity and switches the fiftieth guest atomically',async()=>{
+ const paid=await settings({mode:'paid',capacity:100,priceMinor:17500});
+ expect(paid.status,await paid.clone().text()).toBe(200);
+ const activate={capacity:50,maxPartySize:1,roomAccess:true,freeThenPaidLimit:50};
+ const first=await settings(activate);expect(first.status,await first.clone().text()).toBe(200);
+ const repeat=await settings(activate);expect(repeat.status,await repeat.clone().text()).toBe(200);
+ expect((await settings({...activate,capacity:51,freeThenPaidLimit:51})).status).toBe(409);
+ expect(await env.DB.prepare("SELECT price_minor AS price,capacity_admissions AS capacity FROM event_ticket_tiers WHERE event_slug=?").bind(slug).first()).toEqual({price:17500,capacity:50});
+ expect((await registrationSettings(env.DB,slug))?.freeThenPaidLimit).toBe(50);
+ for(let i=0;i<49;i++)expect((await directSignup(`opening-${i}@example.test`)).status).toBe(202);
+ expect((await directSignup('opening-0@example.test')).status).toBe(202);
+ expect((await registrationSettings(env.DB,slug))?.mode).toBe('rsvp');
+ expect((await Promise.all([directSignup('opening-49@example.test'),directSignup('opening-50@example.test')])).map(x=>x.status).sort()).toEqual([202,409]);
+ expect((await registrationSettings(env.DB,slug))?.mode).toBe('paid');
+ expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tickets WHERE event_slug=? AND status='issued'").bind(slug).first("n")).toBe(50);
+ expect((await settings(activate)).status).toBe(409);
+},30000);
