@@ -16,7 +16,8 @@ export function discoveryOffer<T extends CustomerEvent>(event: T): { label: stri
   const href = `/event/${event.slug}`;
   if (event.eventState === 'cancelled') return { label: 'Cancelled', action: 'Event details', href };
   if (event.eventState === 'postponed') return { label: 'Postponed', action: 'Event details', href };
-  if (event.slug === SHUKO_2000S && event.registrationMode === 'rsvp') return { label: 'Free RSVP · First 50', action: 'RSVP', href: `/rsvp/${event.slug}` };
+  const openingLimit = event.freeThenPaidLimit || (event.slug === SHUKO_2000S ? 50 : 0);
+  if (openingLimit && event.registrationMode === 'rsvp') return { label: `Free RSVP · First ${openingLimit}`, action: 'RSVP', href: `/rsvp/${event.slug}` };
   if (event.registrationMode === 'rsvp') return { label: 'RSVP', action: 'RSVP', href: `/rsvp/${event.slug}` };
   if (event.registrationMode === 'interest') return { label: 'Keep me posted', action: 'Keep me posted', href: `/rsvp/${event.slug}` };
   if (event.scheduleStatus === 'coming_soon') return { label: 'Tickets coming soon', action: 'Event details', href };

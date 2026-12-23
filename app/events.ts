@@ -6,6 +6,7 @@ export type { CuratedEvent, EventState } from "../lib/customer-screen";
 
 type EventRecord = {
   registrationMode: 'paid' | 'rsvp' | 'interest';
+  freeThenPaidLimit?: number;
   slug: string;
   title: string;
   venue: string;
@@ -68,6 +69,7 @@ function formatEvent(record: EventRecord, tiers: TicketTier[], index: number): C
   return {
     slug: record.slug,
     registrationMode: record.registrationMode,
+    freeThenPaidLimit: record.freeThenPaidLimit || (record.slug === SHUKO_2000S ? 50 : 0),
     title: record.title,
     shortDate: comingSoon ? record.scheduleLabel || "Coming soon" : shortDateFormat.format(starts).toUpperCase(),
     fullDate: comingSoon ? record.scheduleLabel || "Coming soon" : fullDateFormat.format(starts),
@@ -108,7 +110,7 @@ function formatEvent(record: EventRecord, tiers: TicketTier[], index: number): C
 }
 
 function resolveTierStatus(record: EventRecord, tier: TierRecord, now: string): TicketTier["status"] {
-  if (record.slug === SHUKO_2000S && record.registrationMode !== "paid") return "hidden";
+  if ((record.slug === SHUKO_2000S || (record.freeThenPaidLimit ?? 0) > 0) && record.registrationMode !== "paid") return "hidden";
   if (tier.configuredStatus === "hidden") return "hidden";
   if (record.scheduleStatus !== "confirmed" && !shukoSalesWithOpenEnd(record.slug,record.scheduleStatus)) return "upcoming";
   if (record.eventState === "cancelled" || record.eventState === "postponed") return "closed";
@@ -131,7 +133,7 @@ async function loadPublicEventRecords(slug?: string): Promise<EventRecord[]> {
   const now = new Date().toISOString();
   const slugFilter = slug ? "AND slug = ?" : "";
   const statement = db.prepare(`
-    SELECT COALESCE((SELECT mode FROM event_registration_settings WHERE event_slug = curated_event_records.slug), CASE WHEN schedule_status = 'coming_soon' THEN 'interest' ELSE 'paid' END) AS registrationMode, slug, title, venue, venue_map_url AS venueMapUrl, area,
+    SELECT COALESCE((SELECT mode FROM event_registration_settings WHERE event_slug = curated_event_records.slug), CASE WHEN schedule_status = 'coming_soon' THEN 'interest' ELSE 'paid' END) AS registrationMode, COALESCE((SELECT free_then_paid_limit FROM event_registration_settings WHERE event_slug=curated_event_records.slug),0) AS freeThenPaidLimit, slug, title, venue, venue_map_url AS venueMapUrl, area,
            starts_at AS startsAt, ends_at AS endsAt, vibe,
            price_from_minor AS priceFromMinor, capacity,
            sales_open_at AS salesOpenAt, sales_close_at AS salesCloseAt,

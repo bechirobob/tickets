@@ -11,7 +11,7 @@ import { recordPolicyConsents } from './policies';
 import { findPrimaryHost } from './event-experience';
 
 export type RegistrationMode = 'paid' | 'rsvp' | 'interest';
-export type RegistrationSettings = { eventSlug: string; title: string; venue?: string; venueMapUrl?: string | null; area?: string; imageUrl?: string | null; imageContentType?: string | null; publicArtwork?: number; scheduleLabel?: string | null; mode: RegistrationMode; capacity: number; maxPartySize: number; approvalRequired: number; roomAccess: number; scheduleStatus: string; startsAt: string; endsAt: string; eventState: string; publication: string; accepting?: number; opensAt?: string | null; closesAt?: string | null; notifyHost?: number; allowUndatedRsvp?: number };
+export type RegistrationSettings = { eventSlug: string; title: string; venue?: string; venueMapUrl?: string | null; area?: string; imageUrl?: string | null; imageContentType?: string | null; publicArtwork?: number; scheduleLabel?: string | null; mode: RegistrationMode; capacity: number; maxPartySize: number; approvalRequired: number; roomAccess: number; scheduleStatus: string; startsAt: string; endsAt: string; eventState: string; publication: string; accepting?: number; opensAt?: string | null; closesAt?: string | null; notifyHost?: number; freeThenPaidLimit?: number; allowUndatedRsvp?: number };
 export type Registration = { id: string; eventSlug: string; email: string; guestName: string; phone: string; partySize: number; kind: string; status: string; attendeeId: string | null; orderId: string | null; version: number; eventSignature: string | null };
 const fields = `id, event_slug AS eventSlug, normalized_email AS email, guest_name AS guestName, phone, party_size AS partySize, kind, status, attendee_id AS attendeeId, order_id AS orderId, version, event_signature AS eventSignature`;
 const timestamp = () => new Date().toISOString();
@@ -21,7 +21,7 @@ export async function registrationSettings(db: D1Database, slug: string) {
     (e.is_test_event=0 AND (e.status='published' OR (e.status='scheduled' AND e.scheduled_publish_at<=?))) AS publicArtwork,
     (SELECT poster_content_type FROM party_submissions WHERE id=e.submission_id) AS imageContentType, e.schedule_label AS scheduleLabel, e.schedule_status AS scheduleStatus, e.starts_at AS startsAt, e.ends_at AS endsAt, e.event_state AS eventState, e.status AS publication,
     COALESCE(s.mode, CASE WHEN e.schedule_status = 'coming_soon' THEN 'interest' ELSE 'paid' END) AS mode,
-    COALESCE(s.capacity, 0) AS capacity, COALESCE(s.max_party_size, 1) AS maxPartySize,
+    COALESCE(s.capacity, 0) AS capacity, COALESCE(NULLIF(s.free_then_paid_limit,0),CASE WHEN e.slug='shuko-clubhouse-2000s-night' THEN 50 ELSE 0 END) AS freeThenPaidLimit, COALESCE(s.max_party_size, 1) AS maxPartySize,
     COALESCE(s.approval_required, 0) AS approvalRequired, COALESCE(s.room_access, 0) AS roomAccess, CASE WHEN e.archived_at IS NULL THEN COALESCE(s.accepting,1) ELSE 0 END AS accepting, e.sales_open_at AS opensAt, s.closes_at AS closesAt, COALESCE(s.notify_host,1) AS notifyHost, COALESCE(s.allow_undated_rsvp,0) AS allowUndatedRsvp
     FROM curated_event_records e LEFT JOIN event_registration_settings s ON s.event_slug = e.slug WHERE e.slug = ? AND e.removed_at IS NULL`).bind(timestamp(), slug).first<RegistrationSettings>();
 }
@@ -65,7 +65,7 @@ async function prepareDirectClaim(db: D1Database, input: {email: string; phone: 
 }
 
 export class FreePlacesTaken extends Error {
-  constructor() { super('All 50 free spots are taken. Tickets are now GH₵200.'); }
+  constructor(limit: number) { super(`All ${limit} free spots are taken. Choose paid tickets instead.`); }
 }
 
 export async function requestRegistration(db: D1Database, input: { eventSlug: string; email: string; guestName: string; phone: string; partySize: number; announcementsOptIn?: boolean; platformAnnouncementsOptIn?: boolean; acquisitionSource?: string }, origin: string, directRsvp = false, identity?: AttendeeIdentity | null) {
@@ -73,8 +73,9 @@ export async function requestRegistration(db: D1Database, input: { eventSlug: st
   // receives its own scoped session, just as a new checkout claim does.
   if (identity?.normalizedEmail !== input.email) identity = null;
   const settings = await registrationSettings(db, input.eventSlug);
-  const limited = input.eventSlug === SHUKO_2000S;
-  if (limited && settings?.mode === 'paid' && registrationsOpen(settings)) throw new FreePlacesTaken();
+  const limit = settings?.freeThenPaidLimit ?? 0;
+  const limited = limit > 0;
+  if (limited && settings?.mode === 'paid' && registrationsOpen(settings)) throw new FreePlacesTaken(limit);
   if (!settings || !registrationsOpen(settings) || settings.mode === 'paid') throw new Error('Registration is not open for this event.');
   if (settings.mode === 'rsvp' && !registrationScheduleReady(settings)) throw new Error('RSVP opens when the event date is confirmed.');
   if (!Number.isInteger(input.partySize) || input.partySize < 1 || input.partySize > (settings.mode === 'interest' ? 1 : settings.maxPartySize)) throw new Error('Choose an allowed number of guests.');
@@ -96,19 +97,19 @@ export async function requestRegistration(db: D1Database, input: { eventSlug: st
       AND e.event_state IN ('on_sale','rescheduled') AND e.starts_at>?
       AND e.schedule_status IN ('confirmed','end_pending') AND (e.sales_open_at IS NULL OR e.sales_open_at<=?)
       AND s.mode='rsvp' AND s.accepting=1 AND s.approval_required=0 AND s.max_party_size=1
-      AND (s.closes_at IS NULL OR s.closes_at>?) AND s.capacity=50
+      AND (s.closes_at IS NULL OR s.closes_at>?) AND s.capacity=? AND COALESCE(NULLIF(s.free_then_paid_limit,0),CASE WHEN e.slug='shuko-clubhouse-2000s-night' THEN 50 ELSE 0 END)=s.capacity
       AND (SELECT COALESCE(SUM(party_size),0) FROM event_registrations
            WHERE event_slug=e.slug AND status IN ('confirmed','waitlisted')) < s.capacity`)
     .bind(newId,input.email,input.guestName,input.phone,signature(settings),now,now,input.announcementsOptIn ? 1 : 0,
-      input.acquisitionSource ?? 'untracked',input.eventSlug,now,now,now) : ordinarySignup();
+      input.acquisitionSource ?? 'untracked',input.eventSlug,now,now,now,limit) : ordinarySignup();
   const [inserted] = await db.batch([
     signup,
     ...(attendee?.statements ?? []),
-    ...(limited ? await confirmationStatements(db, { id: newId, eventSlug: input.eventSlug, partySize: 1 }, now) : []),
+    ...(limited ? await confirmationStatements(db, { id: newId, eventSlug: input.eventSlug, partySize: 1 }, now, limit) : []),
     ...(settings.mode === 'rsvp' ? preparePlatformAnnouncementChoice(db, { email: input.email, source: 'rsvp', sourceId: newId, optedIn: input.platformAnnouncementsOptIn === true, verifiedEmail: identity?.emailVerified === true }) : []),
   ]);
   const reg = await db.prepare(`SELECT ${fields} FROM event_registrations WHERE event_slug = ? AND normalized_email = ?`).bind(input.eventSlug, input.email).first<Registration>();
-  if (limited && !reg && (await registrationSettings(db, input.eventSlug))?.mode === 'paid') throw new FreePlacesTaken();
+  if (limited && !reg && (await registrationSettings(db, input.eventSlug))?.mode === 'paid') throw new FreePlacesTaken(limit);
   if (!reg) throw new Error('Registration could not be saved. Try again.');
   await recordPolicyConsents({ db, subjectType: 'registration', subjectId: reg.id, actorEmail: input.email, policyKeys: ['purchase', 'privacy'] });
   if (directRsvp && settings.mode === 'rsvp') {
@@ -178,7 +179,8 @@ export async function sendRegistrationAccess(db: D1Database, reg: Registration, 
 export async function confirmRegistration(db: D1Database, id: string) {
   const reg = await readRegistration(db, id);
   if (!reg) return false;
-  const [changed] = await db.batch(await confirmationStatements(db, reg, timestamp()));
+  const openingLimit = (await registrationSettings(db, reg.eventSlug))?.freeThenPaidLimit ?? 0;
+  const [changed] = await db.batch(await confirmationStatements(db, reg, timestamp(), openingLimit));
   if (changed.meta.changes === 1) await queueConfirmation(id);
   return changed.meta.changes === 1;
 }
@@ -189,7 +191,7 @@ async function queueConfirmation(id: string) {
   catch { console.error(JSON.stringify({ message: 'RSVP confirmation awaits scheduled retry', registrationId: id })); }
 }
 
-async function confirmationStatements(db: D1Database, reg: Pick<Registration, 'id' | 'eventSlug' | 'partySize'>, now: string) {
+async function confirmationStatements(db: D1Database, reg: Pick<Registration, 'id' | 'eventSlug' | 'partySize'>, now: string, openingLimit=0) {
   const { id } = reg;
   const orderId = `rsvp_${reg.id}`;
   const confirmed = `EXISTS (SELECT 1 FROM event_registrations WHERE id = ? AND status = 'confirmed' AND attendee_id IS NOT NULL AND (verified_at IS NOT NULL OR device_claimed_at IS NOT NULL))`;
@@ -231,14 +233,14 @@ async function confirmationStatements(db: D1Database, reg: Pick<Registration, 'i
       WHERE order_id=? AND status='issued' AND EXISTS (SELECT 1 FROM guest_entries WHERE id=? AND status='checked_in')`).bind(`rsvp:${id}`,orderId,`rsvp:${id}`),
     db.prepare(`UPDATE guest_entries SET status='cancelled' WHERE id=? AND status='expected' AND EXISTS (SELECT 1 FROM event_registrations WHERE id=? AND (verified_at IS NOT NULL OR device_claimed_at IS NOT NULL))`).bind(`rsvp:${id}`,id),
   );
-  if (reg.eventSlug === SHUKO_2000S) {
+  if (openingLimit > 0) {
     statements.push(
       db.prepare(`UPDATE event_registration_settings SET mode='paid',updated_at=?
-        WHERE event_slug=? AND mode='rsvp' AND capacity=50 AND EXISTS
+        WHERE event_slug=? AND mode='rsvp' AND capacity>0 AND capacity=COALESCE(NULLIF(free_then_paid_limit,0),CASE WHEN event_slug='shuko-clubhouse-2000s-night' THEN 50 ELSE 0 END) AND EXISTS
           (SELECT 1 FROM event_registrations WHERE id=? AND status='confirmed')
         AND (SELECT SUM(party_size) FROM event_registrations WHERE event_slug=? AND status='confirmed')=capacity`)
         .bind(now,reg.eventSlug,id,reg.eventSlug),
-      db.prepare(`UPDATE curated_event_records SET price_from_minor=20000,updated_at=?
+      db.prepare(`UPDATE curated_event_records SET price_from_minor=COALESCE((SELECT MIN(price_minor) FROM event_ticket_tiers WHERE event_slug=curated_event_records.slug AND status<>'hidden'),price_from_minor),updated_at=?
         WHERE slug=? AND changes()=1`).bind(now,reg.eventSlug),
     );
   }
@@ -327,7 +329,7 @@ export async function processRegistrations(env: Cloudflare.Env, origin: string, 
       AND (verified_at IS NOT NULL OR device_claimed_at IS NOT NULL)
       AND NOT EXISTS (SELECT 1 FROM curated_event_records e WHERE e.slug = event_registrations.event_slug AND e.removed_at IS NOT NULL)
       AND (version > notified_version OR (
-        event_slug=? AND kind='rsvp' AND status='confirmed'
+        (event_slug=? OR EXISTS (SELECT 1 FROM event_registration_settings s WHERE s.event_slug=event_registrations.event_slug AND s.free_then_paid_limit>0)) AND kind='rsvp' AND status='confirmed'
         AND EXISTS (SELECT 1 FROM curated_event_records e WHERE e.slug=event_registrations.event_slug
           AND e.status='published' AND e.archived_at IS NULL AND e.event_state IN ('on_sale','sold_out','rescheduled') AND e.starts_at>?)
         AND EXISTS (SELECT 1 FROM confirmation_deliveries d
@@ -344,7 +346,7 @@ export async function processRegistrations(env: Cloudflare.Env, origin: string, 
     const detail = reg.status === 'interested' ? `${registrationStatusText.interested} ${s.scheduleStatus === 'coming_soon' ? 'The date is still to be announced.' : `The event is scheduled for ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Africa/Accra' }).format(new Date(s.startsAt))}, Accra time.`} ${s.eventState === 'cancelled' ? 'The event has been cancelled.' : s.mode === 'rsvp' ? 'RSVP is now available on the event page.' : 'Check the event page for current booking details.'}` : registrationStatusText[reg.status];
     const confirmedRsvp = reg.kind === 'rsvp' && reg.status === 'confirmed';
     const cinco = confirmedRsvp && reg.eventSlug === 'puro-exceso-20261024';
-    const shuko = confirmedRsvp && reg.eventSlug === SHUKO_2000S;
+    const shuko = confirmedRsvp && (s.freeThenPaidLimit ?? 0) > 0;
     const requireEmail = cinco || shuko;
     const key = `registration-update/${reg.id}/${reg.version}`;
     const queued = await env.DB.prepare(`SELECT 1 AS found FROM delivery_events WHERE kind = 'registration_update' AND json_extract(payload_json, '$.idempotencyKey') = ? LIMIT 1`).bind(key).first();
