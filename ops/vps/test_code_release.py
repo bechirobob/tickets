@@ -4417,9 +4417,9 @@ CALENDAR_TEST_PINS = {name: ('100644', blob) for name, blob in {
 CALENDAR_OPERATOR_BLOB = CALENDAR_TEST_PINS['ops/vps/code-release.py'][1]
 
 ROOM_DROP_TEST_PINS = {name: ('100644', blob) for name, blob in {
-    'ops/vps/code-release.py': 'cb925addce5975f0733af699ba3245caccf0ea1b',
-    'ops/vps/box_office_standby_boundary.py': '579191ec0d008694a94a3b71aef286333bf8d34a',
-    'ops/vps/test_box_office_standby_boundary.py': 'dcd3a9a64bc39404377a159c03f54e701ceb4e30',
+    'ops/vps/code-release.py': '174cfbd89132a9341aa8f41440600b9e8008541e',
+    'ops/vps/box_office_standby_boundary.py': '4346b755722942b001d313f45dacdeb3f6a71731',
+    'ops/vps/test_box_office_standby_boundary.py': 'ea73d1186bee97b4e05cc2f3b77b98a1da5dcd92',
     'ops/vps/test_yorkeway_release.py': '15b0c7d0f7e19d276c1719e24e33ecf67cbb9192',
 }.items()}
 ROOM_DROP_OPERATOR_BLOB = ROOM_DROP_TEST_PINS['ops/vps/code-release.py'][1]
@@ -4488,11 +4488,11 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
         else:
             expected = (control, app, tooling)
         if room_drop_controls:
-            prior = flyer_fixture_tree(root, release.HOST_SUITE_BASE, release.HOST_SUITE_BASE_TREE)
+            prior = flyer_fixture_tree(root, release.OPENING_RSVP_BASE, release.OPENING_RSVP_BASE_TREE)
             controls = {**ROOM_DROP_TEST_PINS, test_path: pin}
             expected = ({**prior, **controls},)
             if manifest not in expected:
-                snapshot = flyer_fixture_tree(root, release.HOST_SUITE_SNAPSHOT, release.HOST_SUITE_TREE)
+                snapshot = flyer_fixture_tree(root, release.OPENING_RSVP_SNAPSHOT, release.OPENING_RSVP_TREE)
                 expected += ({**snapshot, **controls},)
         elif calendar_controls:
             prior = flyer_fixture_tree(root, release.CALENDAR_BASE, release.CALENDAR_BASE_TREE)
