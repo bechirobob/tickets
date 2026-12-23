@@ -5803,6 +5803,61 @@ def verify_host_suite_source(source, changed):
             'Host workspace requires the exact reviewed controls and app.')
 
 
+OPENING_RSVP_BASE = 'fc239906d779163c629729d68b49c4146bbc7463'
+OPENING_RSVP_BASE_TREE = '9fa4239669793cb11018bd4a49fc5d86ee3c7d3c'
+OPENING_RSVP_SNAPSHOT = 'e8375b4e8fc92c2d4f10b21be2c58d2c579a44bf'
+OPENING_RSVP_TREE = '315cd3e9c51e42be068bffefea369f2de93fc8be'
+OPENING_RSVP_BRANCH = 'feat/free-rsvp-then-paid-20261223'
+OPENING_RSVP_CONTROLS = ROOM_RETURN_CONTROLS
+OPENING_RSVP_PATH = 'drizzle/0078_free_then_paid_registrations.sql'
+OPENING_RSVP_APP = frozenset({
+    'app/api/admin/registrations/route.ts',
+    'app/event/[slug]/event-screen.tsx',
+    'app/events.ts',
+    'app/registration-form.tsx',
+    'app/registration-manager.tsx',
+    'app/rsvp/[slug]/page.tsx',
+    'db/schema.ts',
+    'drizzle/0078_free_then_paid_registrations.sql',
+    'lib/customer-screen.ts',
+    'lib/event-pricing.ts',
+    'lib/registrations.ts',
+    'tests/rsvp-audience.test.ts',
+})
+OPENING_RSVP_PATHS = OPENING_RSVP_APP | OPENING_RSVP_CONTROLS
+OPENING_RSVP_MIGRATIONS = {
+    OPENING_RSVP_PATH: {
+        'blob': '3d41f75b940d381195af1d6a3e6e3e657cfb393f',
+        'sha256': '9d49841e03f9e0d3e412005f1065744fbb4bfd4a161cc7c4699b211588e53113',
+        'beforeSchemaSha256': '2a0196ec3bebccccd3f895bd2add34b3a1d3dd0617a6d51c82c8efcc8f6b286e',
+        'schemaSha256': '028456e0ccf57f82ac8bcecd85b38b96d6cfb61904a7248641e630817ed38eaf',
+        'objects': ['event_registration_settings'],
+        'writers': ['event_registration_settings'],
+        'statementCount': 2,
+    },
+}
+
+
+def verify_opening_rsvp_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', OPENING_RSVP_BASE + '^{tree}') == OPENING_RSVP_BASE_TREE
+            and git('rev-parse', OPENING_RSVP_SNAPSHOT + '^{tree}') == OPENING_RSVP_TREE
+            and git('rev-list', '--parents', '-n', '1', OPENING_RSVP_SNAPSHOT).split() ==
+                [OPENING_RSVP_SNAPSHOT, OPENING_RSVP_BASE],
+            'Opening RSVP snapshot differs from exact review.')
+    for base, head, paths in ((OPENING_RSVP_BASE, trusted, OPENING_RSVP_CONTROLS),
+                              (OPENING_RSVP_BASE, OPENING_RSVP_SNAPSHOT, OPENING_RSVP_APP),
+                              (OPENING_RSVP_SNAPSHOT, source, OPENING_RSVP_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'Opening RSVP scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(OPENING_RSVP_CONTROLS))
+            and sorted(changed) == sorted(OPENING_RSVP_PATHS)
+            and migration_plan(changed) == migration_plan(OPENING_RSVP_MIGRATIONS),
+            'Opening RSVP requires the exact reviewed application, controls and migration.')
+
+
 def verify_room_drop_source(source, changed):
     verify_trusted_operator(source)
     trusted = os.environ['BECORE_TRUSTED_BASE']
@@ -5875,6 +5930,10 @@ def verify_december_source(source, changed):
 
 
 def verify_december_browser(expected, lane, *, parallel):
+    if expected == OPENING_RSVP_BASE or lane.get('head_branch') == OPENING_RSVP_BRANCH:
+        require(expected == OPENING_RSVP_BASE and lane.get('head_branch') == OPENING_RSVP_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'Opening RSVP requires its exact manual parallel verification.')
     if expected == STAFF_HOST_BASE or lane.get('head_branch') == STAFF_HOST_BRANCH:
         require(expected == STAFF_HOST_BASE and lane.get('head_branch') == STAFF_HOST_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -5910,6 +5969,14 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
     verify_december_browser(expected, lane, parallel=(
         lane.get('schema') == 'tickets-parallel-candidate/v2'
         and lane.get('workflow_blob') == '9437b186644e1b44820fd7ae02bd4a129b97269a'))
+    if expected == OPENING_RSVP_BASE or OPENING_RSVP_MIGRATIONS.keys() & set(proof.get('changedFiles', [])):
+        require(expected == OPENING_RSVP_BASE and sorted(proof['changedFiles']) == sorted(OPENING_RSVP_PATHS)
+                and proof.get('migrations') == migration_plan(OPENING_RSVP_MIGRATIONS)
+                and not enable_crypto and not enable_first_host and not recover_prepared
+                and proof.get('dependencyAudit', {}).get('status') == 'clean'
+                and proof['dependencyAudit'].get('npmExitCode') == 0,
+                'Opening RSVP requires exact source, migration, clean audit and unchanged configuration.')
+        return
     if expected == STAFF_HOST_BASE or STAFF_HOST_MIGRATIONS.keys() & set(proof.get('changedFiles', [])):
         require(expected == STAFF_HOST_BASE and sorted(proof['changedFiles']) == sorted(STAFF_HOST_PATHS)
                 and proof.get('migrations') == migration_plan(STAFF_HOST_MIGRATIONS)
@@ -5964,6 +6031,11 @@ def vetted_changes(expected, source, *, guest_list=False):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if expected == OPENING_RSVP_BASE:
+        verify_opening_rsvp_source(source, changed)
+        return changed
+    require(not OPENING_RSVP_MIGRATIONS.keys() & set(changed),
+            'Opening RSVP migration requires its exact release.')
     if expected == STAFF_HOST_BASE:
         verify_staff_host_source(source, changed)
         return changed
@@ -6325,7 +6397,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
@@ -6884,7 +6956,7 @@ def additive_statements(raw, specification):
 
 
 def migration_plan(changes):
-    definitions = REVIEWED_MIGRATIONS | TABLE_PAYMENT_MIGRATIONS | STAFF_HOST_MIGRATIONS
+    definitions = REVIEWED_MIGRATIONS | TABLE_PAYMENT_MIGRATIONS | STAFF_HOST_MIGRATIONS | OPENING_RSVP_MIGRATIONS
     return [dict(path=name, **copy.deepcopy(definitions[name]))
             for name in sorted(set(changes) & definitions.keys())]
 
@@ -6974,11 +7046,11 @@ def reviewed_migration(raw, specification):
         require(not pending.strip() and len(statements) == 3,
                 "Host brand migration has an unexpected statement inventory.")
         return statements, []
-    if specification.get("path") in (*WORKSPACE_SCHEMA_PATHS, *STAFF_HOST_MIGRATIONS):
+    if specification.get("path") in (*WORKSPACE_SCHEMA_PATHS, *STAFF_HOST_MIGRATIONS, *OPENING_RSVP_MIGRATIONS):
         # Only these immutable statements may alter an existing table or replace
         # triggers. This is not an extension of the additive SQL grammar.
         path = specification["path"]
-        expected = dict(path=path, **(STAFF_HOST_MIGRATIONS.get(path) or REVIEWED_MIGRATIONS[path]))
+        expected = dict(path=path, **(OPENING_RSVP_MIGRATIONS.get(path) or STAFF_HOST_MIGRATIONS.get(path) or REVIEWED_MIGRATIONS[path]))
         require(specification == expected and hashlib.sha256(raw).hexdigest() == expected["sha256"]
                 and hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() == expected["blob"],
                 "Workspace schema migration differs from the exact reviewed source.")
@@ -7294,7 +7366,9 @@ def apply_workspace_schema(connection, specification, statements):
     require(observed in (specification["beforeSchemaSha256"], specification["schemaSha256"]),
             "Workspace schema is partial or differs from the exact reviewed old/new state.")
     if observed == specification["schemaSha256"]:
-        return False  # Preserve populated archive fields, devices and deliveries.
+        return False  # Preserve populated settings, archive fields, devices and deliveries.
+    if path == OPENING_RSVP_PATH:
+        return apply_opening_rsvp_schema(connection, specification, statements, before, writer)
     changes = connection.total_changes
     for statement in statements:
         connection.execute(statement)
@@ -7307,6 +7381,43 @@ def apply_workspace_schema(connection, specification, statements):
     if archive:
         require(connection.execute("SELECT 1 FROM curated_event_records WHERE archived_at IS NOT NULL LIMIT 1").fetchone() is None,
                 "Archive migration must not backfill existing events.")
+    return True
+
+
+def apply_opening_rsvp_schema(connection, specification, statements, before_schema, writer):
+    """Apply only the reviewed column addition and existing Shuko-equivalent default."""
+    require(connection.in_transaction and len(statements) == 2,
+            'Opening RSVP requires its exact two-statement transaction.')
+    table = 'event_registration_settings'
+    before = connection.execute('SELECT * FROM event_registration_settings ORDER BY event_slug').fetchall()
+    changes = connection.total_changes
+    connection.execute(statements[0])
+    after_schema = schema_rows(connection)
+    names = specification['objects']
+    require(schema_digest([row for row in after_schema if row[1] in names]) == specification['schemaSha256']
+            and [row for row in after_schema if row[1] not in names] ==
+                [row for row in before_schema if row[1] not in names]
+            and connection.total_changes == changes,
+            'Opening RSVP altered unreviewed schema or data.')
+    def authorize(action, target, column, database, origin):
+        if action == sqlite3.SQLITE_UPDATE:
+            allowed = database == 'main' and target == table and column == 'free_then_paid_limit' and origin is None
+        else:
+            allowed = action in (sqlite3.SQLITE_READ, sqlite3.SQLITE_SELECT) or (
+                action == sqlite3.SQLITE_FUNCTION and column == 'raise' and origin == '_bct_guard_event_registration_settings_update')
+        return sqlite3.SQLITE_OK if allowed else sqlite3.SQLITE_DENY
+    connection.set_authorizer(authorize)
+    try:
+        cursor = connection.execute(statements[1])
+    finally:
+        connection.set_authorizer(None)
+    count = sum(row[0] == 'shuko-clubhouse-2000s-night' for row in before)
+    require(cursor.rowcount == count and connection.total_changes - changes == count
+            and connection.execute('SELECT * FROM event_registration_settings ORDER BY event_slug').fetchall() ==
+                [row + (50 if row[0] == 'shuko-clubhouse-2000s-night' else 0,) for row in before]
+            and schema_rows(connection) == after_schema
+            and [workspace_writer_state(connection, table)] == writer,
+            'Opening RSVP changed unrelated values or writer state.')
     return True
 
 
@@ -7403,7 +7514,7 @@ def migrate_database(database, staging, migrations):
             require(len(migrations) == 1, "Host brand identity must be the only migration in its release.")
             host_brand = (specification, statements)
             continue
-        if specification.get("path") in (*WORKSPACE_SCHEMA_PATHS, *STAFF_HOST_MIGRATIONS):
+        if specification.get("path") in (*WORKSPACE_SCHEMA_PATHS, *STAFF_HOST_MIGRATIONS, *OPENING_RSVP_MIGRATIONS):
             transitions.append((specification, statements))
             continue
         reviewed.extend(statements)
@@ -7413,6 +7524,9 @@ def migrate_database(database, staging, migrations):
     require(not corrections or len(corrections) == len(migrations) == 1,
             "The exact host correction must be the only migration in its release.")
     paths = [specification["path"] for specification, _ in transitions]
+    if OPENING_RSVP_MIGRATIONS.keys() & set(paths):
+        require(paths == [OPENING_RSVP_PATH] and len(migrations) == 1,
+                'Opening RSVP migration must be isolated.')
     if STAFF_HOST_MIGRATIONS.keys() & set(paths):
         require(paths == sorted(STAFF_HOST_MIGRATIONS),
                 "Staff and host schema changes require the complete ordered pair.")

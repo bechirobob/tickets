@@ -438,6 +438,11 @@ HOST_SUITE_BASE_TREE = 'aa6b839e7ee14ecf09e968b5e3ac60e1780a1e42'
 HOST_SUITE_SNAPSHOT = '034329d7e31b53e9b6eeba117c1654f0e97b1abb'
 HOST_SUITE_TREE = 'fcdac0f17844c041d90b6dff6a2ace6501ae55a6'
 HOST_SUITE_CONTROLS = ROOM_RETURN_CONTROLS
+OPENING_RSVP_BASE = 'fc239906d779163c629729d68b49c4146bbc7463'
+OPENING_RSVP_BASE_TREE = '9fa4239669793cb11018bd4a49fc5d86ee3c7d3c'
+OPENING_RSVP_SNAPSHOT = 'e8375b4e8fc92c2d4f10b21be2c58d2c579a44bf'
+OPENING_RSVP_TREE = '315cd3e9c51e42be068bffefea369f2de93fc8be'
+OPENING_RSVP_CONTROLS = ROOM_RETURN_CONTROLS
 
 
 def main():
@@ -541,6 +546,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=HOST_SUITE_CONTROLS,
                 base=HOST_SUITE_BASE, base_tree=HOST_SUITE_BASE_TREE,
                 snapshot=HOST_SUITE_SNAPSHOT, snapshot_tree=HOST_SUITE_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', OPENING_RSVP_BASE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), OPENING_RSVP_BASE, context['before'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=OPENING_RSVP_CONTROLS,
+                base=OPENING_RSVP_BASE, base_tree=OPENING_RSVP_BASE_TREE,
+                snapshot=OPENING_RSVP_SNAPSHOT, snapshot_tree=OPENING_RSVP_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact VPS-only release; Cloudflare untouched.')

@@ -4417,9 +4417,9 @@ CALENDAR_TEST_PINS = {name: ('100644', blob) for name, blob in {
 CALENDAR_OPERATOR_BLOB = CALENDAR_TEST_PINS['ops/vps/code-release.py'][1]
 
 ROOM_DROP_TEST_PINS = {name: ('100644', blob) for name, blob in {
-    'ops/vps/code-release.py': 'cb925addce5975f0733af699ba3245caccf0ea1b',
-    'ops/vps/box_office_standby_boundary.py': '579191ec0d008694a94a3b71aef286333bf8d34a',
-    'ops/vps/test_box_office_standby_boundary.py': 'dcd3a9a64bc39404377a159c03f54e701ceb4e30',
+    'ops/vps/code-release.py': '174cfbd89132a9341aa8f41440600b9e8008541e',
+    'ops/vps/box_office_standby_boundary.py': '4346b755722942b001d313f45dacdeb3f6a71731',
+    'ops/vps/test_box_office_standby_boundary.py': 'ea73d1186bee97b4e05cc2f3b77b98a1da5dcd92',
     'ops/vps/test_yorkeway_release.py': '15b0c7d0f7e19d276c1719e24e33ecf67cbb9192',
 }.items()}
 ROOM_DROP_OPERATOR_BLOB = ROOM_DROP_TEST_PINS['ops/vps/code-release.py'][1]
@@ -4488,11 +4488,11 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
         else:
             expected = (control, app, tooling)
         if room_drop_controls:
-            prior = flyer_fixture_tree(root, release.HOST_SUITE_BASE, release.HOST_SUITE_BASE_TREE)
+            prior = flyer_fixture_tree(root, release.OPENING_RSVP_BASE, release.OPENING_RSVP_BASE_TREE)
             controls = {**ROOM_DROP_TEST_PINS, test_path: pin}
             expected = ({**prior, **controls},)
             if manifest not in expected:
-                snapshot = flyer_fixture_tree(root, release.HOST_SUITE_SNAPSHOT, release.HOST_SUITE_TREE)
+                snapshot = flyer_fixture_tree(root, release.OPENING_RSVP_SNAPSHOT, release.OPENING_RSVP_TREE)
                 expected += ({**snapshot, **controls},)
         elif calendar_controls:
             prior = flyer_fixture_tree(root, release.CALENDAR_BASE, release.CALENDAR_BASE_TREE)
@@ -19276,6 +19276,113 @@ class HostSuiteReleaseTests(unittest.TestCase):
                 release.verify_december_host(base, proof, **(flags | {flag: True}))
         with self.assertRaises(release.ReleaseError):
             release.verify_december_browser(release.SHUKO_EMAIL_LIVE, lane, parallel=True)
+
+
+class OpeningRsvpReleaseTests(unittest.TestCase):
+    SQL = b"""-- Opening allocation is explicit; existing ordinary RSVP events remain unchanged.
+ALTER TABLE event_registration_settings ADD COLUMN free_then_paid_limit INTEGER NOT NULL DEFAULT 0 CHECK (free_then_paid_limit BETWEEN 0 AND 50000);
+UPDATE event_registration_settings SET free_then_paid_limit=50 WHERE event_slug='shuko-clubhouse-2000s-night';
+"""
+    SCHEMA = """CREATE TABLE `event_registration_settings` (
+	`event_slug` text PRIMARY KEY NOT NULL,
+	`mode` text DEFAULT 'paid' NOT NULL,
+	`capacity` integer DEFAULT 0 NOT NULL,
+	`max_party_size` integer DEFAULT 1 NOT NULL,
+	`approval_required` integer DEFAULT false NOT NULL,
+	`room_access` integer DEFAULT false NOT NULL,
+	`updated_at` text NOT NULL
+, `accepting` integer DEFAULT 1 NOT NULL, `closes_at` text, `notify_host` integer DEFAULT 1 NOT NULL, allow_undated_rsvp INTEGER NOT NULL DEFAULT 0)"""
+
+    def test_exact_source_and_controls(self):
+        base, snapshot = release.OPENING_RSVP_BASE, release.OPENING_RSVP_SNAPSHOT
+        controls = '\n'.join(sorted(release.OPENING_RSVP_CONTROLS))
+        verified = [release.OPENING_RSVP_BASE_TREE, release.OPENING_RSVP_TREE, snapshot + ' ' + base,
+                    base, controls, base, '\n'.join(sorted(release.OPENING_RSVP_APP)), snapshot, controls, '']
+        paths = sorted(release.OPENING_RSVP_PATHS)
+        with patch.dict(os.environ, BECORE_TRUSTED_BASE='a' * 40), patch.object(release, 'verify_trusted_operator'):
+            with patch.object(release, 'git', side_effect=verified):
+                release.verify_opening_rsvp_source('c' * 40, paths)
+            for index in range(len(verified)):
+                with self.subTest(index=index), self.assertRaises(release.ReleaseError), \
+                        patch.object(release, 'git', side_effect=verified[:index] + ['drift'] + verified[index+1:]):
+                    release.verify_opening_rsvp_source('c' * 40, paths)
+
+    def test_manual_exact_host_lane(self):
+        base = release.OPENING_RSVP_BASE
+        lane = dict(head_branch=release.OPENING_RSVP_BRANCH, event='workflow_dispatch',
+                    schema='tickets-parallel-candidate/v2', workflow_blob=release.SEEV_RELEASE_BROWSER_WORKFLOW)
+        paths = sorted(release.OPENING_RSVP_PATHS)
+        proof = dict(candidateVerification=lane, migrations=release.migration_plan(release.OPENING_RSVP_MIGRATIONS),
+                     changedFiles=paths, dependencyAudit=dict(status='clean', npmExitCode=0))
+        flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared='')
+        self.assertTrue(release.admitted_parallel_ref(lane['event'], lane['head_branch']))
+        self.assertFalse(release.admitted_parallel_ref('push', lane['head_branch']))
+        release.verify_december_host(base, proof, **flags)
+        for change in (dict(changedFiles=paths[:-1]), dict(changedFiles=paths+['drizzle/0079_extra.sql']),
+                       dict(migrations=[]), dict(candidateVerification=dict(lane, event='push')),
+                       dict(candidateVerification=dict(lane, head_branch=release.HOST_SUITE_BRANCH)),
+                       dict(candidateVerification=dict(lane, workflow_blob='a'*40)),
+                       dict(dependencyAudit=dict(status='known-advisory-exception', npmExitCode=1))):
+            with self.subTest(change=change), self.assertRaises(release.ReleaseError):
+                release.verify_december_host(base, proof | change, **flags)
+        for flag in flags:
+            with self.subTest(flag=flag), self.assertRaises(release.ReleaseError):
+                release.verify_december_host(base, proof, **(flags | {flag: True}))
+        with self.assertRaises(release.ReleaseError):
+            release.verify_december_browser(release.HOST_SUITE_BASE, lane, parallel=True)
+
+    def test_exact_migration_backups_replay_and_row_isolation(self):
+        plan = release.migration_plan(release.OPENING_RSVP_MIGRATIONS)
+        root = Path(__file__).resolve().parents[2]
+        if (root / plan[0]['path']).is_file():
+            self.assertEqual(self.SQL, (root / plan[0]['path']).read_bytes())
+        with self.assertRaises(release.ReleaseError):
+            release.reviewed_migration(self.SQL + b' ', plan[0])
+        for condition in ('normal','no-shuko','frozen','missing-guard','unexpected-trigger','schema-drift'):
+            with self.subTest(condition=condition), tempfile.TemporaryDirectory() as temp:
+                db = Path(temp) / 'tickets.sqlite'
+                db.touch(mode=0o600)
+                with release.closing(release.sqlite3.connect(db)) as c:
+                    c.execute(self.SCHEMA)
+                    for stmt in HostVerificationMigrationTests.WRITER_GUARD_STATEMENTS:
+                        c.execute(stmt.replace('hosts','event_registration_settings'))
+                    c.execute('CREATE TABLE preserved_orders(id TEXT)')
+                    c.execute("INSERT INTO preserved_orders VALUES('sample')")
+                    for slug in ('shuko-clubhouse-2000s-night','pelican','oyara','ordinary-rsvp'):
+                        if condition == 'no-shuko' and slug.startswith('shuko'):
+                            continue
+                        c.execute("INSERT INTO event_registration_settings(event_slug,updated_at) VALUES(?,?)", (slug,'before'))
+                    if condition == 'frozen':
+                        c.execute('UPDATE _bct_handover_state SET frozen=1')
+                    if condition == 'missing-guard':
+                        c.execute('DROP TRIGGER _bct_guard_event_registration_settings_update')
+                    if condition == 'schema-drift':
+                        c.execute('ALTER TABLE event_registration_settings ADD COLUMN unreviewed TEXT')
+                    if condition == 'unexpected-trigger':
+                        c.execute("CREATE TRIGGER extra AFTER UPDATE ON event_registration_settings BEGIN DELETE FROM preserved_orders; END")
+                    before = c.execute('SELECT * FROM event_registration_settings ORDER BY event_slug').fetchall()
+                    c.commit()
+                def apply(name):
+                    return release.migrate_database(db, Path(temp)/name, [(plan[0],self.SQL)])
+                if condition not in ('normal','no-shuko'):
+                    with self.assertRaises((release.ReleaseError, release.sqlite3.DatabaseError)):
+                        apply('reject')
+                    with release.closing(release.sqlite3.connect(db)) as c:
+                        self.assertEqual(c.execute('SELECT * FROM event_registration_settings ORDER BY event_slug').fetchall(),before)
+                        self.assertEqual(c.execute('SELECT * FROM preserved_orders').fetchall(),[('sample',)])
+                    continue
+                self.assertTrue(apply('first')['created'])
+                with release.closing(release.sqlite3.connect(Path(temp)/'first/before.sqlite')) as c:
+                    self.assertEqual(c.execute('SELECT * FROM event_registration_settings ORDER BY event_slug').fetchall(),before)
+                with release.closing(release.sqlite3.connect(db)) as c:
+                    self.assertEqual(c.execute('SELECT * FROM event_registration_settings ORDER BY event_slug').fetchall(),
+                                     [row+(50 if row[0]=='shuko-clubhouse-2000s-night' else 0,) for row in before])
+                    c.execute("UPDATE event_registration_settings SET free_then_paid_limit=50 WHERE event_slug='pelican'")
+                    c.commit()
+                self.assertFalse(apply('again')['created'])
+                with release.closing(release.sqlite3.connect(db)) as c:
+                    self.assertEqual(c.execute("SELECT free_then_paid_limit FROM event_registration_settings WHERE event_slug='pelican'").fetchone(),(50,))
+                    self.assertEqual(c.execute('SELECT * FROM preserved_orders').fetchall(),[('sample',)])
 
 
 class ShukoConfirmationReleaseTests(unittest.TestCase):
