@@ -273,6 +273,16 @@ class StandbyBoundaryTests(unittest.TestCase):
         with self.assertRaises(boundary.BoundaryError):
             self.outcome(**(options | dict(head=self.commit('extra opening RSVP changes'))))
 
+    def test_rsvp_roster_defers_only_exact_snapshot(self):
+        trusted, snapshot, head = self.canvas_fixture(boundary.RSVP_ROSTER_CONTROLS)
+        options = dict(before=trusted, head=head, controls=boundary.RSVP_ROSTER_CONTROLS,
+                       base=self.head, base_tree=self.rev_tree(self.head),
+                       snapshot=snapshot, snapshot_tree=self.rev_tree(snapshot))
+        self.assertFalse(self.outcome(**options))
+        self.put('lib/organizer-records.ts', 'unreviewed code')
+        with self.assertRaises(boundary.BoundaryError):
+            self.outcome(**(options | dict(head=self.commit('extra RSVP roster changes'))))
+
     def test_exact_canvas_push_defers_then_later_unrelated_main_allows(self):
         trusted, snapshot, head = self.canvas_fixture()
         self.assertEqual(self.classify_canvas(trusted, snapshot, head), (0, 'allow_cloudflare=false\n'))
