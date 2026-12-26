@@ -4425,10 +4425,10 @@ ROOM_DROP_TEST_PINS = {name: ('100644', blob) for name, blob in {
 ROOM_DROP_OPERATOR_BLOB = ROOM_DROP_TEST_PINS['ops/vps/code-release.py'][1]
 
 RSVP_ROSTER_TEST_PINS = {name: ('100644', blob) for name, blob in {
-    'ops/vps/code-release.py': '6995551302fea71b701325b150646ca00714ded4',
-    'ops/vps/box_office_standby_boundary.py': 'bd3b0543ac21343a013dcad186b1295c825c0c13',
+    'ops/vps/code-release.py': 'b15c70458ec5e1b679e6f829b9d9b01c605ada43',
+    'ops/vps/box_office_standby_boundary.py': '122c441b15726ffe5a64529abbe2312e71c9b66c',
     'ops/vps/test_box_office_standby_boundary.py': '30e5b79c6772ba7d07fb5e6965602a3d3184575c',
-    'ops/vps/test_yorkeway_release.py': '15b0c7d0f7e19d276c1719e24e33ecf67cbb9192',
+    'ops/vps/test_yorkeway_release.py': 'b7a18a0e3ff3f33e95712290ad4ca40c1875961a',
 }.items()}
 RSVP_ROSTER_OPERATOR_BLOB = RSVP_ROSTER_TEST_PINS['ops/vps/code-release.py'][1]
 
@@ -7533,7 +7533,7 @@ class RuntimeTransportWorkflowTests(unittest.TestCase):
         # checked application tree may advance both files to the reviewed preview.
         if (self.root / "app").exists():
             family = box_office_source_family(self.root)
-            if family and family.get("ops/vps/code-release.py") == ROOM_DROP_OPERATOR_BLOB:
+            if family and family.get("ops/vps/code-release.py") in (ROOM_DROP_OPERATOR_BLOB, RSVP_ROSTER_OPERATOR_BLOB):
                 preview = {
                     "app/room-demo.css": "742d2eec020377cf87994ef4dbeb9146a94dc0ad",
                     "app/room-preview-carousel.tsx": "0757ffe101a05ab184d5c7f9d2cb5345f3aef882",
@@ -15178,7 +15178,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (ROOM_DROP_OPERATOR_BLOB, CALENDAR_OPERATOR_BLOB, DECEMBER_OPERATOR_BLOB, VIP_PRESENTATION_OPERATOR_BLOB, TABLE_PAYMENT_OPERATOR_BLOB, GUEST_LIST_VISUAL_OPERATOR_BLOB, SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (RSVP_ROSTER_OPERATOR_BLOB, ROOM_DROP_OPERATOR_BLOB, CALENDAR_OPERATOR_BLOB, DECEMBER_OPERATOR_BLOB, VIP_PRESENTATION_OPERATOR_BLOB, TABLE_PAYMENT_OPERATOR_BLOB, GUEST_LIST_VISUAL_OPERATOR_BLOB, SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'
