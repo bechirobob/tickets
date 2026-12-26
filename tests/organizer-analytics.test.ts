@@ -117,14 +117,21 @@ describe("organiser analytics", () => {
       .bind(outsider.id).first<{ outcome: string; detail: string }>();
     expect(deniedAudit).toMatchObject({ outcome: "denied", detail: "event_not_assigned" });
 
+    await env.DB.prepare("UPDATE orders SET payment_channel='mobile_money:mtn', payment_provider='seevplus' WHERE id=?").bind(`order-b-${suffix}`).run();
     const allTime = await readAnalytics(new Request(`https://tickets.becoreops.com/api/organizer/analytics?eventSlug=${slug}&range=all`, { headers: { cookie: account.cookie } }));
-    const allTimeData = await allTime.json() as { salesTrend: Array<{ day: string }>; journeyTrend: Array<{ day: string }> };
+    const allTimeData = await allTime.json() as { paymentMethods: unknown[]; salesTrend: Array<{ day: string }>; journeyTrend: Array<{ day: string }> };
+    expect(allTimeData.paymentMethods).toEqual([
+      { provider: "paystack", channel: "mobile_money:mtn", orders: 1, revenueMinor: 24000 },
+      { provider: "seevplus", channel: "mobile_money:mtn", orders: 1, revenueMinor: 12000 },
+    ]);
     expect(allTimeData.salesTrend[0].day).toMatch(/^\d{4}-\d{2}-01$/u);
     expect(allTimeData.journeyTrend[0].day).toMatch(/^\d{4}-\d{2}-01$/u);
 
     const csv = await readAnalytics(new Request(`https://tickets.becoreops.com/api/organizer/analytics?eventSlug=${slug}&range=30&format=csv`, { headers: { cookie: account.cookie } }));
     expect(csv.headers.get("content-type")).toContain("text/csv");
     const exportText = await csv.text();
+    expect(exportText).toContain("Paystack");
+    expect(exportText).toContain("SeevCash");
     expect(exportText).not.toContain("Booking fees");
     expect(exportText).toContain("Ticket sales (minor units)");
     expect(exportText).toContain("Analytics Night");

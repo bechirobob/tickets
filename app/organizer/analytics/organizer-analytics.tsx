@@ -1,5 +1,6 @@
 "use client";
 
+import { paymentProviderLabel } from "../../../lib/payment-provider-label";
 import SegmentedControl from "../../segmented-control";
 import { percentageChange } from "../../../lib/analytics-period";
 import RsvpReport from "./rsvp-analytics";
@@ -25,7 +26,7 @@ type AnalyticsData = {
   salesTrend: Array<{ day: string; orders: number; admissions: number; revenueMinor: number }>;
   journeyTrend: Array<{ day: string; eventViews: number; checkoutStarts: number; paymentAttempts: number; paymentsConfirmed: number }>;
   ticketTiers: Array<{ id: string; eventTitle: string; name: string; priceMinor: number; capacityAdmissions: number; orders: number; admissions: number; revenueMinor: number }>;
-  paymentMethods: Array<{ channel: string; orders: number; revenueMinor: number }>;
+  paymentMethods: Array<{ provider: string; channel: string; orders: number; revenueMinor: number }>;
   promoters: Array<{ eventSlug: string; eventTitle: string; code: string; label: string; orders: number; admissions: number; revenueMinor: number }>;
   checkIns: Array<{ hour: string; admissions: number }>;
   vipUsage: Array<{ kind: string; status: string; count: number }>;
@@ -178,7 +179,7 @@ export default function OrganizerAnalytics({ actor, role, initialEvent = "all", 
       <section id="analytics-sales" className="analytics-layout" aria-label="Sales reports" hidden={view !== "sales"}>
         <article className="analytics-section analytics-section--wide"><header><div><small>Sales</small><h2>Gross sales over time</h2></div><b>{money(overview.revenueMinor)}</b></header><TrendChart rows={data.salesTrend} /></article>
         <article className="analytics-section"><header><div><small>Sales detail</small><h2>{data.financialScope==='platform'?'Collected & refunded':'Ticket sales & refunds'}</h2></div><b>{money(overview.revenueMinor)}</b></header><dl className="analytics-facts"><div><dt>Payment failures</dt><dd>{overview.paymentFailed}</dd></div><div><dt>{data.financialScope==='platform'?'Refunded':'Ticket refunds'}</dt><dd>{money(overview.refundsMinor)}</dd></div><div><dt>{data.financialScope==='platform'?'Collected less refunds':'Ticket sales less refunds'}</dt><dd>{money(overview.revenueMinor - overview.refundsMinor)}</dd></div>{data.financialScope==='platform'?<div><dt>Booking fees collected</dt><dd>{money(overview.bookingFeesMinor??0)}</dd></div>:null}<div><dt>{data.financialScope==='platform'?'Average paid order':'Average ticket value per order'}</dt><dd>{money(overview.averageOrderValueMinor)}</dd></div></dl><p>{data.financialScope==='tickets'?'Ticket refunds are allocated in proportion to ticket value. ':null}For settlement statements and confirmed payout status, open Money in your workspace.</p></article>
-        <article className="analytics-section"><header><div><small>Checkout</small><h2>Payment methods</h2></div></header><BarList rows={data.paymentMethods as unknown as Array<Record<string, unknown>>} value={(item) => Number(item.orders)} label={(item) => readable(String(item.channel))} detail={(item) => `${item.orders} orders · ${money(Number(item.revenueMinor))}`} /></article>
+        <article className="analytics-section"><header><div><small>Checkout</small><h2>Payment methods</h2></div></header><BarList rows={data.paymentMethods as unknown as Array<Record<string, unknown>>} value={(item) => Number(item.orders)} label={(item) => `${paymentProviderLabel(String(item.provider))} · ${readable(String(item.channel))}`} detail={(item) => `${item.orders} orders · ${money(Number(item.revenueMinor))}`} /></article>
         <article className="analytics-section analytics-section--wide"><header><div><small>Inventory</small><h2>Ticket sales</h2></div><b>{overview.admissions} sold</b></header><div className="analytics-table"><div><b>Night / tier</b><b>Orders</b><b>Admissions</b><b>Sold</b><b>Gross</b></div>{data.ticketTiers.map((tier) => <div key={tier.id}><span><b>{tier.name}</b><small>{tier.eventTitle} · {money(tier.priceMinor)}</small></span><span><small className="analytics-cell-label">Orders</small>{tier.orders}</span><span><small className="analytics-cell-label">Admissions</small>{tier.admissions}</span><span><small className="analytics-cell-label">Sold</small>{rate(tier.admissions, tier.capacityAdmissions)}%</span><strong><small className="analytics-cell-label">Gross</small>{money(tier.revenueMinor)}</strong></div>)}</div></article>
       </section>
       <section id="analytics-reach" className="analytics-layout" aria-label="Reach reports" hidden={view !== "reach"}>

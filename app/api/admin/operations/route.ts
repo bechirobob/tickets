@@ -79,9 +79,19 @@ export async function GET(request: Request) {
   ] = await Promise.all([
     env.DB.prepare(
       `
+      WITH sales AS (
+        SELECT event_slug, COUNT(*) AS paidOrders, SUM(total_amount_minor) AS grossMinor,
+          SUM(CASE WHEN payment_provider = 'paystack' THEN total_amount_minor ELSE 0 END) AS paystackMinor,
+          SUM(CASE WHEN payment_provider = 'seevplus' THEN total_amount_minor ELSE 0 END) AS seevMinor
+        FROM orders
+        WHERE payment_provider NOT IN ('rsvp', 'complimentary')
+          AND status IN ('paid','refund_pending','refunded','disputed')
+          AND COALESCE(paid_at,created_at) >= ?
+        GROUP BY event_slug
+      )
       SELECT event.slug, event.title, event.event_state AS eventState,
-        (SELECT COUNT(*) FROM orders WHERE event_slug = event.slug AND payment_provider <> 'rsvp' AND status IN ('paid','refund_pending','refunded','disputed') AND COALESCE(paid_at,created_at)>=COALESCE((SELECT started_at FROM analytics_baseline WHERE id=1),'1970-01-01')) AS paidOrders,
-        (SELECT COALESCE(SUM(total_amount_minor),0) FROM orders WHERE event_slug = event.slug AND status IN ('paid','refund_pending','refunded','disputed') AND COALESCE(paid_at,created_at)>=COALESCE((SELECT started_at FROM analytics_baseline WHERE id=1),'1970-01-01')) AS grossMinor,
+        COALESCE(sales.paidOrders, 0) AS paidOrders, COALESCE(sales.grossMinor, 0) AS grossMinor,
+        COALESCE(sales.paystackMinor, 0) AS paystackMinor, COALESCE(sales.seevMinor, 0) AS seevMinor,
         (SELECT COUNT(*) FROM tickets WHERE event_slug = event.slug AND status IN ('issued','checked_in')) AS activeTickets,
         (SELECT COUNT(*) FROM tickets WHERE event_slug = event.slug AND status = 'checked_in') AS checkedIn,
         (SELECT COUNT(*) FROM support_cases WHERE event_slug = event.slug AND status NOT IN ('resolved','closed')) AS openSupport,
@@ -90,9 +100,10 @@ export async function GET(request: Request) {
         (SELECT COUNT(*) FROM gate_devices WHERE event_slug = event.slug AND julianday(last_seen_at) > julianday('now','-2 minutes')) AS activeDevices,
         (SELECT COALESCE(SUM(pending_offline_scans),0) FROM gate_devices WHERE event_slug = event.slug AND julianday(last_seen_at) > julianday('now','-30 minutes')) AS pendingOffline,
         (SELECT MAX(created_at) FROM gate_checkin_events WHERE event_slug = event.slug) AS lastEntryAt
-      FROM curated_event_records event WHERE event.removed_at IS NULL AND event.archived_at IS NULL ORDER BY event.starts_at DESC
+      FROM curated_event_records event LEFT JOIN sales ON sales.event_slug = event.slug
+      WHERE event.removed_at IS NULL AND event.archived_at IS NULL ORDER BY event.starts_at DESC
     `,
-    ).all<Record<string, unknown>>(),
+    ).bind(analyticsBaseline ?? "1970-01-01").all<Record<string, unknown>>(),
     env.DB.prepare(
       "SELECT event_slug AS eventSlug, check_key AS checkKey, label, status, note, checked_by AS checkedBy, checked_at AS checkedAt FROM event_readiness_checks ORDER BY event_slug, check_key",
     ).all<Record<string, unknown>>(),
@@ -145,6 +156,8 @@ export async function GET(request: Request) {
       ? {
           paidOrders: metric.paidOrders,
           grossMinor: metric.grossMinor,
+          paystackMinor: metric.paystackMinor,
+          seevMinor: metric.seevMinor,
           openSupport: metric.openSupport,
         }
       : {}),

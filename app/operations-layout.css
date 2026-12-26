@@ -70,6 +70,16 @@
 
 .ops-main .operations-title > strong { color: #785008; }
 .ops-main .operations-metrics span { color: #56534c; }
+.ops-main .ops-provider-total {
+  display: block;
+  width: fit-content;
+  padding-block: 5px;
+  color: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .support-ops__layout > article > header > div > span { color: #56534c; }
 .room-ops .curation-nav > p, .room-ops .curation-nav nav > span { color: #b4b5ae; }
 .staff-page .staff-events small, .staff-page .role-boundary p { color: #56534c; }
