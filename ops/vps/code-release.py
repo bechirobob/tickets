@@ -5889,8 +5889,8 @@ def verify_rsvp_roster_source(source, changed):
 
 PROVIDER_DASHBOARD_BASE = 'd2fb9afad07b796a62673262915a224c5aa654e3'
 PROVIDER_DASHBOARD_BASE_TREE = '376f0029a29c8b74306702fb68ded8a39e5d7e5f'
-PROVIDER_DASHBOARD_SNAPSHOT = 'a2058289443d97f0fac6ca303bf13eb373395600'
-PROVIDER_DASHBOARD_TREE = '276da5d90478261ed0da5726fcaa8ab4c1c10c9e'
+PROVIDER_DASHBOARD_SNAPSHOT = 'cfeae514b9b6c4737bfb745f4509c720daddebf3'
+PROVIDER_DASHBOARD_TREE = 'f01a87661e67e59db83e13e6d58f873665972aaf'
 PROVIDER_DASHBOARD_CONTROLS = RSVP_ROSTER_CONTROLS
 PROVIDER_DASHBOARD_BRANCH = 'feat/dashboard-payment-provider'
 PROVIDER_DASHBOARD_APP = frozenset({
@@ -5899,16 +5899,24 @@ PROVIDER_DASHBOARD_APP = frozenset({
     'app/admin/orders/provider-case-form.tsx',
     'app/api/admin/operations/route.ts',
     'app/api/organizer/analytics/route.ts',
+    'app/checkout/[slug]/checkout-form.tsx',
+    'app/checkout/[slug]/page.tsx',
+    'app/event/[slug]/event-ticket-options.tsx',
     'app/operations-layout.css',
     'app/organizer/analytics/organizer-analytics.tsx',
     'app/organizer/workspace/suite-records.tsx',
+    'lib/customer-screen.ts',
     'lib/operations-exceptions.ts',
     'lib/payment-provider-label.ts',
     'lib/site-host.ts',
+    'mobile/src/screen-catalogue.ts',
     'tests/e2e/operations.spec.ts',
+    'tests/e2e/published-catalogue.spec.ts',
     'tests/host-brand-identity.test.ts',
+    'tests/mobile-ui.test.mjs',
     'tests/operations-audit.test.ts',
     'tests/organizer-analytics.test.ts',
+    'tests/public-catalogue.test.ts',
 })
 PROVIDER_DASHBOARD_PATHS = PROVIDER_DASHBOARD_APP | PROVIDER_DASHBOARD_CONTROLS
 
