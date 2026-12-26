@@ -5887,6 +5887,51 @@ def verify_rsvp_roster_source(source, changed):
             'RSVP roster requires exactly the reviewed application and controls, without migrations.')
 
 
+PROVIDER_DASHBOARD_BASE = 'd2fb9afad07b796a62673262915a224c5aa654e3'
+PROVIDER_DASHBOARD_BASE_TREE = '376f0029a29c8b74306702fb68ded8a39e5d7e5f'
+PROVIDER_DASHBOARD_SNAPSHOT = 'a2058289443d97f0fac6ca303bf13eb373395600'
+PROVIDER_DASHBOARD_TREE = '276da5d90478261ed0da5726fcaa8ab4c1c10c9e'
+PROVIDER_DASHBOARD_CONTROLS = RSVP_ROSTER_CONTROLS
+PROVIDER_DASHBOARD_BRANCH = 'feat/dashboard-payment-provider'
+PROVIDER_DASHBOARD_APP = frozenset({
+    'app/admin/operations/event-operations-hub.tsx',
+    'app/admin/orders/order-operations.tsx',
+    'app/admin/orders/provider-case-form.tsx',
+    'app/api/admin/operations/route.ts',
+    'app/api/organizer/analytics/route.ts',
+    'app/operations-layout.css',
+    'app/organizer/analytics/organizer-analytics.tsx',
+    'app/organizer/workspace/suite-records.tsx',
+    'lib/operations-exceptions.ts',
+    'lib/payment-provider-label.ts',
+    'lib/site-host.ts',
+    'tests/e2e/operations.spec.ts',
+    'tests/host-brand-identity.test.ts',
+    'tests/operations-audit.test.ts',
+    'tests/organizer-analytics.test.ts',
+})
+PROVIDER_DASHBOARD_PATHS = PROVIDER_DASHBOARD_APP | PROVIDER_DASHBOARD_CONTROLS
+
+
+def verify_provider_dashboard_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', PROVIDER_DASHBOARD_BASE + '^{tree}') == PROVIDER_DASHBOARD_BASE_TREE
+            and git('rev-parse', PROVIDER_DASHBOARD_SNAPSHOT + '^{tree}') == PROVIDER_DASHBOARD_TREE
+            and git('rev-list', '--parents', '-n', '1', PROVIDER_DASHBOARD_SNAPSHOT).split() ==
+                [PROVIDER_DASHBOARD_SNAPSHOT, PROVIDER_DASHBOARD_BASE],
+            'Provider dashboard snapshot differs from exact review.')
+    for base, head, paths in ((PROVIDER_DASHBOARD_BASE, trusted, PROVIDER_DASHBOARD_CONTROLS),
+                              (PROVIDER_DASHBOARD_BASE, PROVIDER_DASHBOARD_SNAPSHOT, PROVIDER_DASHBOARD_APP),
+                              (PROVIDER_DASHBOARD_SNAPSHOT, source, PROVIDER_DASHBOARD_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'Provider dashboard scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(PROVIDER_DASHBOARD_CONTROLS))
+            and sorted(changed) == sorted(PROVIDER_DASHBOARD_PATHS) and not migration_plan(changed),
+            'Provider dashboard requires exactly the reviewed application and controls, without migrations.')
+
+
 def verify_room_drop_source(source, changed):
     verify_trusted_operator(source)
     trusted = os.environ['BECORE_TRUSTED_BASE']
@@ -5959,6 +6004,10 @@ def verify_december_source(source, changed):
 
 
 def verify_december_browser(expected, lane, *, parallel):
+    if expected == PROVIDER_DASHBOARD_BASE or lane.get('head_branch') == PROVIDER_DASHBOARD_BRANCH:
+        require(expected == PROVIDER_DASHBOARD_BASE and lane.get('head_branch') == PROVIDER_DASHBOARD_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'Provider dashboard requires its exact manual parallel verification.')
     if expected == RSVP_ROSTER_BASE or lane.get('head_branch') == RSVP_ROSTER_BRANCH:
         require(expected == RSVP_ROSTER_BASE and lane.get('head_branch') == RSVP_ROSTER_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -6018,7 +6067,10 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
                 and proof['dependencyAudit'].get('npmExitCode') == 0,
                 'Staff and hosts require exact source, ordered migrations, clean audit and unchanged configuration.')
         return
-    if expected == RSVP_ROSTER_BASE:
+    if expected == PROVIDER_DASHBOARD_BASE:
+        require(sorted(proof['changedFiles']) == sorted(PROVIDER_DASHBOARD_PATHS)
+                and not migration_plan(proof['changedFiles']), 'Provider dashboard file inventory differs.')
+    elif expected == RSVP_ROSTER_BASE:
         require(sorted(proof['changedFiles']) == sorted(RSVP_ROSTER_PATHS)
                 and not migration_plan(proof['changedFiles']), 'RSVP roster file inventory differs.')
     elif expected == HOST_SUITE_BASE:
@@ -6067,6 +6119,9 @@ def vetted_changes(expected, source, *, guest_list=False):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if expected == PROVIDER_DASHBOARD_BASE:
+        verify_provider_dashboard_source(source, changed)
+        return changed
     if expected == RSVP_ROSTER_BASE:
         verify_rsvp_roster_source(source, changed)
         return changed
@@ -6436,7 +6491,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
