@@ -283,6 +283,16 @@ class StandbyBoundaryTests(unittest.TestCase):
         with self.assertRaises(boundary.BoundaryError):
             self.outcome(**(options | dict(head=self.commit('extra RSVP roster changes'))))
 
+    def test_shuko_chat_defers_only_exact_snapshot(self):
+        trusted, snapshot, head = self.canvas_fixture(boundary.SHUKO_CHAT_CONTROLS)
+        options = dict(before=trusted, head=head, controls=boundary.SHUKO_CHAT_CONTROLS,
+                       base=self.head, base_tree=self.rev_tree(self.head),
+                       snapshot=snapshot, snapshot_tree=self.rev_tree(snapshot))
+        self.assertFalse(self.outcome(**options))
+        self.put('worker/the-room.ts', 'unreviewed code')
+        with self.assertRaises(boundary.BoundaryError):
+            self.outcome(**(options | dict(head=self.commit('extra Shuko chat changes'))))
+
     def test_provider_dashboard_defers_only_exact_snapshot(self):
         trusted, snapshot, head = self.canvas_fixture(boundary.PROVIDER_DASHBOARD_CONTROLS)
         options = dict(before=trusted, head=head, controls=boundary.PROVIDER_DASHBOARD_CONTROLS,

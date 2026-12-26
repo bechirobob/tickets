@@ -5921,6 +5921,39 @@ PROVIDER_DASHBOARD_APP = frozenset({
 })
 PROVIDER_DASHBOARD_PATHS = PROVIDER_DASHBOARD_APP | PROVIDER_DASHBOARD_CONTROLS
 
+SHUKO_CHAT_BASE = 'c168f141b5d025eb6aa2160309953484095da91e'
+SHUKO_CHAT_BASE_TREE = '302fc9a1f04c913623b17aa23951035e8e17945a'
+SHUKO_CHAT_SNAPSHOT = '717a85b3dac94510c8f6eeb28e3cdf30af328c85'
+SHUKO_CHAT_TREE = 'd51c16c8bbc572fee40c075bf717ac0abcc4dc64'
+SHUKO_CHAT_CONTROLS = RSVP_ROSTER_CONTROLS
+SHUKO_CHAT_BRANCH = 'fix/shuko-chat-host-20261226'
+SHUKO_CHAT_APP = frozenset({
+    'app/room/[slug]/room-client.tsx',
+    'tests/e2e/room-host-messages.spec.ts',
+    'tests/room-host-first-post.test.ts',
+    'worker/the-room.ts',
+})
+SHUKO_CHAT_PATHS = SHUKO_CHAT_APP | SHUKO_CHAT_CONTROLS
+
+
+def verify_shuko_chat_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', SHUKO_CHAT_BASE + '^{tree}') == SHUKO_CHAT_BASE_TREE
+            and git('rev-parse', SHUKO_CHAT_SNAPSHOT + '^{tree}') == SHUKO_CHAT_TREE
+            and git('rev-list', '--parents', '-n', '1', SHUKO_CHAT_SNAPSHOT).split() ==
+                [SHUKO_CHAT_SNAPSHOT, SHUKO_CHAT_BASE],
+            'Shuko chat snapshot differs from exact review.')
+    for base, head, paths in ((SHUKO_CHAT_BASE, trusted, SHUKO_CHAT_CONTROLS),
+                              (SHUKO_CHAT_BASE, SHUKO_CHAT_SNAPSHOT, SHUKO_CHAT_APP),
+                              (SHUKO_CHAT_SNAPSHOT, source, SHUKO_CHAT_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'Shuko chat scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(SHUKO_CHAT_CONTROLS))
+            and sorted(changed) == sorted(SHUKO_CHAT_PATHS) and not migration_plan(changed),
+            'Shuko chat requires exactly the reviewed application and controls, without migrations.')
+
 
 def verify_provider_dashboard_source(source, changed):
     verify_trusted_operator(source)
@@ -6013,6 +6046,10 @@ def verify_december_source(source, changed):
 
 
 def verify_december_browser(expected, lane, *, parallel):
+    if expected == SHUKO_CHAT_BASE or lane.get('head_branch') == SHUKO_CHAT_BRANCH:
+        require(expected == SHUKO_CHAT_BASE and lane.get('head_branch') == SHUKO_CHAT_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'Shuko chat requires its exact manual parallel verification.')
     if expected == PROVIDER_DASHBOARD_BASE or lane.get('head_branch') == PROVIDER_DASHBOARD_BRANCH:
         require(expected == PROVIDER_DASHBOARD_BASE and lane.get('head_branch') == PROVIDER_DASHBOARD_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -6076,7 +6113,10 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
                 and proof['dependencyAudit'].get('npmExitCode') == 0,
                 'Staff and hosts require exact source, ordered migrations, clean audit and unchanged configuration.')
         return
-    if expected == PROVIDER_DASHBOARD_BASE:
+    if expected == SHUKO_CHAT_BASE:
+        require(sorted(proof['changedFiles']) == sorted(SHUKO_CHAT_PATHS)
+                and not migration_plan(proof['changedFiles']), 'Shuko chat file inventory differs.')
+    elif expected == PROVIDER_DASHBOARD_BASE:
         require(sorted(proof['changedFiles']) == sorted(PROVIDER_DASHBOARD_PATHS)
                 and not migration_plan(proof['changedFiles']), 'Provider dashboard file inventory differs.')
     elif expected == RSVP_ROSTER_BASE:
@@ -6128,6 +6168,9 @@ def vetted_changes(expected, source, *, guest_list=False):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if expected == SHUKO_CHAT_BASE:
+        verify_shuko_chat_source(source, changed)
+        return changed
     if expected == PROVIDER_DASHBOARD_BASE:
         verify_provider_dashboard_source(source, changed)
         return changed
@@ -6500,7 +6543,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
