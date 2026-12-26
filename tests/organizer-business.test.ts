@@ -210,6 +210,30 @@ describe('organizer business suite',()=>{
  });
 
  it('scopes every report and mutation and does not fetch contact lists by default',async()=>{const a=await fixture(),b=await fixture();await issueComplimentary(env.DB,b.session,comp(b,{email:'private@example.com'}));for(const section of ['money','guests','questions','team','promote','tickets'])expect((await GET(req(a.cookie,section,b.slug))).status,section).toBe(403);const guests=await readGuests(env.DB,b.session,b.slug,new URLSearchParams());expect(guests.rows).toEqual([]);const audience=await readAudience(env.DB,a.session,new URLSearchParams({show:'1'}));expect(JSON.stringify(audience)).not.toContain('private@example.com');expect((await GET(req(a.cookie,'events','all'))).status).toBe(200);await expect(issueComplimentary(env.DB,a.session,comp(b))).rejects.toThrow('not assigned');});
+ it('excludes expired and failed checkouts from guest lists, counts, search and CSV without deleting payment records',async()=>{
+  const f=await fixture(),other=await fixture(),owner=await staff('owner'),stamp=now();
+  for(const [event,status] of [[f,'paid'],[f,'payment_pending'],[f,'expired'],[f,'failed'],[other,'paid']] as const){
+   await env.DB.prepare(`INSERT INTO orders(id,reference,event_slug,ticket_type,ticket_tier_id,quantity,face_amount_minor,booking_fee_minor,total_amount_minor,currency,customer_name,customer_email,customer_phone,payment_channel,payment_provider,status,created_at) VALUES(?,?,?,'general',?,1,10000,0,10000,'GHS',?,?, '','card','paystack',?,?)`).bind(`${event.slug}-${status}`,`BCT-${event.slug}-${status}`,event.slug,event.tier,`Example ${status}`,`${status}@example.com`,status,stamp).run();
+  }
+  const rsvpId=`${f.slug}-rsvp`;
+  await env.DB.prepare(`INSERT INTO event_registrations(id,event_slug,guest_name,normalized_email,party_size,kind,status,created_at,updated_at) VALUES(?,?,'Example RSVP','rsvp@example.com',1,'rsvp','confirmed',?,?)`).bind(rsvpId,f.slug,stamp,stamp).run();
+  for(const person of [f,owner]){
+   const list=await readGuests(env.DB,person.session,f.slug,new URLSearchParams({show:'1'}));
+   expect(list.rows.map(row=>row.status).sort()).toEqual(['confirmed','paid','payment_pending']);
+   expect(list.counts).toMatchObject({records:3,admissions:3});
+   for(const status of ['expired','failed']){
+    const search=await readGuests(env.DB,person.session,f.slug,new URLSearchParams({q:`${status}@example.com`}));
+    expect(search.rows).toEqual([]);expect(search.counts).toMatchObject({records:0,admissions:0});
+    const historicalStatus=await readGuests(env.DB,person.session,f.slug,new URLSearchParams({status,show:'1'}));expect(historicalStatus.rows).toEqual([]);expect(historicalStatus.counts).toMatchObject({records:0,admissions:0});
+    const detail=await guestDetails(env.DB,person.session,f.slug,'order',`${f.slug}-${status}`);
+    expect(detail.record.status).toBe(status);
+   }
+   const csv=await (await GET(req(person.cookie,'guests',f.slug,'format=csv'))).text();
+   expect(csv).toContain('rsvp@example.com');expect(csv).toContain('paid@example.com');
+   expect(csv).not.toContain('expired@example.com');expect(csv).not.toContain('failed@example.com');expect(csv).not.toContain(other.slug);
+  }
+  expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE event_slug=? AND status IN ('expired','failed')").bind(f.slug).first()).toEqual({n:2});
+ });
  it('reserves complimentary admissions once under retry and capacity races, including queued confirmations',async()=>{const f=await fixture(3),body=comp(f);const results=await Promise.all([issueComplimentary(env.DB,f.session,body),issueComplimentary(env.DB,f.session,body)]);expect(results[0].reference).toBe(results[1].reference);await expect(issueComplimentary(env.DB,f.session,comp(f,{email:'second@example.com'}))).rejects.toThrow('capacity');expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM tickets WHERE event_slug=?').bind(f.slug).first()).toEqual({n:2});expect((await readMoney(env.DB,f.session,f.slug)).totals).toMatchObject({collectedMinor:0});const rows=(await readGuests(env.DB,f.session,f.slug,new URLSearchParams({show:'1'}))).rows;expect(rows).toHaveLength(1);const detail=await guestDetails(env.DB,f.session,f.slug,'order',String(rows[0].id));expect(detail.confirmation).toMatchObject({status:'pending'});expect(JSON.stringify(detail)).not.toContain('qr_token');await expect(issueComplimentary(env.DB,f.session,{...body,quantity:1})).rejects.toThrow('request changed');});
  it('keeps complimentary admissions out of paid sales across an analytics reset without changing live access',async()=>{
   const f=await fixture(),old=new Date(Date.now()-60000).toISOString(),baseline=new Date(Date.now()-30000).toISOString();
