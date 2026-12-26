@@ -3,7 +3,7 @@
 import { clearGateManifests } from "../lib/scanner-manifest";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { ChevronDown, Settings, DoorOpen, Menu, X, LogOut, LayoutDashboard, CalendarDays, Users, Send, Wallet, UserRoundCog, Inbox, LifeBuoy, ScanLine, MessageSquare, SlidersHorizontal, Link2, UserRound, BookOpen, Sparkles } from "lucide-react";
 import { STAFF_WORKSPACE_LINKS, STAFF_ROLE_DEFINITIONS, type StaffRole } from "../lib/staff-roles";
@@ -24,7 +24,12 @@ export const hostAreas = [
 const icons: Record<(typeof STAFF_WORKSPACE_LINKS)[number]["href"], typeof Menu> = { "/admin/today": LayoutDashboard, "/admin/yorkeway-audience": Users, "/admin/platform-audience": Users, "/admin/hosts": UserRoundCog, "/admin/host-directory": Users, "/admin/operations": LayoutDashboard, "/admin": Inbox, "/admin/events": CalendarDays, "/admin/registrations": Users, "/admin/promoters": Link2, "/admin/orders": Wallet, "/admin/support": LifeBuoy, "/scan": ScanLine, "/admin/rooms": MessageSquare, "/admin/fees": SlidersHorizontal, "/admin/accounts": UserRoundCog };
 type Item = { href: string; label: string; Icon: typeof Menu; active: boolean };
 
+const subscribeToReadiness = () => () => {};
+const clientIsReady = () => true;
+const serverIsReady = () => false;
+
 export default function WorkspaceChrome({ actor, role, active, host = false, event = "", unread, onNavigate }: { actor: string; role: StaffRole; active: string; host?: boolean; event?: string; unread?: number; onNavigate?: (href: string) => void }) {
+  const ready = useSyncExternalStore(subscribeToReadiness, clientIsReady, serverIsReady);
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const menuTrigger = useRef<HTMLButtonElement>(null), menuPanel = useRef<HTMLElement>(null);
   const closeMenu = useCallback(() => { setOpen(false); menuTrigger.current?.focus({ preventScroll: true }); }, []);
@@ -105,7 +110,7 @@ export default function WorkspaceChrome({ actor, role, active, host = false, eve
         })}
       </nav>}
       <span className="workspace-actor">{actor}</span>
-      <button type="button" aria-label="Sign out" disabled={busy} onClick={() => void signOut()}><LogOut size={17}/></button>
+      <button type="button" aria-label="Sign out" disabled={!ready || busy} onClick={() => void signOut()}><LogOut size={17}/></button>
     </header>
     <aside ref={menuPanel} className="workspace-sidebar" data-open={open} data-staff="true">
       <div className="workspace-menu-heading"><b>{host ? "Host workspace" : "Operations"}</b><button type="button" aria-label="Close workspace navigation" onClick={closeMenu}><X size={20}/></button></div>

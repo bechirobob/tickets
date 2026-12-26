@@ -372,6 +372,24 @@ test('owner login waits for hydration before accepting input and preserves both 
   }
 });
 
+test('workspace sign out is disabled until the button can end the session', async ({ page }) => {
+  let releaseScripts!: () => void;
+  const scriptsReady = new Promise<void>(resolve => { releaseScripts = resolve; });
+  await page.route('**/_next/static/**/*.js', async route => {
+    await scriptsReady;
+    await route.continue();
+  });
+  const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
+  try {
+    await page.goto('/admin/operations', { waitUntil: 'commit' });
+    await expect(signOut).toBeVisible();
+    await expect(signOut).toBeDisabled();
+  } finally {
+    releaseScripts();
+  }
+  await expect(signOut).toBeEnabled();
+});
+
 test('owner signs in through the real password flow and signs out', async ({ page, context }) => {
   await context.clearCookies(); await page.goto('/admin/login?returnTo=%2Fadmin%2Foperations');
   await page.getByLabel('Work email').fill(fixture.email); await page.getByLabel('Password', { exact: true }).fill(fixture.password);
