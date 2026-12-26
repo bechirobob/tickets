@@ -450,6 +450,12 @@ RSVP_ROSTER_SNAPSHOT = 'd6b5585e13b57fada891ed9e046187aac97ea1d3'
 RSVP_ROSTER_TREE = 'b56b207a46197ce9d8cc68dbd65ce1322f2a597c'
 RSVP_ROSTER_CONTROLS = ROOM_RETURN_CONTROLS | frozenset({'ops/vps/test_yorkeway_release.py'})
 
+PROVIDER_DASHBOARD_BASE = 'd2fb9afad07b796a62673262915a224c5aa654e3'
+PROVIDER_DASHBOARD_BASE_TREE = '376f0029a29c8b74306702fb68ded8a39e5d7e5f'
+PROVIDER_DASHBOARD_SNAPSHOT = 'a2058289443d97f0fac6ca303bf13eb373395600'
+PROVIDER_DASHBOARD_TREE = '276da5d90478261ed0da5726fcaa8ab4c1c10c9e'
+PROVIDER_DASHBOARD_CONTROLS = RSVP_ROSTER_CONTROLS
+
 
 def main():
     try:
@@ -564,6 +570,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=RSVP_ROSTER_CONTROLS,
                 base=RSVP_ROSTER_BASE, base_tree=RSVP_ROSTER_BASE_TREE,
                 snapshot=RSVP_ROSTER_SNAPSHOT, snapshot_tree=RSVP_ROSTER_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', PROVIDER_DASHBOARD_BASE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), PROVIDER_DASHBOARD_BASE, context['before'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=PROVIDER_DASHBOARD_CONTROLS,
+                base=PROVIDER_DASHBOARD_BASE, base_tree=PROVIDER_DASHBOARD_BASE_TREE,
+                snapshot=PROVIDER_DASHBOARD_SNAPSHOT, snapshot_tree=PROVIDER_DASHBOARD_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact VPS-only release; Cloudflare untouched.')
