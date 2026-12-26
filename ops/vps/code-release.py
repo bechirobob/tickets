@@ -5858,6 +5858,35 @@ def verify_opening_rsvp_source(source, changed):
             'Opening RSVP requires the exact reviewed application, controls and migration.')
 
 
+RSVP_ROSTER_BASE = 'd139c43ada0c18672fae71c0a4d21dbc90172a85'
+RSVP_ROSTER_BASE_TREE = 'd6aec047f06805a1cad6d5e9c926b038ba2f46ec'
+RSVP_ROSTER_SNAPSHOT = 'd6b5585e13b57fada891ed9e046187aac97ea1d3'
+RSVP_ROSTER_TREE = 'b56b207a46197ce9d8cc68dbd65ce1322f2a597c'
+RSVP_ROSTER_CONTROLS = ROOM_RETURN_CONTROLS
+RSVP_ROSTER_BRANCH = 'fix/guest-roster-exclude-expired-failed'
+RSVP_ROSTER_APP = frozenset({'lib/organizer-records.ts', 'tests/organizer-business.test.ts'})
+RSVP_ROSTER_PATHS = RSVP_ROSTER_APP | RSVP_ROSTER_CONTROLS
+
+
+def verify_rsvp_roster_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', RSVP_ROSTER_BASE + '^{tree}') == RSVP_ROSTER_BASE_TREE
+            and git('rev-parse', RSVP_ROSTER_SNAPSHOT + '^{tree}') == RSVP_ROSTER_TREE
+            and git('rev-list', '--parents', '-n', '1', RSVP_ROSTER_SNAPSHOT).split() ==
+                [RSVP_ROSTER_SNAPSHOT, RSVP_ROSTER_BASE],
+            'RSVP roster snapshot differs from exact review.')
+    for base, head, paths in ((RSVP_ROSTER_BASE, trusted, RSVP_ROSTER_CONTROLS),
+                              (RSVP_ROSTER_BASE, RSVP_ROSTER_SNAPSHOT, RSVP_ROSTER_APP),
+                              (RSVP_ROSTER_SNAPSHOT, source, RSVP_ROSTER_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'RSVP roster scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(RSVP_ROSTER_CONTROLS))
+            and sorted(changed) == sorted(RSVP_ROSTER_PATHS) and not migration_plan(changed),
+            'RSVP roster requires exactly the reviewed application and controls, without migrations.')
+
+
 def verify_room_drop_source(source, changed):
     verify_trusted_operator(source)
     trusted = os.environ['BECORE_TRUSTED_BASE']
@@ -5930,6 +5959,10 @@ def verify_december_source(source, changed):
 
 
 def verify_december_browser(expected, lane, *, parallel):
+    if expected == RSVP_ROSTER_BASE or lane.get('head_branch') == RSVP_ROSTER_BRANCH:
+        require(expected == RSVP_ROSTER_BASE and lane.get('head_branch') == RSVP_ROSTER_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'RSVP roster requires its exact manual parallel verification.')
     if expected == OPENING_RSVP_BASE or lane.get('head_branch') == OPENING_RSVP_BRANCH:
         require(expected == OPENING_RSVP_BASE and lane.get('head_branch') == OPENING_RSVP_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -5985,7 +6018,10 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
                 and proof['dependencyAudit'].get('npmExitCode') == 0,
                 'Staff and hosts require exact source, ordered migrations, clean audit and unchanged configuration.')
         return
-    if expected == HOST_SUITE_BASE:
+    if expected == RSVP_ROSTER_BASE:
+        require(sorted(proof['changedFiles']) == sorted(RSVP_ROSTER_PATHS)
+                and not migration_plan(proof['changedFiles']), 'RSVP roster file inventory differs.')
+    elif expected == HOST_SUITE_BASE:
         require(sorted(proof['changedFiles']) == sorted(HOST_SUITE_PATHS)
                 and not migration_plan(proof['changedFiles']), 'Host workspace file inventory differs.')
     elif expected == HOME_PREVIEW_BASE:
@@ -6031,6 +6067,9 @@ def vetted_changes(expected, source, *, guest_list=False):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if expected == RSVP_ROSTER_BASE:
+        verify_rsvp_roster_source(source, changed)
+        return changed
     if expected == OPENING_RSVP_BASE:
         verify_opening_rsvp_source(source, changed)
         return changed
@@ -6397,7 +6436,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
