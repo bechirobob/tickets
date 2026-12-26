@@ -4433,8 +4433,8 @@ RSVP_ROSTER_TEST_PINS = {name: ('100644', blob) for name, blob in {
 RSVP_ROSTER_OPERATOR_BLOB = RSVP_ROSTER_TEST_PINS['ops/vps/code-release.py'][1]
 
 PROVIDER_DASHBOARD_TEST_PINS = {name: ('100644', blob) for name, blob in {
-    'ops/vps/code-release.py': 'ecc883e072e5676ba1dd5a5049453f574e48b5d2',
-    'ops/vps/box_office_standby_boundary.py': '5e065c498367a1af3e699b22274089a0ebed86fe',
+    'ops/vps/code-release.py': '02238cd5c3117f907b7d698f0cd2a0a447e99038',
+    'ops/vps/box_office_standby_boundary.py': '9317d0a3772f23e259befc052e11abe8e97a29d9',
     'ops/vps/test_box_office_standby_boundary.py': 'f414c1f8c885d78a26f014e7b1f3313b175d01d5',
     'ops/vps/test_yorkeway_release.py': '400906a8180e9862c1dc0410ffb8ccbd88e788b8',
 }.items()}
