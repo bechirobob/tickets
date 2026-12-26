@@ -15,7 +15,8 @@ test('Host announcements use normal bubbles with an authoritative compact tag', 
     {...base,id:'vip',sequence:4,attendeeId:'vip',displayName:'Kofi',roomBadge:'VIP',content:'Front left. You know the drill.'},
     {...base,id:'self',sequence:5,attendeeId:'self',displayName:'You',content:'On our way!'},
     {...base,id:'impersonator',sequence:6,attendeeId:'another-guest',displayName:'Host',content:'A guest can choose a name, never a host badge.'},
-    {...base,id:'removed',sequence:7,attendeeId:'host',displayName:'Garden team',role:'organizer',kind:'announcement',deletedAt:createdAt,content:'Message removed'},
+    {...base,id:'badged',sequence:7,attendeeId:'primary',displayName:'Kofi Bills',roomBadge:'Host',content:'Synthetic host chat'},
+    {...base,id:'removed',sequence:8,attendeeId:'host',displayName:'Garden team',role:'organizer',kind:'announcement',deletedAt:createdAt,content:'Message removed'},
   ];
   await page.route('**/api/**',route=>{
     const path=new URL(route.request().url()).pathname;
@@ -41,6 +42,10 @@ test('Host announcements use normal bubbles with an authoritative compact tag', 
   }
   await expect(host.locator('.room-bubble')).toHaveCSS('box-shadow','none');
   await expect(page.locator('.room-message').filter({hasText:'A guest can choose a name'}).locator('.room-host-badge')).toHaveCount(0);
+  const chat=page.locator('.room-message').filter({hasText:'Synthetic host chat'});
+  await expect(chat.locator('.room-host-badge')).toHaveAccessibleName('Event host');
+  await expect(chat.locator('header > b')).toHaveText('Kofi Bills');
+  expect(await chat.getAttribute('data-announcement')).toBeNull();
   await expect(page.locator('.room-vip-badge')).toHaveAccessibleName('VIP ticket holder');
   await expect(page.locator('.room-message.own .room-bubble')).toHaveCSS('background-color','rgb(233, 203, 182)');
   await expect(page.locator('[data-announcement="removed"] .room-bubble p')).toHaveClass('removed');

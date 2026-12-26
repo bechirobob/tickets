@@ -33,7 +33,7 @@ type RoomMessage = {
   attendeeId: string;
   displayName: string;
   role: RoomRole;
-  roomBadge: "VIP" | null;
+  roomBadge: "VIP" | "Host" | null;
   kind: "message" | "announcement";
   content: string;
   parentId: string | null;
@@ -365,6 +365,7 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
     }
 
     let currentBadge: "VIP" | null = null;
+    let shukoHostName: string | null = null;
     let currentHost: {accountId:string;displayName:string} | null = null;
     if (input.type === "message" || input.type === "reaction") {
       const peers = this.ctx.getWebSockets().filter(peer => peer.readyState === WebSocket.OPEN
@@ -383,6 +384,7 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
       if (!access) {socket.close(4003,"Room access changed");return;}
       currentBadge = access.roomBadge === 'VIP' ? 'VIP' : null;
       currentHost = access.hostIdentity;
+      shukoHostName = access.shukoHostName;
     }
     if (input.type === "message") {
       if (readOnly) {
@@ -414,9 +416,10 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
       const message = this.ctx.storage.transactionSync(() => {
         const inserted = this.insertMessage({
         attendeeId: state.attendeeId,
-        displayName: currentHost?.displayName ?? state.displayName,
+        // Presentation only. Keep the socket role and first-post ledger independent.
+        displayName: currentHost?.displayName ?? shukoHostName ?? state.displayName,
         role: state.role,
-        roomBadge: state.roomBadge,
+        roomBadge: shukoHostName ? "Host" : state.roomBadge,
         kind: "message",
         content,
         parentId,
@@ -779,6 +782,16 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
   private async currentRoomIdentity(attendeeId: string, sessionId: string | null = null) {
     const row=await this.env.DB.prepare(`
       SELECT tier.room_badge AS roomBadge,
+        CASE WHEN ticket.event_slug='shuko-clubhouse-2000s-night' AND profile.email_verified_at IS NOT NULL THEN
+          (SELECT NULLIF(TRIM(h.name),'') FROM staff_accounts s
+            JOIN staff_event_assignments a ON a.account_id=s.id AND a.event_slug=ticket.event_slug
+            JOIN event_hosts link ON link.event_slug=a.event_slug AND link.is_primary=1
+            JOIN hosts h ON h.id=link.host_id AND h.deleted_at IS NULL AND h.verification_status='verified'
+            WHERE s.id='13d44109-d524-4c3f-8a24-e4b3224a3b12' AND s.normalized_email=profile.normalized_email
+              AND s.status='active' AND s.role='organizer' AND s.must_change_password=0
+              AND (s.locked_until IS NULL OR s.locked_until<=?)
+              AND h.id='host:kofi-bills' AND h.slug='kofi-bills')
+        END AS shukoHostName,
         (SELECT json_object('accountId',staff.id,'displayName',${firstHostPublicName}) FROM staff_accounts staff JOIN staff_event_assignments host_assignment ON host_assignment.account_id=staff.id
           WHERE ?='1' AND ticket.event_slug=? AND staff.id=? AND profile.email_verified_at IS NOT NULL AND staff.normalized_email=profile.normalized_email
             AND staff.status='active' AND staff.role='organizer' AND staff.must_change_password=0
@@ -797,9 +810,9 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
         AND (orders.payment_provider <> 'rsvp' OR EXISTS (SELECT 1 FROM event_registrations r JOIN event_registration_settings rs ON rs.event_slug = r.event_slug WHERE r.order_id = orders.id AND r.status = 'confirmed' AND rs.room_access = 1))
       ORDER BY CASE WHEN tier.room_badge = 'VIP' THEN 1 ELSE 0 END DESC, tier.sort_order DESC
       LIMIT 1
-    `).bind(this.env.ROOM_HOST_FIRST_POST_ENABLED ?? '',this.env.ROOM_HOST_FIRST_POST_EVENT_SLUG ?? '',this.env.ROOM_HOST_FIRST_POST_HOST_ACCOUNT_ID ?? '',new Date().toISOString(),attendeeId,this.eventSlug(),sessionId,sessionId,new Date().toISOString())
-      .first<{roomBadge:string|null;hostJson:string|null}>();
-    return row ? {roomBadge:row.roomBadge,hostIdentity:row.hostJson ? JSON.parse(row.hostJson) as {accountId:string;displayName:string} : null} : null;
+    `).bind(new Date().toISOString(),this.env.ROOM_HOST_FIRST_POST_ENABLED ?? '',this.env.ROOM_HOST_FIRST_POST_EVENT_SLUG ?? '',this.env.ROOM_HOST_FIRST_POST_HOST_ACCOUNT_ID ?? '',new Date().toISOString(),attendeeId,this.eventSlug(),sessionId,sessionId,new Date().toISOString())
+      .first<{roomBadge:string|null;shukoHostName:string|null;hostJson:string|null}>();
+    return row ? {roomBadge:row.roomBadge,shukoHostName:row.shukoHostName,hostIdentity:row.hostJson ? JSON.parse(row.hostJson) as {accountId:string;displayName:string} : null} : null;
   }
 
   private insertMessage(input: Omit<RoomMessage, "id" | "sequence" | "createdAt" | "deletedAt" | "reactions">, id: string = crypto.randomUUID()): RoomMessage {

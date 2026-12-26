@@ -8,9 +8,9 @@ import { GET as inbox } from '../app/api/customer/notifications/route';
 import { deliverHostAnnouncement } from '../lib/notifications';
 import { retryFailedDeliveries } from '../lib/email-delivery';
 
-async function fixture(eventSlug?:string) {
+async function fixture(eventSlug?:string, staffId?:string) {
  const id=crypto.randomUUID(),slug=eventSlug??`first-host-${id}`,now=new Date().toISOString(),future=new Date(Date.now()+86400000).toISOString();
- const host=`host-${id}`,guest=`guest-${id}`,account=`account-${id}`;
+ const host=`host-${id}`,guest=`guest-${id}`,account=staffId??`account-${id}`;
  await env.DB.batch([
   env.DB.prepare(`INSERT INTO curated_event_records(id,submission_id,slug,title,venue,area,starts_at,ends_at,vibe,price_from_minor,capacity,event_state,image_url,curation_note,status,published_at,created_at,updated_at)
     SELECT ?,?,?,'Synthetic Night',venue,area,?,?,vibe,price_from_minor,capacity,'on_sale',image_url,curation_note,'published',?,?,? FROM curated_event_records WHERE slug='after-dark-osu'`).bind(id,id,slug,now,future,now,now,now),
@@ -298,6 +298,39 @@ async function connectHost(f:Awaited<ReturnType<typeof fixture>>,active=true,att
 }
 
 describe('normal chat first-host trigger',()=>{
+ it('shows the Shuko Host badge only for a currently verified primary organizer without first-post privileges',async()=>{
+  const f=await fixture('shuko-clubhouse-2000s-night','13d44109-d524-4c3f-8a24-e4b3224a3b12');
+  const chat=await connectHost(f,false),guest=await connectHost(f,false,f.guest);
+  async function post(client:typeof chat,badged=false){
+   const index=client.messages.length;
+   client.socket.send(JSON.stringify({type:'message',content:'Synthetic fixture',roomBadge:'Host',role:'organizer'}));
+   await expect.poll(()=>client.messages.slice(index).find(row=>row.type==='message')?.message).toMatchObject({
+    role:'attendee',roomBadge:badged?'Host':null,displayName:badged?'Kofi Bills':'Untrusted display alias'
+   });
+  }
+  try {
+   const other=await fixture();
+   await env.DB.prepare("INSERT INTO event_hosts(event_slug,host_id,role,is_primary,created_at) VALUES(?,'host:kofi-bills','Host',0,?)").bind(f.slug,f.now).run();
+   await post(chat);
+   await env.DB.prepare("UPDATE event_hosts SET is_primary=1 WHERE event_slug=?").bind(f.slug).run();
+   await post(chat,true);
+   await post(guest);
+   await env.DB.prepare('UPDATE staff_accounts SET normalized_email=? WHERE id=?').bind(`${f.guest}@example.com`,other.account).run();
+   await env.DB.prepare('INSERT INTO staff_event_assignments(account_id,event_slug,assigned_by,assigned_at) VALUES(?,?,?,?)').bind(other.account,f.slug,other.account,f.now).run();
+   await post(guest);
+   await env.DB.prepare('UPDATE attendee_profiles SET email_verified_at=NULL WHERE id=?').bind(f.host).run();
+   await post(chat);
+   await env.DB.prepare('UPDATE attendee_profiles SET email_verified_at=? WHERE id=?').bind(f.now,f.host).run();
+   await env.DB.prepare("UPDATE staff_accounts SET status='disabled' WHERE id=?").bind(f.account).run();
+   await post(chat);
+   await env.DB.prepare("UPDATE staff_accounts SET status='active' WHERE id=?").bind(f.account).run();
+   await env.DB.prepare('DELETE FROM staff_event_assignments WHERE account_id=?').bind(f.account).run();
+   await env.DB.prepare('INSERT INTO staff_event_assignments(account_id,event_slug,assigned_by,assigned_at) VALUES(?,?,?,?)').bind(f.account,other.slug,f.account,f.now).run();
+   await post(chat);
+   expect(await runInDurableObject(chat.room,async(_instance,state)=>state.storage.sql.exec('SELECT * FROM room_host_posts').toArray())).toEqual([]);
+   expect(await counts(f)).toEqual({notices:{n:0},emails:{n:0},pushes:{n:0}});
+  }finally{chat.socket.close(1000);guest.socket.close(1000);}
+ });
  it('claims exactly one receipt across concurrent posts and never re-arms after deletion or reconnect',async()=>{
   const f=await fixture(),a=await connectHost(f),b=await connectHost(f);
   try {

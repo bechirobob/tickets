@@ -17,7 +17,7 @@ import { FlashMarker, RoomComposeContent } from "../../room-chat-parts";
 type Reaction = { emoji: string; count: number; mine: boolean };
 type Message = {
   id: string; sequence: number; attendeeId: string; displayName: string; role: "attendee" | "organizer" | "moderator";
-  roomBadge: "VIP" | null;
+  roomBadge: "VIP" | "Host" | null;
   kind: "message" | "announcement"; content: string; parentId: string | null; pinned: boolean;
   createdAt: string; deletedAt: string | null; reactions: Reaction[];
 };
@@ -475,16 +475,17 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
           const message = item.value;
           const announcement = message.kind === "announcement";
           const host = announcement || message.role === "organizer";
+          const showHostBadge = host || message.roomBadge === "Host";
           const name = announcement ? "Host" : message.attendeeId === selfId ? "You" : message.displayName;
           const parent = message.parentId ? messages.find((candidate) => candidate.id === message.parentId) : null;
           const own = message.attendeeId === selfId;
           const prior = timeline[index - 1];
           const sameDay = prior && new Date(prior.createdAt).toDateString() === new Date(message.createdAt).toDateString();
-          const grouped = sameDay && prior?.type === "message" && prior.value.attendeeId === message.attendeeId && prior.value.kind === "message" && message.kind === "message" && !prior.value.deletedAt && !message.deletedAt && Date.parse(message.createdAt) - Date.parse(prior.createdAt) < 180_000;
+          const grouped = sameDay && prior?.type === "message" && prior.value.attendeeId === message.attendeeId && (prior.value.roomBadge === "Host") === (message.roomBadge === "Host") && prior.value.kind === "message" && message.kind === "message" && !prior.value.deletedAt && !message.deletedAt && Date.parse(message.createdAt) - Date.parse(prior.createdAt) < 180_000;
           return <Fragment key={message.id}>{!sameDay && <p className="room-day"><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}</time></p>}<article className={`room-message ${own ? "own" : ""} ${grouped ? "grouped" : ""} ${host ? "room-message--host" : ""}`} data-announcement={host ? message.id : undefined} aria-label={`${name}, ${new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}>
             {!own && <div className="room-avatar" aria-hidden="true">{announcement ? "H" : message.displayName.slice(0, 1).toUpperCase()}</div>}
             <div className="room-message__body">
-              <header><b>{name}</b>{host ? <span className="room-host-badge" role="img" aria-label="Event host" title="Event host"><BadgeCheck aria-hidden="true" size={12} />{!announcement && "Host"}</span> : message.role === "moderator" ? <span><BadgeCheck aria-hidden="true" size={12} /> Moderator</span> : message.roomBadge === "VIP" ? <span className="room-vip-badge" role="img" aria-label="VIP ticket holder" title="VIP ticket holder"><Gem size={11} aria-hidden="true" /></span> : null}<time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></header>
+              <header><b>{name}</b>{showHostBadge ? <span className="room-host-badge" role="img" aria-label="Event host" title="Event host"><BadgeCheck aria-hidden="true" size={12} />{!announcement && "Host"}</span> : message.role === "moderator" ? <span><BadgeCheck aria-hidden="true" size={12} /> Moderator</span> : message.roomBadge === "VIP" ? <span className="room-vip-badge" role="img" aria-label="VIP ticket holder" title="VIP ticket holder"><Gem size={11} aria-hidden="true" /></span> : null}<time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></header>
                 {parent && <div className="room-reply-preview"><Reply aria-hidden="true" size={12} /><b>{parent.attendeeId === selfId ? "You" : parent.displayName}</b><span>{parent.content.slice(0, 90)}</span></div>}
               {announcement ? <div className="room-bubble"><p className={message.deletedAt ? "removed" : ""}>{message.content}</p></div> : <MessageTools content={message.content} name={message.displayName} own={own} disabled={Boolean(policy?.readOnly) || status !== "connected"} removed={Boolean(message.deletedAt)} reactions={message.reactions}
                 onReact={(emoji) => react(message.id, emoji)}
