@@ -118,6 +118,23 @@ async function expectPublishedShukoListing(page: Page, event: PublicEvent, booki
   }
 }
 
+test("public ticket options and checkout keep remaining inventory private", async ({ page, catalogue }) => {
+  test.setTimeout(60_000);
+  const counts = /\b(?:Only \d[\d,]* left|\d[\d,]* available)\b/i;
+  expect(JSON.stringify(catalogue.screens)).not.toMatch(/scarcityLabel|remainingAdmissions|capacityAdmissions/);
+  for (const event of catalogue.events) {
+    await page.goto(`/event/${event.slug}`);
+    await expect(page.locator(".event-page")).toBeVisible();
+    await expect(page.locator(".event-page")).not.toContainText(counts);
+    const registration = catalogue.screens?.find(screen => screen.event.slug === event.slug)?.registration;
+    if (event.registrationMode !== "paid" || !event.ticketsAvailable || !registration?.open) continue;
+    await page.goto(`/checkout/${event.slug}`);
+    await expect(page.locator(".checkout-tier-groups")).toBeVisible();
+    await expect(page.locator(".checkout-tier-groups")).not.toContainText(counts);
+    expect(await page.content()).not.toMatch(/remainingAdmissions|capacityAdmissions/);
+  }
+});
+
 test("published event details agree with the catalogue and remain readable", async ({ page, catalogue }, info) => {
   for (const event of catalogue.events) {
     if (event.slug === "shuko-clubhouse" && event.registrationMode === "paid" && event.startsAt) {

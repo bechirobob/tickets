@@ -75,7 +75,7 @@ function event(value: unknown): CustomerEvent {
       const tier = record(value);
       return {
         id: text(tier.id), recordId: text(tier.recordId), name: text(tier.name), description: text(tier.description),
-        priceMinor: integer(tier.priceMinor), scarcityLabel: tier.scarcityLabel === undefined ? undefined : text(tier.scarcityLabel),
+        priceMinor: integer(tier.priceMinor),
         ...(tier.admissionsPerUnit === undefined ? {} : { admissionsPerUnit: integer(tier.admissionsPerUnit) }),
         status: choice(tier.status, ['available', 'sold_out', 'hidden', 'upcoming', 'closed']), roomBadge: tier.roomBadge === null ? null : choice(tier.roomBadge, ['VIP']),
       };

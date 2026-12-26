@@ -52,7 +52,7 @@ export type CustomerEventScreen = {
 };
 
 export type CustomerEvent = Omit<CuratedEvent, 'price' | 'bookingFeeBasisPoints' | 'capacity' | 'ticketTiers'> & {
-  ticketTiers: Array<Pick<TicketTier, 'id' | 'recordId' | 'name' | 'description' | 'priceMinor' | 'status' | 'roomBadge'> & { admissionsPerUnit?: number; scarcityLabel?: string }>;
+  ticketTiers: Array<Pick<TicketTier, 'id' | 'recordId' | 'name' | 'description' | 'priceMinor' | 'status' | 'roomBadge'> & { admissionsPerUnit?: number }>;
 };
 
 /** Public display projection. Raw stock and operational pricing stay server-side. */
@@ -68,7 +68,23 @@ export function customerEvent(e: CuratedEvent): CustomerEvent {
     ticketTiers: e.ticketTiers.filter(tier => tier.status !== 'hidden').map(tier => ({
       id: tier.id, recordId: tier.recordId, name: tier.name, description: tier.description,
       priceMinor: tier.priceMinor, status: tier.status, roomBadge: tier.roomBadge, admissionsPerUnit: tier.admissionsPerUnit,
-      scarcityLabel: tier.status === 'available' && tier.remainingAdmissions <= Math.max(5, Math.ceil(tier.capacityAdmissions * 0.1)) ? `Only ${tier.remainingAdmissions} left` : undefined,
+    })),
+  };
+}
+
+export type CheckoutEvent = Pick<CuratedEvent, 'title' | 'shortDate' | 'venue' | 'image' | 'isTestEvent' | 'vibe' | 'colourScheme'> & {
+  ticketTiers: Array<Omit<TicketTier, 'capacityAdmissions' | 'remainingAdmissions' | 'recordId'>>;
+};
+
+/** Send the quantity picker its order limit without publishing raw inventory. */
+export function checkoutEvent(event: CuratedEvent): CheckoutEvent {
+  const { title, shortDate, venue, image, isTestEvent, vibe, colourScheme } = event;
+  return {
+    title, shortDate, venue, image, isTestEvent, vibe, colourScheme,
+    ticketTiers: event.ticketTiers.filter(tier => tier.status !== 'hidden').map(tier => ({
+      id: tier.id, name: tier.name, description: tier.description, priceMinor: tier.priceMinor,
+      status: tier.status, roomBadge: tier.roomBadge, admissionsPerUnit: tier.admissionsPerUnit,
+      maxUnitsPerOrder: Math.max(1, Math.min(tier.maxUnitsPerOrder, Math.floor(tier.remainingAdmissions / tier.admissionsPerUnit))),
     })),
   };
 }

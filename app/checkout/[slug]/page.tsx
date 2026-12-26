@@ -3,6 +3,7 @@ import { openTableBalanceDeadline } from "../../../lib/event-table-payment-polic
 import { paystackAvailable, paystackMobileMoneyAllowed } from "../../../lib/paystack-environment";
 import { registrationSettings, registrationsOpen } from "../../../lib/registrations";
 import { seevAvailable, seevCryptoAvailable } from "../../../lib/seevplus";
+import { checkoutEvent } from "../../../lib/customer-screen";
 import CheckoutForm from "./checkout-form";
 import { notFound, redirect } from "next/navigation";
 import { findCuratedEvent } from "../../events";
@@ -24,5 +25,5 @@ export default async function CheckoutPage({ params }: { params: Promise<{ slug:
   const tableDepositsEnabled = seevOn && Boolean(openTableBalanceDeadline(event.startsAt));
   const testCryptoOn = env.ENVIRONMENT === 'test' && !paystackOnly && seevCryptoAvailable(env, event.isTestEvent);
   const paystackMoMoOn = paystackOn && !seevOn && (paystackOnly || paystackMobileMoneyAllowed(env, event.isTestEvent));
-  return <CheckoutForm installmentStepMinor={installment?.stepMinor} tableDepositsEnabled={tableDepositsEnabled} paystackEnabled={paystackOn} paystackMobileMoneyEnabled={paystackMoMoOn} seevEnabled={seevOn} seevCryptoEnabled={testCryptoOn} slug={slug} event={event} feeBasisPoints={await resolveBookingFee(slug)} />;
+  return <CheckoutForm installmentStepMinor={installment?.stepMinor} tableDepositsEnabled={tableDepositsEnabled} paystackEnabled={paystackOn} paystackMobileMoneyEnabled={paystackMoMoOn} seevEnabled={seevOn} seevCryptoEnabled={testCryptoOn} slug={slug} event={checkoutEvent(event)} feeBasisPoints={await resolveBookingFee(slug)} />;
 }

@@ -154,6 +154,30 @@ describe('Operations Center audit regressions', () => {
     expect((await editEvent(req('events', cookie, { ...draft, scheduleStatus: 'confirmed', tiers: [tiers[0], { ...tiers[0], code: 'second' }] }, 'PATCH'))).status).toBe(400);
     expect((await editEvent(req('events', cookie, { ...draft, scheduleStatus: 'confirmed', tiers: [{ ...tiers[0], id: 'unrelated-tier' }] }, 'PATCH'))).status).toBe(400);
   });
+  it('splits event gross by provider only for finance roles and retains the sales window', async () => {
+    const slug = await seed();
+    const paystack = await booking(slug), seev = await booking(slug, 'seevplus');
+    const pending = await booking(slug), earlier = await booking(slug, 'seevplus');
+    await booking(slug, 'rsvp');
+    await booking(slug, 'complimentary');
+    await env.DB.batch([
+      env.DB.prepare('UPDATE orders SET total_amount_minor=40000 WHERE id=?').bind(paystack.id),
+      env.DB.prepare("UPDATE orders SET status='refunded', total_amount_minor=10125 WHERE id=?").bind(seev.id),
+      env.DB.prepare("UPDATE orders SET status='payment_pending', paid_at=NULL WHERE id=?").bind(pending.id),
+      env.DB.prepare("UPDATE orders SET paid_at='2020-01-01' WHERE id=?").bind(earlier.id),
+    ]);
+    async function metricFor(role: StaffRole) {
+      const response = await operations(req('operations', await staff(role)));
+      const data = await response.json() as {metrics: Array<Record<string, unknown>>};
+      return data.metrics.find(item => item.slug === slug);
+    }
+    expect(await metricFor('owner')).toMatchObject({ paidOrders: 3, grossMinor: 60125, paystackMinor: 40000, seevMinor: 20125 });
+    await env.DB.prepare("INSERT INTO analytics_baseline(id,reset_key,started_at) VALUES(1,'provider-test','2021-01-01')").run();
+    expect(await metricFor('finance')).toMatchObject({ paidOrders: 2, grossMinor: 50125, paystackMinor: 40000, seevMinor: 10125 });
+    const curator = await metricFor('curator');
+    expect(curator).not.toHaveProperty('paystackMinor');
+    expect(curator).not.toHaveProperty('seevMinor');
+  });
   it('shows return requests and excludes stale devices and free RSVPs from paid order counts', async () => {
     const cookie = await staff(); const slug = await seed(); const ticket = await booking(slug); await booking(slug, 'rsvp');
     await env.DB.batch([
