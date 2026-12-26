@@ -5889,8 +5889,8 @@ def verify_rsvp_roster_source(source, changed):
 
 PROVIDER_DASHBOARD_BASE = 'd2fb9afad07b796a62673262915a224c5aa654e3'
 PROVIDER_DASHBOARD_BASE_TREE = '376f0029a29c8b74306702fb68ded8a39e5d7e5f'
-PROVIDER_DASHBOARD_SNAPSHOT = 'cfeae514b9b6c4737bfb745f4509c720daddebf3'
-PROVIDER_DASHBOARD_TREE = 'f01a87661e67e59db83e13e6d58f873665972aaf'
+PROVIDER_DASHBOARD_SNAPSHOT = '8fd00a633f69e014925942373a9369815a207456'
+PROVIDER_DASHBOARD_TREE = '4c35a4fd5e325232a23c7d912b565f8c521b104f'
 PROVIDER_DASHBOARD_CONTROLS = RSVP_ROSTER_CONTROLS
 PROVIDER_DASHBOARD_BRANCH = 'feat/dashboard-payment-provider'
 PROVIDER_DASHBOARD_APP = frozenset({
@@ -5905,6 +5905,7 @@ PROVIDER_DASHBOARD_APP = frozenset({
     'app/operations-layout.css',
     'app/organizer/analytics/organizer-analytics.tsx',
     'app/organizer/workspace/suite-records.tsx',
+    'app/workspace-chrome.tsx',
     'lib/customer-screen.ts',
     'lib/operations-exceptions.ts',
     'lib/payment-provider-label.ts',
