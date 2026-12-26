@@ -1,6 +1,6 @@
 import type { CuratedEvent, CustomerHost } from "./customer-screen";
 import { matchesEventWindow } from "./event-discovery";
-import { findHostBySlug, type PublicHost } from "./event-experience";
+import { findHostBySlug } from "./event-experience";
 import { guestListHostSlug, guestListSlug } from "./guest-list";
 import { isWebsiteListedEvent } from "./website-event-listings";
 
@@ -21,7 +21,7 @@ export async function siteHost(db: D1Database, slug = siteHostSlug) {
   return host?.id === siteHostId && host.verificationStatus === "verified" ? host : null;
 }
 
-export function eventHostCredit(host: PublicHost | null, eventSlug: string): CustomerHost | null {
+export function eventHostCredit(host: CustomerHost | null, eventSlug: string): CustomerHost | null {
   if (!host) return null;
   const { slug, name, city, verificationStatus, profileImageUrl } = host;
   const personalCredit = eventSlug === guestListSlug && host.slug === siteHostSlug;
@@ -100,7 +100,8 @@ export async function publicCredits(db: D1Database, slugs: string[]) {
   ]);
   for (const { eventSlug, ...host } of links.results) {
     if (!result.has(eventSlug)) result.set(eventSlug, []);
-    if (host.slug) result.get(eventSlug)!.push(host);
+    const credit = eventHostCredit(host.slug ? host : null, eventSlug);
+    if (credit) result.get(eventSlug)!.push(credit);
   }
   for (const slug of slugs) {
     if (result.has(slug)) continue;

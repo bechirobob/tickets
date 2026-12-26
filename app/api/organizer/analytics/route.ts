@@ -1,3 +1,4 @@
+import { paymentProviderLabel } from "../../../../lib/payment-provider-label";
 import { organizerScope } from '../../../../lib/organizer-access';
 import { analyticsStart, readAnalyticsBaseline } from '../../../../lib/analytics-baseline';
 import { emptyRsvpAnalytics, readRsvpAnalytics, type RsvpAnalytics } from "../../../../lib/rsvp-analytics";
@@ -82,8 +83,8 @@ function analyticsCsv(data: Record<string, unknown>) {
     ...((data.promoters as Array<Record<string, unknown>>).map((item) => [item.eventTitle, item.code, item.label, item.orders, item.admissions, item.revenueMinor])),
     [],
     ["Payment methods"],
-    ["Channel", "Orders", salesLabel],
-    ...((data.paymentMethods as Array<Record<string, unknown>>).map((item) => [item.channel, item.orders, item.revenueMinor])),
+    ["Channel", "Orders", salesLabel, "Provider"],
+    ...((data.paymentMethods as Array<Record<string, unknown>>).map((item) => [item.channel, item.orders, item.revenueMinor, paymentProviderLabel(String(item.provider))])),
   ];
   return rows.map((row) => row.map(csvCell).join(",")).join("\n");
 }
@@ -234,9 +235,9 @@ export async function GET(request: Request) {
       WHERE tier.event_slug IN (${marks}) GROUP BY tier.id ORDER BY event.starts_at DESC, tier.sort_order
     `).bind(window.start, scopedSlugs).all<Record<string, unknown>>(),
     env.DB.prepare(`
-      SELECT payment_channel AS channel, COUNT(*) AS orders, COALESCE(SUM(${salesColumn}), 0) AS revenueMinor
+      SELECT payment_provider AS provider, payment_channel AS channel, COUNT(*) AS orders, COALESCE(SUM(${salesColumn}), 0) AS revenueMinor
       FROM orders WHERE event_slug IN (${marks}) AND status IN (${paidStatuses}) AND COALESCE(payment_provider, '') NOT IN ('rsvp','complimentary') AND COALESCE(paid_at, created_at) >= ?
-      GROUP BY payment_channel ORDER BY orders DESC
+      GROUP BY payment_provider, payment_channel ORDER BY orders DESC, provider, channel
     `).bind(...orderBindings).all<Record<string, unknown>>(),
     env.DB.prepare(`
       SELECT orders.event_slug AS eventSlug, event.title AS eventTitle, COALESCE(orders.promoter_code, 'direct') AS code,

@@ -1,7 +1,27 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from '../app/api/public/events/route';
+import { checkoutEvent, customerEvent } from '../lib/customer-screen';
+import { ticketSelectionEvent } from './fixtures';
 import type { PublicCatalogue } from '../lib/public-event';
+
+it('keeps stock private for admissions and tables while enforcing purchase limits and sold-out status', () => {
+  const [admission, vip, table] = ticketSelectionEvent.ticketTiers;
+  const event = { ...ticketSelectionEvent, ticketTiers: [
+    { ...admission, remainingAdmissions: 2 },
+    { ...vip, remainingAdmissions: 0, status: 'sold_out' as const },
+    { ...table, roomBadge: 'VIP' as const, remainingAdmissions: 5 },
+    { ...admission, id: 'private', status: 'hidden' as const },
+  ] };
+  for (const screen of [customerEvent(event), checkoutEvent(event)]) {
+    expect(screen.ticketTiers.map(tier => tier.status)).toEqual(['available', 'sold_out', 'available']);
+    expect(JSON.stringify(screen)).not.toMatch(/remainingAdmissions|capacity|scarcityLabel|Only \d+ left/i);
+  }
+  const [single, , bundle] = checkoutEvent(event).ticketTiers;
+  expect(single.maxUnitsPerOrder).toBe(2);
+  expect(bundle.maxUnitsPerOrder).toBe(1);
+  expect(checkoutEvent(ticketSelectionEvent).ticketTiers[0].maxUnitsPerOrder).toBe(admission.maxUnitsPerOrder);
+});
 
 describe('packaged app public catalogue', () => {
   beforeEach(async () => {
@@ -19,7 +39,7 @@ describe('packaged app public catalogue', () => {
     expect(catalogue.events.every(event => event.isVerified)).toBe(true);
     expect(catalogue.events[1]).toMatchObject({ startsAt: null, fullDate: 'October · Coming soon', ticketsAvailable: false });
     expect(catalogue.events[0]).toMatchObject({ priceFromMinor: 35000, ticketsAvailable: false });
-    expect(JSON.stringify(catalogue)).not.toMatch(/bookingFeeBasisPoints|remainingAdmissions|capacity|customer|token_hash/);
+    expect(JSON.stringify(catalogue)).not.toMatch(/bookingFeeBasisPoints|remainingAdmissions|capacity|scarcityLabel|customer|token_hash/);
     expect(JSON.stringify({ events: catalogue.events, screens: catalogue.screens })).not.toContain('2026-10-04');
   });
   it('keeps a pending event date private when the catalogue refreshes on that date', async () => {

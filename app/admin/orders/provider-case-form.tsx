@@ -1,5 +1,6 @@
 "use client";
 
+import { paymentProviderLabel } from "../../../lib/payment-provider-label";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { operationsFetch } from "../../../lib/operations-client";
 import type { ProviderCase } from "../../../lib/provider-operation-tracking";
@@ -26,7 +27,7 @@ export default function ProviderCaseForm({ order, charge, onClose, onSaved }: { 
   const [message, setMessage] = useState("");
   const operation = useRef<{ id: string; payload: string } | null>(null);
   const referenceInput = useRef<HTMLInputElement>(null);
-  const provider = order.paymentProvider === "seevplus" ? "SeevPlus" : "Paystack";
+  const provider = paymentProviderLabel(order.paymentProvider);
   useEffect(() => { if (charge) referenceInput.current?.focus(); }, [charge]);
 
   async function submit(event: FormEvent) {
