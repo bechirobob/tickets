@@ -456,6 +456,12 @@ PROVIDER_DASHBOARD_SNAPSHOT = '8fd00a633f69e014925942373a9369815a207456'
 PROVIDER_DASHBOARD_TREE = '4c35a4fd5e325232a23c7d912b565f8c521b104f'
 PROVIDER_DASHBOARD_CONTROLS = RSVP_ROSTER_CONTROLS
 
+SHUKO_CHAT_BASE = 'c168f141b5d025eb6aa2160309953484095da91e'
+SHUKO_CHAT_BASE_TREE = '302fc9a1f04c913623b17aa23951035e8e17945a'
+SHUKO_CHAT_SNAPSHOT = '717a85b3dac94510c8f6eeb28e3cdf30af328c85'
+SHUKO_CHAT_TREE = 'd51c16c8bbc572fee40c075bf717ac0abcc4dc64'
+SHUKO_CHAT_CONTROLS = RSVP_ROSTER_CONTROLS
+
 
 def main():
     try:
@@ -576,6 +582,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=PROVIDER_DASHBOARD_CONTROLS,
                 base=PROVIDER_DASHBOARD_BASE, base_tree=PROVIDER_DASHBOARD_BASE_TREE,
                 snapshot=PROVIDER_DASHBOARD_SNAPSHOT, snapshot_tree=PROVIDER_DASHBOARD_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', SHUKO_CHAT_BASE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), SHUKO_CHAT_BASE, context['before'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=SHUKO_CHAT_CONTROLS,
+                base=SHUKO_CHAT_BASE, base_tree=SHUKO_CHAT_BASE_TREE,
+                snapshot=SHUKO_CHAT_SNAPSHOT, snapshot_tree=SHUKO_CHAT_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact VPS-only release; Cloudflare untouched.')
