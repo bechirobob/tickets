@@ -372,6 +372,24 @@ test('owner login waits for hydration before accepting input and preserves both 
   }
 });
 
+test('workspace sign out is disabled until the button can end the session', async ({ page }) => {
+  let releaseScripts!: () => void;
+  const scriptsReady = new Promise<void>(resolve => { releaseScripts = resolve; });
+  await page.route('**/_next/static/**/*.js', async route => {
+    await scriptsReady;
+    await route.continue();
+  });
+  const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
+  try {
+    await page.goto('/admin/operations', { waitUntil: 'commit' });
+    await expect(signOut).toBeVisible();
+    await expect(signOut).toBeDisabled();
+  } finally {
+    releaseScripts();
+  }
+  await expect(signOut).toBeEnabled();
+});
+
 test('owner signs in through the real password flow and signs out', async ({ page, context }) => {
   await context.clearCookies(); await page.goto('/admin/login?returnTo=%2Fadmin%2Foperations');
   await page.getByLabel('Work email').fill(fixture.email); await page.getByLabel('Password', { exact: true }).fill(fixture.password);
@@ -1091,6 +1109,43 @@ test('team invitations show delivery recovery and return acceptance to the assig
 });
 
 
+test('event gross links to each provider and payments identify the right dashboard', async ({ page }, info) => {
+  const event = { slug: 'after-dark-osu', title: 'After Dark Osu', venue: 'Osu', startsAt: '2027-02-01T21:00:00Z', eventState: 'on_sale' };
+  await page.route('**/api/admin/operations', route => route.fulfill({ json: {
+    events: [event], metrics: [{ ...event, paidOrders: 2, grossMinor: 50025, paystackMinor: 40000, seevMinor: 10025 }],
+    checks: [], devices: [], incidents: [], alerts: [], approvals: [], journey: [], acquisition: {}, returns: [],
+  } }));
+  const rows = ['paystack', 'seevplus', 'rsvp', 'complimentary', 'unknown'].map((paymentProvider, i) => ({
+    id: String(i), reference: 'BCT-OSU-' + i, eventTitle: event.title, eventSlug: event.slug, ticketType: 'general', status: 'paid',
+    totalAmountMinor: [40000, 10025, 0, 0, 12000][i], currency: 'GHS', paymentProvider, providerStatus: 'success',
+    providerReference: 'REF-OSU-' + i, paymentEnvironment: 'production', createdAt: event.startsAt, providerCases: [],
+  }));
+  await page.route('**/api/admin/orders**', route => {
+    const provider = new URL(route.request().url()).searchParams.get('provider');
+    const orders = rows.filter(row => !provider || row.paymentProvider === provider);
+    return route.fulfill({ json: { orders, total: orders.length, events: [event], page: 1, pageSize: 10 } });
+  });
+  await page.goto('/admin/operations?event=' + event.slug);
+  const card = page.locator('.operations-metrics article').first();
+  await expect(card).toContainText('500.25');
+  await expect(card.getByRole('link', { name: /SeevCash.*100.25/ })).toHaveAttribute('href', '/admin/orders?event=after-dark-osu&provider=seevplus');
+  await card.screenshot({ path: info.outputPath("provider-totals.png"), scale: "css" });
+  await card.getByRole('link', { name: /Paystack.*400/ }).click();
+  await expect(page).toHaveURL(/orders\?event=after-dark-osu&provider=paystack$/);
+  await expect(page.getByText('Paystack · paid', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Open order BCT-OSU-0' }).click();
+  await expect(page.getByText('Paystack reference · REF-OSU-0')).toBeVisible();
+  await page.goto('/admin/orders');
+  for (const [index, label] of ['Paystack · paid', 'SeevCash · paid', 'Free RSVP · confirmed', 'Complimentary · confirmed', 'Provider unavailable · paid'].entries()) {
+    const row = page.getByRole('row').filter({ hasText: 'BCT-OSU-' + index });
+    await expect(row.getByText(label, { exact: true })).toBeVisible();
+    if (index >= 2) await expect(row).not.toContainText(/Paystack|SeevCash/);
+  }
+  await expect(page.getByText('SeevCash · paid', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: info.outputPath('provider-orders.png'), fullPage: true, scale: 'css' });
+});
+
 test('finance records a reviewed table capture refund from payment history', async ({ page }) => {
   const providerReference = 'PAY-review-charge';
   const reviewCapture = { transactionId: 'TX-review-charge', canRecord: true, remainingMinor: 4000,
@@ -1112,6 +1167,7 @@ test('finance records a reviewed table capture refund from payment history', asy
     return route.fulfill({ json: { result: 'provider_case_recorded' } });
   });
   await page.goto('/admin/orders');
+  await expect(page.getByText('SeevCash · Test · payment pending')).toBeVisible();
   const openHistory = async () => {
     await page.getByRole('button', { name: `Open order ${item.reference}` }).click();
     await page.getByText('Payment history', { exact: true }).click();

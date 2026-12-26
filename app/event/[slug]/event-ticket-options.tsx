@@ -36,7 +36,7 @@ export default function EventTicketOptions({ event, salesPending }: { event: Cus
             <div>
               <b>{vipTableName}</b>
               <span>{vipTableAdmissions(tier.admissionsPerUnit ?? 1)}</span>
-              {status || tier.scarcityLabel ? <span>{status ?? tier.scarcityLabel}</span> : null}
+              {status ? <span>{status}</span> : null}
               {description && description !== sharedVipDescription ? <span>{description}</span> : null}
             </div>
             <div className="event-editorial-vip-price"><strong>{formatGhanaCedis(tier.priceMinor)}</strong><span>{vipTablePriceLabel}</span></div>
@@ -45,7 +45,7 @@ export default function EventTicketOptions({ event, salesPending }: { event: Cus
         return <section className="event-editorial-option" key={tier.id}>
           <div>
             <b>{tier.name}</b>
-            <span>{tier.description}{tier.scarcityLabel ? ` · ${tier.scarcityLabel}` : ""}</span>
+            <span>{tier.description}</span>
             {tier.roomBadge === "VIP" ? <small className="tier-vip-note"><Gem size={11} aria-hidden="true" /> Your VIP badge, plus a private line to the host when concierge is open</small> : null}
           </div>
           <strong>{status ?? formatGhanaCedis(tier.priceMinor)}</strong>

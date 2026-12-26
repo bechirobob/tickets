@@ -1,5 +1,6 @@
 "use client";
 
+import { paymentProviderLabel } from "../../../lib/payment-provider-label";
 import type { BackgroundHealth } from "../../../lib/background-health";
 import type { OperationException } from "../../../lib/operations-exceptions";
 import { operationsFetch } from "../../../lib/operations-client";
@@ -41,6 +42,8 @@ type Metric = {
   eventState: string;
   paidOrders?: number;
   grossMinor?: number;
+  paystackMinor?: number;
+  seevMinor?: number;
   activeTickets?: number;
   checkedIn?: number;
   openSupport?: number;
@@ -119,7 +122,8 @@ const money = (minor: number) =>
   new Intl.NumberFormat("en-GH", {
     style: "currency",
     currency: "GHS",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(minor / 100);
 
 function approvalDetail(item: Approval): { removeEvent?: boolean; reason?: string } {
@@ -314,7 +318,17 @@ export default function EventOperationsHub({
                     <article>
                       <CircleDollarSign />
                       <b>{money(Number(metric.grossMinor ?? 0))}</b>
-                      <span>{metric.paidOrders ?? 0} paid orders{data.analyticsBaseline ? " since reset" : ""}</span>
+                      <span>
+                        {metric.paidOrders ?? 0} paid {metric.paidOrders === 1 ? "order" : "orders"}{data.analyticsBaseline ? " since reset" : ""}
+                        {([["paystack", metric.paystackMinor], ["seevplus", metric.seevMinor]] as const).map(([provider, amount]) =>
+                          amount ? (
+                            <a key={provider} className="ops-provider-total"
+                              href={`/admin/orders?event=${encodeURIComponent(event.slug)}&provider=${provider}`}>
+                              {paymentProviderLabel(provider)} · {money(amount)}
+                            </a>
+                          ) : null
+                        )}
+                      </span>
                     </article>
                   ) : null}
                   {canEvents ? (

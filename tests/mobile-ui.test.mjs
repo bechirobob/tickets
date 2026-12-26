@@ -1148,10 +1148,12 @@ test("checkout quantity uses labelled quantity controls within existing inventor
   assert.ok(group);
   assert.match(group, /role="group" aria-label=\{`\$\{tier\.name\} quantity`\}/u);
   assert.match(group, /Remove one[^\n]*disabled=\{!ready \|\| units === 0\}/u);
-  assert.match(group, /Add one[^\n]*disabled=\{!ready \|\| units >= maxUnits\(tier\)\}/u);
+  assert.match(group, /Add one[^\n]*disabled=\{!ready \|\| units >= tier\.maxUnitsPerOrder\}/u);
   assert.match(group, /<output[^>]*>\{units\}<\/output>/u);
-  assert.match(checkout, /Math\.min\(tier\.maxUnitsPerOrder, Math\.floor\(tier\.remainingAdmissions \/ tier\.admissionsPerUnit\)\)/u);
-  assert.match(checkout, /tier\.status !== "available" \|\| units < 0 \|\| units > maxUnits\(tier\)/u);
+  const projection = await readFile(new URL('../lib/customer-screen.ts', import.meta.url), 'utf8');
+  assert.match(projection, /Math\.min\(tier\.maxUnitsPerOrder, Math\.floor\(tier\.remainingAdmissions \/ tier\.admissionsPerUnit\)\)/u);
+  assert.doesNotMatch(checkout, /remainingAdmissions|capacityAdmissions|scarcityLabel/u);
+  assert.match(checkout, /tier\.status !== "available" \|\| units < 0 \|\| units > tier\.maxUnitsPerOrder/u);
   assert.match(css, /\.checkout-tier-quantity button \{[^}]*min-height:\s*44px/u);
 });
 

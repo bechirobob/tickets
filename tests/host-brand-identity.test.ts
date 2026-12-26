@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { GET } from '../app/api/public/events/route';
 import { findEventHosts, findHostBySlug, findPrimaryHost, listEventHosts, listHostEventSlugs } from '../lib/event-experience';
-import { hostSchedule, siteHost, eventHostCredit } from '../lib/site-host';
+import { hostSchedule, siteHost, eventHostCredit, publicCredits } from '../lib/site-host';
 import { guestListSlug } from '../lib/guest-list';
 import type { CustomerEventScreen } from '../lib/customer-screen';
 import type { PublicCatalogue } from '../lib/public-event';
@@ -92,6 +92,17 @@ describe('host-owned brand identity', () => {
     expect(await findEventHosts(env.DB, guestListSlug)).toEqual([
       expect.objectContaining({ ...yorkeIdentity, role: 'Host', brandName: null, brandLogoUrl: null }),
     ]);
+    expect(await findHostBySlug(env.DB, yorkeIdentity.slug)).toMatchObject(yorkeIdentity);
+  });
+
+  it('keeps the personal Guest List credit when staff explicitly assign its host', async () => {
+    const slug = await createEvent();
+    await env.DB.prepare("UPDATE curated_event_records SET slug = ?, host_revision = 'reviewed' WHERE slug = ?").bind(guestListSlug, slug).run();
+    await linkHost(guestListSlug, yorkeIdentity.id, 'Host', true);
+    const credits = await publicCredits(env.DB, [guestListSlug]);
+    expect(credits.get(guestListSlug)).toEqual([expect.objectContaining({
+      slug: yorkeIdentity.slug, name: yorkeIdentity.name, brandName: null, brandLogoUrl: null,
+    })]);
     expect(await findHostBySlug(env.DB, yorkeIdentity.slug)).toMatchObject(yorkeIdentity);
   });
 

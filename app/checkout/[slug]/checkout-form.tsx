@@ -10,9 +10,9 @@ import { ArrowLeft, ArrowRight, Check, CreditCard, LockKeyhole, Minus, Plus, Shi
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { ActionButton } from "../../action";
-import type { CuratedEvent } from "../../events";
+import type { CheckoutEvent } from "../../../lib/customer-screen";
 import { eventPresentationStyle } from "../../../lib/event-presentation";
-import { formatGhanaCedis, isTableTier, type TicketTier } from "../../../lib/ticket-tiers";
+import { formatGhanaCedis, isTableTier } from "../../../lib/ticket-tiers";
 import { isVipTableTier, sharedVipTableDescription, vipTableAdmissions, vipTableDescription, vipTableName, vipTablePriceLabel } from "../../../lib/vip-table-presentation";
 import { tableDepositMinor } from "../../../lib/installment-policy";
 import { trackProductMetric } from "../../../lib/client-analytics";
@@ -28,18 +28,16 @@ const paymentNetworks = [
   { id: "at", label: "AT Money", icon: "/payment-providers/at-money.svg" },
 ] as const;
 
-function maxUnits(tier: TicketTier) {
-  return Math.max(1, Math.min(tier.maxUnitsPerOrder, Math.floor(tier.remainingAdmissions / tier.admissionsPerUnit)));
-}
+type CheckoutTier = CheckoutEvent["ticketTiers"][number];
 
-export default function CheckoutForm({ installmentStepMinor, tableDepositsEnabled = false, slug, event, feeBasisPoints, seevEnabled = false, seevCryptoEnabled = false, paystackEnabled = true, paystackMobileMoneyEnabled = false }: { installmentStepMinor?: number; tableDepositsEnabled?: boolean; paystackEnabled?: boolean; paystackMobileMoneyEnabled?: boolean; seevEnabled?: boolean; seevCryptoEnabled?: boolean; slug: string; event: CuratedEvent; feeBasisPoints: number }) {
+export default function CheckoutForm({ installmentStepMinor, tableDepositsEnabled = false, slug, event, feeBasisPoints, seevEnabled = false, seevCryptoEnabled = false, paystackEnabled = true, paystackMobileMoneyEnabled = false }: { installmentStepMinor?: number; tableDepositsEnabled?: boolean; paystackEnabled?: boolean; paystackMobileMoneyEnabled?: boolean; seevEnabled?: boolean; seevCryptoEnabled?: boolean; slug: string; event: CheckoutEvent; feeBasisPoints: number }) {
   const params = useSearchParams();
   const isShuko = slug === "shuko-clubhouse";
   const isGuestList = slug === guestListSlug;
   const requestedTier = event.ticketTiers.find(tier => tier.id === params.get("tier") && tier.status === "available");
   const requestedQuantity = Number(params.get("quantity"));
   const paymentTier = params.get("step") === "payment" && requestedTier &&
-    Number.isSafeInteger(requestedQuantity) && requestedQuantity > 0 && requestedQuantity <= maxUnits(requestedTier)
+    Number.isSafeInteger(requestedQuantity) && requestedQuantity > 0 && requestedQuantity <= requestedTier.maxUnitsPerOrder
     ? requestedTier : null;
   const paymentStep = paymentTier !== null;
   const choosingTickets = !paymentStep;
@@ -219,14 +217,14 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
     }
   }
 
-  function chooseTier(tier: TicketTier, units: number) {
-    if (!ready || tier.status !== "available" || units < 0 || units > maxUnits(tier)) return;
+  function chooseTier(tier: CheckoutTier, units: number) {
+    if (!ready || tier.status !== "available" || units < 0 || units > tier.maxUnitsPerOrder) return;
     setSelection({ id: tier.id, quantity: units });
     setMessage("");
     setInvalidField(null);
   }
 
-  function renderTier(tier: TicketTier) {
+  function renderTier(tier: CheckoutTier) {
     const units = tier.id === selectedTierId ? quantity : 0;
     const table = isTableTier(tier);
     const vip = isVipTableTier(tier);
@@ -243,11 +241,11 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
       {!vip && tier.roomBadge === "VIP" ? <small>VIP badge and a private line to the host when concierge is open.</small> : null}
     </span>;
     const tierPrice = vip ? <span className="checkout-vip-table-price"><b>{formatGhanaCedis(tier.priceMinor)}</b><small>{vipTablePriceLabel}</small></span> : <b>{price}</b>;
-    const quantityPicker = available && (!table || units > 0 && maxUnits(tier) > 1)
+    const quantityPicker = available && (!table || units > 0 && tier.maxUnitsPerOrder > 1)
       ? <div className="checkout-tier-quantity" role="group" aria-label={`${tier.name} quantity`}>
         <button type="button" aria-label={`Remove one ${tier.name}`} disabled={!ready || units === 0} onClick={() => chooseTier(tier, units - 1)}><Minus size={16} aria-hidden="true" /></button>
         <output aria-label={`${tier.name} quantity`}>{units}</output>
-        <button type="button" aria-label={`Add one ${tier.name}`} disabled={!ready || units >= maxUnits(tier)} onClick={() => chooseTier(tier, units + 1)}><Plus size={16} aria-hidden="true" /></button>
+        <button type="button" aria-label={`Add one ${tier.name}`} disabled={!ready || units >= tier.maxUnitsPerOrder} onClick={() => chooseTier(tier, units + 1)}><Plus size={16} aria-hidden="true" /></button>
       </div> : null;
 
     return <div className={`editorial-tier${table ? " editorial-tier--table" : ""}${isShuko ? " shuko-pick-row" : ""}${units > 0 ? " is-picked" : ""}${available ? "" : " sold-out"}`} key={tier.id}>
@@ -263,7 +261,6 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
   const phoneField = <label><span id="checkout-phone-label">Phone number</span><input disabled={!ready} ref={phoneInput} aria-labelledby="checkout-phone-label" aria-invalid={invalidField === "phone" || undefined} aria-describedby={invalidField === "phone" ? "checkout-phone-error" : undefined} type="tel" placeholder="024 000 0000" autoComplete="tel" value={phone} onChange={(event) => { setPhone(event.target.value); setMessage(""); setInvalidField(null); }} />{invalidField === "phone" ? <span className="checkout-field-error" id="checkout-phone-error">{message}</span> : null}</label>;
   const emailField = <label className="full-field"><span id="checkout-email-label">Email address</span><input disabled={!ready} ref={emailInput} aria-labelledby="checkout-email-label" aria-invalid={invalidField === "email" || undefined} aria-describedby={invalidField === "email" ? "checkout-email-error" : undefined} type="email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder="you@example.com" autoComplete="email" value={email} onChange={(event) => { setEmail(event.target.value); setMessage(""); setInvalidField(null); }} />{invalidField === "email" ? <span className="checkout-field-error" id="checkout-email-error">{message}</span> : null}</label>;
 
-  const availableAdmission = admissions.length === 1 && admissions[0].status === "available" ? admissions[0] : null;
   const eventIdentity = <div className="checkout-event-name">
     <span className="checkout-event-mark" aria-hidden="true">
       {event.title.split(/\s+/u).slice(0, 2).map(word => word[0]).join("")}
@@ -303,7 +300,7 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
           {event.isTestEvent ? <div className="preview-checkout-note"><strong>Test checkout</strong><span>No real event is taking place and no real money should be used. For Paystack, test mode accepts MTN number <b>055 123 498 7</b> without a PIN or OTP. {seevEnabled ? "SeevCash offers success and decline actions in its sandbox checkout." : ""}</span></div> : null}
           {choosingTickets ? <div className="checkout-tier-groups">
             {admissions.length ? <section aria-labelledby="checkout-admissions">
-              <div className="checkout-group-head"><h2 id="checkout-admissions">Admission</h2>{availableAdmission ? <span>{availableAdmission.remainingAdmissions} available · Up to {maxUnits(availableAdmission)} per order</span> : null}</div>
+              <div className="checkout-group-head"><h2 id="checkout-admissions">Admission</h2></div>
               {admissions.map(renderTier)}
             </section> : null}
             {[
