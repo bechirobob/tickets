@@ -283,6 +283,16 @@ class StandbyBoundaryTests(unittest.TestCase):
         with self.assertRaises(boundary.BoundaryError):
             self.outcome(**(options | dict(head=self.commit('extra RSVP roster changes'))))
 
+    def test_verified_room_host_defers_only_exact_snapshot(self):
+        trusted, snapshot, head = self.canvas_fixture(boundary.VERIFIED_ROOM_HOST_CONTROLS)
+        options = dict(before=trusted, head=head, controls=boundary.VERIFIED_ROOM_HOST_CONTROLS,
+                       base=self.head, base_tree=self.rev_tree(self.head),
+                       snapshot=snapshot, snapshot_tree=self.rev_tree(snapshot))
+        self.assertFalse(self.outcome(**options))
+        self.put('worker/the-room.ts', 'unreviewed code')
+        with self.assertRaises(boundary.BoundaryError):
+            self.outcome(**(options | dict(head=self.commit('extra Verified Room Host changes'))))
+
     def test_room_gestures_defers_only_exact_snapshot(self):
         trusted, snapshot, head = self.canvas_fixture(boundary.ROOM_GESTURES_CONTROLS)
         options = dict(before=trusted, head=head, controls=boundary.ROOM_GESTURES_CONTROLS,
