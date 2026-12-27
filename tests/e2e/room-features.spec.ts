@@ -209,7 +209,7 @@ test("the camera closes safely when permission resolves after dismissal", async 
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("message actions use a glass tray and preserve keyboard focus", async ({ page, eventSlug }, info) => {
+test("message actions use an anchored toolbar and preserve keyboard focus", async ({ page, eventSlug }, info) => {
   await roomFixture(page, eventSlug);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const trigger = page.getByRole("button", { name: "Actions for Kofi's message" });
@@ -221,6 +221,8 @@ test("message actions use a glass tray and preserve keyboard focus", async ({ pa
   await expect(actions).toHaveCSS("border-top-width", "1px");
   await accessible(page);
   await page.screenshot({ path: info.outputPath("room-message-actions.png") });
+  expect((await actions.boundingBox())!.height).toBeLessThanOrEqual(48);
+  await actions.getByRole("button", { name: "Choose a reaction" }).click();
   await expect(actions.getByRole("button", { name: "React 🔥", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(actions.getByRole("button", { name: "React ❤️", exact: true })).toBeFocused();
