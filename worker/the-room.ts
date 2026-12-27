@@ -1,3 +1,5 @@
+import { eligibleHostSql, hostBindings, mentionTargets, opaqueId, resolveMentions, type MentionTarget } from "../lib/room-mention-targets";
+import type { HostRange } from "../lib/room-mentions";
 import { legacyRoomPair } from "../lib/room-host-links";
 import { isLegacyInventory, type OperationRecord } from "./handover-reconciliation";
 import { restoreFrozenRoom, type RoomReturn } from "./room-return";
@@ -13,6 +15,7 @@ import { notifyRoomMessage } from "../lib/notifications";
 type RoomRole = "attendee" | "organizer" | "moderator";
 
 type ConnectionState = {
+  mentionsRequestedAt?: number;
   sessionId: string;
   attendeeId: string;
   displayName: string;
@@ -36,6 +39,7 @@ type RoomMessage = {
   role: RoomRole;
   roomBadge: "VIP" | "Host" | null;
   kind: "message" | "announcement";
+  mentions?: HostRange[];
   content: string;
   parentId: string | null;
   pinned: boolean;
@@ -44,7 +48,7 @@ type RoomMessage = {
   reactions: Array<{ emoji: string; count: number; mine: boolean }>;
 };
 
-type StoredRoomMessage = Omit<RoomMessage, "pinned" | "reactions"> & { pinned: number };
+type StoredRoomMessage = Omit<RoomMessage, "pinned" | "reactions" | "mentions"> & { pinned: number };
 
 type RoomPolicyInput = {
   eventSlug: string;
@@ -150,6 +154,7 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
       if (!messageColumns.some((column) => column.name === "room_badge")) {
         this.ctx.storage.sql.exec("ALTER TABLE messages ADD COLUMN room_badge TEXT");
       }
+      if (!this.writerFrozen) this.ensureMentionColumn();
     });
   }
 
@@ -251,12 +256,22 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
     return this.encryptedHandoverSnapshot();
   }
 
+  private ensureMentionColumn() {
+    const columns = this.ctx.storage.sql.exec<{name:string}>("PRAGMA table_info(messages)").toArray();
+    if (!columns.some(column => column.name === "mention_ranges")) {
+      this.ctx.storage.sql.exec("ALTER TABLE messages ADD COLUMN mention_ranges TEXT");
+    }
+  }
+
   async resumeHandover(transferId: string) {
     requireHandover(this.env); requireTransfer(transferId);
     const admission = await this.env.DB.prepare("SELECT phase,transfer_id FROM _bct_handover_admission WHERE id=1").first<{ phase: string; transfer_id: string }>();
     if (admission?.transfer_id !== transferId || admission?.phase === 'transferred') throw new Error('A completed transfer requires verified reverse import before release.');
     const command = transitionWriterSql(transferId, false);
-    if (this.ctx.storage.sql.exec(command.sql, ...command.params).toArray().length !== 1) throw new Error('Room freeze belongs to another transfer.');
+    this.ctx.storage.transactionSync(() => {
+      if (this.ctx.storage.sql.exec(command.sql, ...command.params).toArray().length !== 1) throw new Error('Room freeze belongs to another transfer.');
+      this.ensureMentionColumn();
+    });
     this.writerFrozen = false;
     const alarm = this.ctx.storage.sql.exec<{ due: number | null }>('SELECT due FROM _bct_handover_alarm WHERE id=1').one().due;
     if (alarm !== null) await this.ctx.storage.setAlarm(alarm);
@@ -365,6 +380,20 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
       return;
     }
 
+    if (input.type === "mention_hosts") {
+      if (readOnly || !state.sessionId || Date.now() - (state.mentionsRequestedAt ?? 0) < 3000) return;
+      state.mentionsRequestedAt = Date.now();
+      socket.serializeAttachment(state);
+      const options = await mentionTargets(this.env.DB,this.eventSlug(),state.attendeeId,state.sessionId);
+      if (!await this.currentRoomIdentity(state.attendeeId,state.sessionId)) {
+        socket.close(4003,"Room access changed");
+        return;
+      }
+      socket.send(JSON.stringify({type:"mention_hosts", hosts: options.map(({name,slug,key}) => ({name,slug,key}))}));
+      return;
+    }
+    let hosts: MentionTarget[] = [];
+    let postId: string | undefined;
     let currentBadge: "VIP" | null = null;
     let verifiedHostName: string | null = null;
     let currentHost: {accountId:string;displayName:string} | null = null;
@@ -381,8 +410,17 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
         socket.send(JSON.stringify({ type: "error", error: "Slow down for a moment before posting again." }));
         return;
       }
-      const access=state.sessionId ? await this.currentRoomIdentity(state.attendeeId,state.sessionId) : null;
+      if (input.type === "message" && state.sessionId && !readOnly) {
+        if (typeof input.clientId === "string" && /^[a-f0-9-]{36}$/i.test(input.clientId)) {
+          postId = await opaqueId(["post",this.eventSlug(),state.attendeeId,input.clientId]);
+          if (Array.isArray(input.mentions) && input.mentions.length > 0 && input.mentions.length <= 8) {
+            hosts = await mentionTargets(this.env.DB,this.eventSlug(),state.attendeeId,state.sessionId);
+          }
+        }
+      }
+      const access=state.sessionId ? await this.currentRoomIdentity(state.attendeeId,state.sessionId,hosts.length>0) : null;
       if (!access) {socket.close(4003,"Room access changed");return;}
+      hosts = hosts.filter(h=>access.bindings.includes(h.binding));
       currentBadge = access.roomBadge === 'VIP' ? 'VIP' : null;
       currentHost = access.hostIdentity;
       verifiedHostName = access.verifiedHostName;
@@ -405,6 +443,9 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
       }
       // Admission, session and host assignment share one fresh database snapshot.
       // No await separates that result and Room persistence.
+      // A retried frame cannot rewrite, resurrect, broadcast or alert twice.
+      if (postId && this.getMessage(postId)) return;
+      const {ranges,recipients} = resolveMentions(content,input.mentions,hosts);
       const previousMessage = this.identityBudgets.get(state.attendeeId)?.lastMessageAt ?? state.lastMessageAt;
       if (state.slowModeSeconds > 0 && now - previousMessage < state.slowModeSeconds * 1000) {
         const wait = Math.ceil((state.slowModeSeconds * 1000 - (now - previousMessage)) / 1000);
@@ -425,7 +466,8 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
         content,
         parentId,
         pinned: false,
-        });
+        ...(ranges.length ? {mentions:ranges} : {}),
+        },postId);
         if (currentHost) {
           firstHostPost = this.ctx.storage.sql.exec(`INSERT OR IGNORE INTO room_host_posts
             (host_account_id,message_id,sender_attendee_id,created_at) VALUES(?,?,?,?)`,
@@ -450,6 +492,7 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
         senderAttendeeId: state.attendeeId,
         senderName: state.displayName,
         content: message.content,
+        mentions: recipients,
       }));
       return;
     }
@@ -780,9 +823,12 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
     return row ? row.roomBadge==='VIP' ? 'VIP' : null : undefined;
   }
 
-  private async currentRoomIdentity(attendeeId: string, sessionId: string | null = null) {
+  private async currentRoomIdentity(attendeeId: string, sessionId: string | null = null, checkTargets=false) {
+    // Validate the precomputed opaque handles in the very same SQL snapshot
+    // as sender admission, with no further awaits before Room persistence.
+    const targets = checkTargets ? `(SELECT json_group_array(binding) FROM (${eligibleHostSql}))` : "NULL";
     const row=await this.env.DB.prepare(`
-      SELECT tier.room_badge AS roomBadge,
+      SELECT tier.room_badge AS roomBadge, ${targets} AS bindings,
         CASE WHEN profile.email_verified_at IS NOT NULL THEN
           (SELECT CASE WHEN COUNT(*)=1 THEN MAX(NULLIF(TRIM(h.name),'')) END
             FROM staff_accounts s
@@ -829,32 +875,33 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
         AND (orders.payment_provider <> 'rsvp' OR EXISTS (SELECT 1 FROM event_registrations r JOIN event_registration_settings rs ON rs.event_slug = r.event_slug WHERE r.order_id = orders.id AND r.status = 'confirmed' AND rs.room_access = 1))
       ORDER BY CASE WHEN tier.room_badge = 'VIP' THEN 1 ELSE 0 END DESC, tier.sort_order DESC
       LIMIT 1
-    `).bind(new Date().toISOString(),legacyRoomPair.account,legacyRoomPair.host,this.env.ROOM_HOST_FIRST_POST_ENABLED ?? '',this.env.ROOM_HOST_FIRST_POST_EVENT_SLUG ?? '',this.env.ROOM_HOST_FIRST_POST_HOST_ACCOUNT_ID ?? '',new Date().toISOString(),attendeeId,this.eventSlug(),sessionId,sessionId,new Date().toISOString())
-      .first<{roomBadge:string|null;verifiedHostName:string|null;hostJson:string|null}>();
-    return row ? {roomBadge:row.roomBadge,verifiedHostName:row.verifiedHostName,hostIdentity:row.hostJson ? JSON.parse(row.hostJson) as {accountId:string;displayName:string} : null} : null;
+    `).bind(...(checkTargets ? hostBindings(this.eventSlug(),attendeeId) : []),new Date().toISOString(),legacyRoomPair.account,legacyRoomPair.host,this.env.ROOM_HOST_FIRST_POST_ENABLED ?? '',this.env.ROOM_HOST_FIRST_POST_EVENT_SLUG ?? '',this.env.ROOM_HOST_FIRST_POST_HOST_ACCOUNT_ID ?? '',new Date().toISOString(),attendeeId,this.eventSlug(),sessionId,sessionId,new Date().toISOString())
+      .first<{bindings:string|null;roomBadge:string|null;verifiedHostName:string|null;hostJson:string|null}>();
+    return row ? {bindings:JSON.parse(row.bindings ?? "[]") as string[],roomBadge:row.roomBadge,verifiedHostName:row.verifiedHostName,hostIdentity:row.hostJson ? JSON.parse(row.hostJson) as {accountId:string;displayName:string} : null} : null;
   }
 
   private insertMessage(input: Omit<RoomMessage, "id" | "sequence" | "createdAt" | "deletedAt" | "reactions">, id: string = crypto.randomUUID()): RoomMessage {
     const createdAt = new Date().toISOString();
     this.recentMessages = null;
     const row = this.ctx.storage.sql.exec<{ sequence: number }>(`
-      INSERT INTO messages (id, attendee_id, display_name, role, room_badge, kind, content, parent_id, pinned, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO messages (id, attendee_id, display_name, role, room_badge, kind, content, parent_id, pinned, created_at, mention_ranges)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING sequence
-    `, id, input.attendeeId, input.displayName, input.role, input.roomBadge, input.kind, input.content, input.parentId, input.pinned ? 1 : 0, createdAt).one();
+    `, id, input.attendeeId, input.displayName, input.role, input.roomBadge, input.kind, input.content, input.parentId, input.pinned ? 1 : 0, createdAt, input.mentions ? JSON.stringify(input.mentions) : null).one();
     return { ...input, id, sequence: row.sequence, createdAt, deletedAt: null, reactions: [] };
   }
 
   private readMessages(viewer: ConnectionState, announcementId = ""): RoomMessage[] {
     // Only shared message content is reused. Authorization, blocks and reactions
     // are evaluated for each connection; every message mutation invalidates this.
-    const rows = (!announcementId && this.recentMessages) || this.ctx.storage.sql.exec<StoredRoomMessage>(`
+    const rows = (!announcementId && this.recentMessages) || this.ctx.storage.sql.exec<StoredRoomMessage & { ranges:string|null }>(`
       SELECT id, sequence, attendee_id AS attendeeId, display_name AS displayName, role, room_badge AS roomBadge, kind,
-             content, parent_id AS parentId, pinned, created_at AS createdAt, deleted_at AS deletedAt
+             content, parent_id AS parentId, pinned, created_at AS createdAt, deleted_at AS deletedAt, mention_ranges AS ranges
       FROM messages WHERE sequence IN (SELECT sequence FROM messages ORDER BY sequence DESC LIMIT 100)
         OR (id = ? AND (kind = 'announcement' OR (kind = 'message' AND role = 'organizer')) AND deleted_at IS NULL)
       ORDER BY sequence DESC
-    `, announcementId).toArray().reverse();
+    `, announcementId).toArray().reverse().map(({ranges,...row}) =>
+      ranges && !row.deletedAt ? {...row, mentions:JSON.parse(ranges) as HostRange[]} : row);
     if (!announcementId) this.recentMessages = rows;
     const visible = rows.filter((row) => !viewer.blockedAttendeeIds.includes(row.attendeeId));
     const reactionsByMessage = new Map<string, Array<{ emoji: string; count: number; mine: number }>>();

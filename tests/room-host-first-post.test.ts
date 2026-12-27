@@ -1,3 +1,7 @@
+import { editMarks } from '../lib/room-mentions';
+import { generateVAPIDKeys } from 'web-push-neo';
+import { mentionTargets } from '../lib/room-mention-targets';
+import { notifyRoomMessage } from '../lib/notifications';
 import { submitHostApplication, validateHostInput, confirmHostApplication, reviewHostApplication, processPendingHostAccess } from '../lib/host-applications';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -418,13 +422,17 @@ describe('normal chat first-host trigger',()=>{
    const identity=()=>runInDurableObject(chat.room,async instance=>instance['currentRoomIdentity'](f.host));
    expect(await identity()).toMatchObject({verifiedHostName:'Kofi Bills'});
    const cookie=await ownerCookie();
+   const suggestions=()=>mentionTargets(env.DB,f.slug,f.guest,f.guest);
+   expect(await suggestions()).toEqual([]);
    const pair=(await choices(cookie)).available.find(p=>p.accountId===f.account)!;
    expect(pair.hostId).toBe('host:kofi-bills');
    expect((await updateLink(cookie,pair)).status).toBe(200);
    expect(await identity()).toMatchObject({verifiedHostName:'Kofi Bills'});
+   expect(await suggestions()).toMatchObject([{name:'Kofi Bills',slug:'kofi-bills'}]);
    const binding=(await choices(cookie)).current.find(p=>p.accountId===f.account)!;
    expect((await updateLink(cookie,binding,'revoke')).status).toBe(200);
    expect(await identity()).toMatchObject({verifiedHostName:'Kofi Bills'});
+   expect(await suggestions()).toEqual([]);
    // A conflicting account binding must never be masked by the legacy display.
    await env.DB.prepare(`INSERT INTO host_applications(id,email,brand_name,contact_name,phone,social_url,status,email_verified_at,policy_versions,accepted_at,account_id,host_id,created_at,updated_at)
     VALUES(?,?,'Fixture','Private','','','approved',?,'{}',?,?,'host:kofi-bills',?,?)`).bind(f.id,f.guest+'@example.com',f.now,f.now,other.account,f.now,f.now).run();
@@ -698,4 +706,119 @@ it.each([undefined,'unknown-provider',null])('preserves legacy provider fallback
  await deliverFirstHostEmail(enabled(f,{EMAIL_FROM:'BeCore Tickets <tickets@becoreops.com>',TRANSACTIONAL_EMAIL_PROVIDER:'vps',VPS_EMAIL_SIGNING_KEY:'a'.repeat(64),RESEND_API_KEY:'fixture'}),emailId(f));
  if(provider===undefined){expect(fetcher).toHaveBeenCalledTimes(1);expect(fetcher.mock.calls[0][0]).toBe('https://api.resend.com/emails');}
  else{expect(fetcher).not.toHaveBeenCalled();expect(await env.DB.prepare('SELECT status,attempt_count AS attempts FROM delivery_events WHERE id=?').bind(emailId(f)).first()).toEqual({status:'queued',attempts:0});}
+});
+
+describe('Room Host mentions',()=>{
+ it('keeps the original selected handle when an identical plain handle is pasted before it',()=>{
+  const marks=[{start:3,key:'selection',slug:'kofi-bills'}];
+  const before='Hi @kofi-bills ',after='Hi @kofi-bills @kofi-bills ';
+  const shifted=editMarks(before,after,marks,15);
+  expect(shifted).toEqual([{...marks[0],start:15}]);
+  expect(editMarks(after,before,shifted,15)).toEqual([]);
+  expect(editMarks(after,before,shifted,3)).toEqual(marks);
+ });
+ async function linked() {
+  const f=await fixture(),cookie=await ownerCookie(),id='artist-'+f.id;
+  await env.DB.prepare("INSERT INTO hosts(id,slug,name,bio,verification_status,created_at,updated_at) VALUES(?,?,'D’Ána & Friends <Live>','','verified',?,?)").bind(id,id,f.now,f.now).run();
+  await env.DB.prepare("INSERT INTO event_hosts(event_slug,host_id,role,is_primary,created_at) VALUES(?,?,'Host',1,?)").bind(f.slug,id,f.now).run();
+  const pair=(await choices(cookie)).available.find(p=>p.accountId===f.account)!;
+  expect((await updateLink(cookie,pair)).status).toBe(200);
+  const [target]=await mentionTargets(env.DB,f.slug,f.guest,f.guest);
+  return {f,id,target,cookie};
+ }
+ it('accepts only bound selections, deduplicates repeated frames and restores safe ranges in history',async()=>{
+  const {f,id,target,cookie}=await linked();
+  const c=await connectHost(f,false,f.guest);
+  const content='Hi @'+id+'!';
+  const send=(key:string,clientId=crypto.randomUUID())=>c.socket.send(JSON.stringify({type:'message',clientId,content,mentions:[{start:3,key}]}));
+  const posts=()=>c.messages.filter(m=>m.type==='message').map(m=>m.message);
+  try{
+   c.socket.send(JSON.stringify({type:'mention_hosts'}));
+   await expect.poll(()=>c.messages.find(m=>m.type==='mention_hosts')).toEqual({type:'mention_hosts',hosts:[{name:target.name,slug:id,key:target.key}]});
+   const clientId=crypto.randomUUID();
+   send(target.key,clientId);send(target.key,clientId);
+   await expect.poll(posts).toMatchObject([{content,mentions:[{start:3,slug:id}]}]);
+   const again=await connectHost(f,false,f.guest);
+   try{
+    expect(again.messages[0]).toMatchObject({messages:[{content,mentions:[{start:3,slug:id}]}]});
+    expect(JSON.stringify(again.messages[0])).not.toContain(target.key);
+   }finally{again.socket.close(1000);}
+   send('forged');
+   await expect.poll(posts).toHaveLength(2);
+   expect(posts()[1]).not.toHaveProperty('mentions');
+   const binding=(await choices(cookie)).current.find(p=>p.accountId===f.account)!;
+   expect((await updateLink(cookie,binding,'revoke')).status).toBe(200);
+   send(target.key);
+   await expect.poll(posts).toHaveLength(3);
+   expect(posts()[2]).not.toHaveProperty('mentions');
+   await env.DB.prepare("UPDATE attendee_sessions SET revoked_at=? WHERE id=?").bind(f.now,f.guest).run();
+   send(target.key);
+   await expect.poll(()=>c.socket.readyState).not.toBe(WebSocket.OPEN);
+   expect(posts()).toHaveLength(3);
+  }finally{c.socket.close(1000);}
+ });
+ it('keeps the existing audience, personalizes only an opted-in device owner and throttles repeated mentions',async()=>{
+  const {f,target}=await linked();
+  await subscribe(f,{attendee:f.host});
+  const input={eventSlug:f.slug,messageId:crypto.randomUUID(),senderAttendeeId:f.guest,senderName:'Test',content:'@'+target.slug,mentions:[target,target]};
+  const notify=(messageId:string)=>notifyRoomMessage(env,{...input,messageId});
+  const notices=async()=>(await env.DB.prepare('SELECT attendee_id AS who,title FROM attendee_notifications WHERE event_slug=? ORDER BY rowid').bind(f.slug).all()).results;
+  await notify('one-'+f.id);await notify('one-'+f.id);await notify('two-'+f.id);
+  const expected=[{who:f.host,title:'You were mentioned in The Room'},{who:f.host,title:'Test is in The Room'}];
+  expect(await notices()).toEqual(expected);
+  await env.DB.prepare('INSERT INTO notification_preferences(attendee_id,event_slug,room_messages,host_updates,muted_until,updated_at) VALUES(?,?,1,1,?,?)').bind(f.host,f.slug,f.future,f.now).run();
+  await notify('three-'+f.id);
+  await env.DB.prepare('UPDATE notification_preferences SET muted_until=NULL,room_messages=0 WHERE attendee_id=?').bind(f.host).run();
+  await notify('four-'+f.id);
+  expect(await notices()).toEqual(expected);
+ });
+ it('dispatches to one eligible device only and respects device revocation',async()=>{
+  const {f,target}=await linked();
+  const endpoint='https://fcm.googleapis.com/fcm/send/fixture-'+f.id;
+  const transport=vi.spyOn(globalThis,'fetch').mockResolvedValue(new Response(null,{status:201}));
+  const keys=await generateVAPIDKeys(),device=await generateVAPIDKeys();
+  const isolated={...env,VAPID_PUBLIC_KEY:keys.publicKey,VAPID_PRIVATE_KEY:keys.privateKey,VAPID_SUBJECT:'mailto:test@example.com'};
+  const send=(messageId:string)=>notifyRoomMessage(isolated,{eventSlug:f.slug,messageId,senderAttendeeId:f.guest,
+    senderName:'Guest',content:'@'+target.slug,mentions:[target,target]});
+  await subscribe(f,{attendee:f.host});
+  await env.DB.prepare('UPDATE push_subscriptions SET endpoint=?,p256dh=?,auth=? WHERE attendee_id=?').bind(endpoint,device.publicKey,'AAAAAAAAAAAAAAAAAAAAAA',f.host).run();
+  const first=crypto.randomUUID();
+  await send(first);await send(first);
+  expect(transport).toHaveBeenCalledTimes(1);
+  expect(transport.mock.calls[0][0]).toBe(endpoint);
+  await env.DB.prepare('UPDATE push_subscriptions SET revoked_at=? WHERE attendee_id=?').bind(f.now,f.host).run();
+  await send(crypto.randomUUID());
+  expect(transport).toHaveBeenCalledTimes(1);
+ });
+ it('rechecks selection in the sender snapshot and preserves an ordinary alert after the host unlinks',async()=>{
+  const {f,target,cookie}=await linked();
+  await subscribe(f,{attendee:f.host});
+  const room=env.THE_ROOM.getByName(f.slug);
+  const snapshot=()=>runInDurableObject(room,async instance=>instance['currentRoomIdentity'](f.guest,f.guest,true));
+  const chat=await connectHost(f,false,f.guest);
+  try {
+   expect((await snapshot())?.bindings).toContain(target.binding);
+   const binding=(await choices(cookie)).current.find(p=>p.accountId===f.account)!;
+   expect((await updateLink(cookie,binding,'revoke')).status).toBe(200);
+   expect((await snapshot())?.bindings).toEqual([]);
+   const messageId=crypto.randomUUID();
+   await notifyRoomMessage(env,{eventSlug:f.slug,messageId,senderAttendeeId:f.guest,senderName:'Guest',
+     content:'@'+target.slug,mentions:[target]});
+   expect((await env.DB.prepare('SELECT title FROM attendee_notifications WHERE source_id=?').bind(messageId).all()).results)
+     .toEqual([{title:'Guest is in The Room'}]);
+  } finally {chat.socket.close(1000);}
+ });
+ it('rejects cross-event keys, renames, missing assignments and revoked admission',async()=>{
+  const {f,id,target}=await linked(),other=await fixture();
+  const list=()=>mentionTargets(env.DB,f.slug,f.guest,f.guest);
+  expect(await mentionTargets(env.DB,other.slug,other.guest,other.guest)).toEqual([]);
+  expect((await mentionTargets(env.DB,f.slug,f.guest,other.guest))[0].key).not.toBe(target.key);
+  await env.DB.prepare("UPDATE hosts SET name='Renamed host' WHERE id=?").bind(id).run();
+  expect((await list())[0].key).not.toBe(target.key);
+  await env.DB.prepare("UPDATE ticket_assignments SET status='revoked' WHERE attendee_id=?").bind(f.host).run();
+  expect(await list()).toEqual([]);
+  await env.DB.prepare("UPDATE ticket_assignments SET status='active' WHERE attendee_id=?").bind(f.host).run();
+  await env.DB.prepare('DELETE FROM staff_event_assignments WHERE account_id=?').bind(f.account).run();
+  expect(await list()).toEqual([]);
+ });
 });

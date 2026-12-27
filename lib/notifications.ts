@@ -1,3 +1,4 @@
+import { eligibleHosts, eligibleHostSql, hostBindings, type MentionTarget } from "./room-mention-targets";
 import { generateRequestDetails, type PushSubscription } from "web-push-neo";
 import { validPushEndpoint } from './push-subscription';
 
@@ -99,11 +100,12 @@ export async function notifyRoomMessage(env: Cloudflare.Env, input: {
   senderName: string;
   content: string;
   announcement?: boolean;
+  mentions?: MentionTarget[];
 }): Promise<void> {
   if (input.announcement) { await queueHostAnnouncement(env, input); return; }
   const now = new Date().toISOString();
   const preferenceColumn = "room_messages";
-  const rows = await env.DB.prepare(`
+  const audience = `
     SELECT DISTINCT assignment.attendee_id AS attendeeId,
            subscription.id AS subscriptionId, subscription.endpoint,
            subscription.p256dh, subscription.auth
@@ -131,19 +133,61 @@ export async function notifyRoomMessage(env: Cloudflare.Env, input: {
       )
       AND COALESCE(preference.${preferenceColumn}, 1) = 1
       AND (preference.muted_until IS NULL OR preference.muted_until <= ?)
-    LIMIT 2500
-  `).bind(input.eventSlug, input.senderAttendeeId, input.senderAttendeeId, now).all<PushRow>();
+  `;
+  const bindings = () => [input.eventSlug,input.senderAttendeeId,input.senderAttendeeId,new Date().toISOString()];
+  const rows = await env.DB.prepare(audience + " LIMIT 2500").bind(...bindings()).all<PushRow>();
   if (!rows.results.length) return;
   const body = input.content.length > 110 ? `${input.content.slice(0, 107)}…` : input.content;
-  await persistAndPush(env, rows.results, {
-    eventSlug: input.eventSlug,
-    kind: input.announcement ? "host_update" : "room_message",
-    title: input.announcement ? "The Host has spoken" : `${input.senderName} is in The Room`,
-    body,
+  const payload: NotificationPayload = {
+    eventSlug: input.eventSlug, kind: "room_message",
+    title: `${input.senderName} is in The Room`, body,
     url: `/room/${encodeURIComponent(input.eventSlug)}?from=notification`,
-    sourceId: input.messageId,
-    tag: `room-${input.eventSlug}`,
-  });
+    sourceId: input.messageId, tag: `room-${input.eventSlug}`,
+  };
+  // Specialize an existing opted-in delivery. Never expand the Room audience
+  // or issue a second notification, even when the same host is tagged twice.
+  const targets = new Map(input.mentions?.map(h => [h.attendeeId,h]));
+  const ordinary = rows.results.filter(row => !targets.has(row.attendeeId));
+  await Promise.all([
+    persistAndPush(env, ordinary, payload),
+    ...Array.from(targets.values(), async host => {
+      const devices = rows.results.filter(row => row.attendeeId === host.attendeeId);
+      if (!devices.length) return;
+      if (!devices.some(row => row.subscriptionId)) return persistAndPush(env, devices, payload);
+      const stillLinked = async () => (await eligibleHosts(env.DB,input.eventSlug,input.senderAttendeeId))
+        .results.some(row => row.binding === host.binding && row.attendeeId === host.attendeeId);
+      const allowed = async (device:PushRow) => Boolean(await env.DB.prepare(
+        audience + " AND assignment.attendee_id=? AND subscription.id=? AND subscription.endpoint=? LIMIT 1"
+      ).bind(...bindings(),host.attendeeId,device.subscriptionId,device.endpoint).first());
+      const directed = "You were mentioned in The Room";
+      // A single atomic claim per recipient and source. Within one minute the
+      // usual Room alert applies instead of another directed alert.
+      const claim = await env.DB.prepare(`
+        INSERT OR IGNORE INTO attendee_notifications(id,attendee_id,event_slug,kind,title,body,url,source_id,created_at)
+        SELECT ?,?,?,'room_message',CASE WHEN NOT EXISTS (
+          SELECT 1 FROM (${eligibleHostSql}) WHERE binding=?
+        ) OR EXISTS (
+          SELECT 1 FROM attendee_notifications WHERE attendee_id=? AND event_slug=? AND kind='room_message'
+            AND title=? AND created_at>?
+        ) THEN ? ELSE ? END,?,?,?,?
+        WHERE EXISTS (${audience} AND assignment.attendee_id=?)
+        RETURNING title
+      `).bind(crypto.randomUUID(),host.attendeeId,input.eventSlug,...hostBindings(input.eventSlug,input.senderAttendeeId),
+        host.binding,host.attendeeId,input.eventSlug,directed,new Date(Date.now()-60000).toISOString(),
+        payload.title.slice(0,120),directed,body,payload.url,input.messageId,now,...bindings(),host.attendeeId).first<{title:string}>();
+      if (!claim) return;
+      for (const device of devices) {
+        // If only the binding changed during encryption, re-encrypt the
+        // ordinary alert. Never retry an attempted transport.
+        let stale = false;
+        await deliverPush(env,device,{...payload,title:claim.title},async () => {
+          stale = claim.title === directed && !await stillLinked();
+          return !stale && await allowed(device);
+        });
+        if (stale) await deliverPush(env,device,payload,()=>allowed(device));
+      }
+    }),
+  ]);
 }
 
 export async function notifyAttendee(env: Cloudflare.Env, attendeeId: string, payload: NotificationPayload): Promise<void> {
