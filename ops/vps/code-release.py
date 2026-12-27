@@ -6015,6 +6015,53 @@ ROOM_KEYBOARD_APP = frozenset({
 })
 ROOM_KEYBOARD_PATHS = ROOM_KEYBOARD_APP | ROOM_KEYBOARD_CONTROLS
 
+OWNER_HOST_LINK_PATH = 'drizzle/0079_room_host_links.sql'
+OWNER_HOST_LINK_MIGRATIONS = {OWNER_HOST_LINK_PATH: {
+    'blob': '8f84ffb30877b5f2f3ce82993d6bf5d86d00c62c',
+    'sha256': '81a9589bb69663d8ab6a654cfa70caef51b5ec63dcc4da14736bdd8715c26282',
+    'schemaSha256': '2b16aa6e970ea698a85eb296e7eeca54a9d17acfa191bcc7acab8d99d1da26c0',
+    'tables': ['room_host_links'],
+}}
+OWNER_HOST_LINK_BASE = '7228f93402a661db464d8670fda7889381243c4b'
+OWNER_HOST_LINK_BASE_TREE = '8cbe17d4a1f03726e94acc4fe589d48c6c8a1fcd'
+OWNER_HOST_LINK_SNAPSHOT = '16ad7cdf9937f4b20a3ce894919923141adf072e'
+OWNER_HOST_LINK_TREE = '9b9c995eb169389fd84e416128aedab21dc5db50'
+OWNER_HOST_LINK_CONTROLS = RSVP_ROSTER_CONTROLS
+OWNER_HOST_LINK_BRANCH = 'feat/owner-host-link-20261227'
+OWNER_HOST_LINK_APP = frozenset({
+    'app/admin/hosts/host-applications.tsx',
+    'app/admin/hosts/room-host-links.tsx',
+    'app/api/admin/room-host-links/route.ts',
+    'drizzle/0079_room_host_links.sql',
+    'lib/host-applications.ts',
+    'lib/room-host-links.ts',
+    'scripts/prepare-operations-browser-fixture.mjs',
+    'tests/e2e/operations.spec.ts',
+    'tests/room-host-first-post.test.ts',
+    'worker/the-room.ts',
+})
+OWNER_HOST_LINK_PATHS = OWNER_HOST_LINK_APP | OWNER_HOST_LINK_CONTROLS
+
+
+def verify_owner_host_link_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', OWNER_HOST_LINK_BASE + '^{tree}') == OWNER_HOST_LINK_BASE_TREE
+            and git('rev-parse', OWNER_HOST_LINK_SNAPSHOT + '^{tree}') == OWNER_HOST_LINK_TREE
+            and git('rev-list', '--parents', '-n', '1', OWNER_HOST_LINK_SNAPSHOT).split() ==
+                [OWNER_HOST_LINK_SNAPSHOT, OWNER_HOST_LINK_BASE],
+            'Owner host link snapshot differs from exact review.')
+    for base, head, paths in ((OWNER_HOST_LINK_BASE, trusted, OWNER_HOST_LINK_CONTROLS),
+                              (OWNER_HOST_LINK_BASE, OWNER_HOST_LINK_SNAPSHOT, OWNER_HOST_LINK_APP),
+                              (OWNER_HOST_LINK_SNAPSHOT, source, OWNER_HOST_LINK_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'Owner host link scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(OWNER_HOST_LINK_CONTROLS))
+            and sorted(changed) == sorted(OWNER_HOST_LINK_PATHS)
+            and migration_plan(changed) == migration_plan(OWNER_HOST_LINK_MIGRATIONS),
+            'Owner host link requires exactly the reviewed application and controls, without migrations.')
+
 
 def verify_room_keyboard_source(source, changed):
     verify_trusted_operator(source)
@@ -6221,6 +6268,10 @@ def verify_december_source(source, changed):
 
 
 def verify_december_browser(expected, lane, *, parallel):
+    if expected == OWNER_HOST_LINK_BASE or lane.get('head_branch') == OWNER_HOST_LINK_BRANCH:
+        require(expected == OWNER_HOST_LINK_BASE and lane.get('head_branch') == OWNER_HOST_LINK_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'Owner host link requires its exact manual parallel verification.')
     if expected == ROOM_KEYBOARD_BASE or lane.get('head_branch') == ROOM_KEYBOARD_BRANCH:
         require(expected == ROOM_KEYBOARD_BASE and lane.get('head_branch') == ROOM_KEYBOARD_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -6308,6 +6359,14 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
                 and proof['dependencyAudit'].get('npmExitCode') == 0,
                 'Staff and hosts require exact source, ordered migrations, clean audit and unchanged configuration.')
         return
+    if expected == OWNER_HOST_LINK_BASE or OWNER_HOST_LINK_MIGRATIONS.keys() & set(proof.get('changedFiles', [])):
+        require(expected == OWNER_HOST_LINK_BASE and sorted(proof['changedFiles']) == sorted(OWNER_HOST_LINK_PATHS)
+                and proof.get('migrations') == migration_plan(OWNER_HOST_LINK_MIGRATIONS)
+                and not enable_crypto and not enable_first_host and not recover_prepared
+                and proof.get('dependencyAudit', {}).get('status') == 'clean'
+                and proof['dependencyAudit'].get('npmExitCode') == 0,
+                'Owner host link requires exact source, migration, clean audit and unchanged configuration.')
+        return
     if expected == ROOM_KEYBOARD_BASE:
         require(sorted(proof['changedFiles']) == sorted(ROOM_KEYBOARD_PATHS)
                 and not migration_plan(proof['changedFiles']), 'Room keyboard file inventory differs.')
@@ -6378,6 +6437,11 @@ def vetted_changes(expected, source, *, guest_list=False):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if expected == OWNER_HOST_LINK_BASE:
+        verify_owner_host_link_source(source, changed)
+        return changed
+    require(not OWNER_HOST_LINK_MIGRATIONS.keys() & set(changed),
+            'Owner host links require the exact reviewed release.')
     if expected == ROOM_KEYBOARD_BASE:
         verify_room_keyboard_source(source, changed)
         return changed
@@ -6768,7 +6832,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH, ROOM_OPTIN_BRANCH, REGISTRATION_REPEAT_BRANCH, ROOM_GESTURES_BRANCH, VERIFIED_ROOM_HOST_BRANCH, ROOM_KEYBOARD_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH, ROOM_OPTIN_BRANCH, REGISTRATION_REPEAT_BRANCH, ROOM_GESTURES_BRANCH, VERIFIED_ROOM_HOST_BRANCH, ROOM_KEYBOARD_BRANCH, OWNER_HOST_LINK_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
@@ -7327,7 +7391,7 @@ def additive_statements(raw, specification):
 
 
 def migration_plan(changes):
-    definitions = REVIEWED_MIGRATIONS | TABLE_PAYMENT_MIGRATIONS | STAFF_HOST_MIGRATIONS | OPENING_RSVP_MIGRATIONS
+    definitions = REVIEWED_MIGRATIONS | TABLE_PAYMENT_MIGRATIONS | STAFF_HOST_MIGRATIONS | OPENING_RSVP_MIGRATIONS | OWNER_HOST_LINK_MIGRATIONS
     return [dict(path=name, **copy.deepcopy(definitions[name]))
             for name in sorted(set(changes) & definitions.keys())]
 
@@ -7379,6 +7443,20 @@ def reviewed_table_payment_migration(raw, specification):
 
 
 def reviewed_migration(raw, specification):
+    if specification.get("path") == OWNER_HOST_LINK_PATH:
+        expected = dict(path=OWNER_HOST_LINK_PATH, **OWNER_HOST_LINK_MIGRATIONS[OWNER_HOST_LINK_PATH])
+        require(specification == expected and hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() == expected["blob"],
+                "Owner host link migration differs from exact reviewed bytes.")
+        statements, _ = additive_statements(raw, specification)
+        # Only this new VPS table receives the canonical handover guards.
+        for operation in ("insert", "update", "delete"):
+            statements.append(f'''CREATE TRIGGER "_bct_guard_room_host_links_{operation}" BEFORE {operation.upper()} ON "room_host_links" WHEN (SELECT frozen FROM _bct_handover_state WHERE id=1)=1 BEGIN SELECT RAISE(ABORT,'Source writer is paused for verified handover'); END''')
+        with closing(sqlite3.connect(":memory:")) as temporary:
+            for statement in statements:
+                temporary.execute(statement)
+            rows = schema_rows(temporary)
+        require(schema_digest(rows) == '76e505e8175af833c7cec03ae27c707f555a34044aee45d5bfc6e48d528568b9', "Unexpected guarded Room host link schema.")
+        return statements, rows
     if specification.get("path") in TABLE_PAYMENT_MIGRATIONS:
         return reviewed_table_payment_migration(raw, specification)
     if specification.get("path") in INSTALLMENT_MIGRATIONS:
@@ -7874,6 +7952,8 @@ def migrate_database(database, staging, migrations):
             require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
                     and info.st_uid == os.geteuid() and not stat.S_IMODE(info.st_mode) & 0o077,
                     "Unsafe live database sidecar.")
+    owner_links = any(spec.get("path") == OWNER_HOST_LINK_PATH for spec, _ in migrations)
+    require(not owner_links or len(migrations) == 1, "Owner host link migration must be isolated.")
     reviewed, additions, corrections, transitions = [], [], [], []
     host_brand = None
     table_payment_prerequisites = {}
@@ -7928,6 +8008,10 @@ def migrate_database(database, staging, migrations):
         write_json(staging / "result.json", {"phase": "backed-up", "backupSha256": digest_file(backup)})
         connection.execute("BEGIN IMMEDIATE")
         before = schema_rows(connection)
+        if owner_links:
+            writer = workspace_writer_state(connection, "hosts")
+            require(all(row[1] in names for row in before if row[2] == "room_host_links"),
+                    "Unreviewed Room host link object.")
         if table_payment_prerequisites:
             tables = {name: sql for kind, name, _, sql in before if kind == "table"}
             for name, digest in table_payment_prerequisites.items():
@@ -7949,6 +8033,9 @@ def migrate_database(database, staging, migrations):
         transitioned = [apply_workspace_schema(connection, specification, statements)
                         for specification, statements in transitions]
         brand_result = apply_host_brand_identity(connection, *host_brand) if host_brand else None
+        if owner_links:
+            require(workspace_writer_state(connection, "room_host_links") == writer,
+                    "Room host link handover state changed.")
         after = schema_rows(connection)
         transition_names = {name for specification, _ in transitions for name in specification["objects"]}
         if host_brand:
