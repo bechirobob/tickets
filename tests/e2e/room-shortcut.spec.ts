@@ -203,7 +203,7 @@ test('an expired read boundary requires fresh access and a new socket snapshot b
     window.fetch = function (this: unknown, ...args) {
       const input = args[0] instanceof Request ? args[0].url : String(args[0]);
       if (new URL(input, location.href).pathname === readPath) {
-        readViews.push(document.querySelector('.room-header__activity [aria-label$=" people online"]')?.getAttribute('aria-label') ?? null);
+        readViews.push(document.querySelector('.night-print h1')?.textContent ?? null);
       }
       return fetch.apply(this, args);
     };
@@ -246,8 +246,8 @@ test('an expired read boundary requires fresh access and a new socket snapshot b
   });
   await page.routeWebSocket(/\/api\/room\/socket/u, socket => {
     connections++;
-    const online = recovering ? 2 : 1;
-    const send = () => socket.send(JSON.stringify({ type: 'snapshot', room, messages: [], online }));
+    const eventTitle = recovering ? 'Fresh night' : 'First night';
+    const send = () => socket.send(JSON.stringify({ type: 'snapshot', room: { ...room, eventTitle }, messages: [], online: 9 }));
     if (!recovering) send(); else freshSnapshot = send;
   });
   await page.goto(`/room/${eventSlug}`);
@@ -260,7 +260,8 @@ test('an expired read boundary requires fresh access and a new socket snapshot b
   freshSnapshot!(); await expect.poll(() => marks).toBe(2);
   expect(access).toBe(initialAccess + 1); expect(connections).toBe(initialConnections + 1);
   // Observe the rendered snapshot at fetch invocation, not delayed route delivery.
-  expect(await page.evaluate(() => (window as Window & { roomReadViews?: (string | null)[] }).roomReadViews)).toEqual(['1 people online', '2 people online']);
+  expect(await page.evaluate(() => (window as Window & { roomReadViews?: (string | null)[] }).roomReadViews)).toEqual(['First night', 'Fresh night']);
+  await expect(page.locator('[aria-label$=" people online"]')).toHaveCount(0);
 });
 
 test('top-only Room and notification panels stay clear of the header and dock and replace the menu', async ({ page, eventSlug }, info) => {
