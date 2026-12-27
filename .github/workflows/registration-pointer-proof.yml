@@ -41,8 +41,11 @@ jobs:
           JS
           node "$RUNNER_TEMP/check.mjs"
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - name: Observe original double click and independent single tap with mocked submissions
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Check original recovery navigation without retries
+        run: npx playwright test tests/e2e/guest-clarity.spec.ts:7 --project mobile-webkit --workers=1 --retries=0 --trace=on --reporter=list --output=test-results-recovery
+      - name: Measure registration scroll anchoring in isolated browser CSS
+        if: always()
         run: |
           set -euo pipefail
           git diff --exit-code HEAD
@@ -50,6 +53,7 @@ jobs:
           cat > instrument.cjs <<'JS'
           const fs=require("fs"),src=fs.readFileSync('tests/e2e/guest-clarity.spec.ts','utf8')
           const instrument=`
+          await page.addInitScript(()=>{document.addEventListener('DOMContentLoaded',()=>{const style=document.createElement('style');style.textContent='html:has(.registration-form){overflow-anchor:none}';document.head.append(style)})})
           page.on('console',m=>{if(m.text().startsWith('RSVP_TRACK'))console.log(m.text())})
           await page.addInitScript(()=>{
             const fmt=(x:any)=>x?.tagName+':'+String(x?.className).slice(0,65)
@@ -96,8 +100,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: pointer-5e54e1d-observed
+          name: pointer-5e54e1d-anchor
           path: |
             test-results
+            test-results-recovery
           retention-days: 14
           if-no-files-found: error
