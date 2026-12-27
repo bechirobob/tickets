@@ -20,6 +20,12 @@ INSERT OR REPLACE INTO staff_accounts(id,normalized_email,display_name,role,pass
 VALUES('vip-browser-host','vip-browser-host@example.com','VIP Fixture Host','organizer','test','test',1,0,'active','${stamp}','${stamp}','fixture','${stamp}');
 INSERT OR REPLACE INTO staff_sessions(id,account_id,token_hash,expires_at,created_at,last_seen_at) VALUES('vip-browser-host-session','vip-browser-host','${digest(vipOrganizerToken)}','${new Date(Date.now()+3600000).toISOString()}','${stamp}','${stamp}');
 INSERT OR REPLACE INTO staff_event_assignments(account_id,event_slug,assigned_by,assigned_at) VALUES('vip-browser-host','vip-table-browser','operations-audit','${stamp}');
+INSERT OR REPLACE INTO attendee_profiles(id,normalized_email,display_name,status,email_verified_at,created_at,updated_at)
+VALUES('room-link-browser','vip-browser-host@example.com','Verified fixture','active','${stamp}','${stamp}','${stamp}');
+INSERT OR REPLACE INTO hosts(id,slug,name,bio,verification_status,created_at,updated_at)
+VALUES('host:room-link-fixture','room-link-fixture','Room Link Fixture','','verified','${stamp}','${stamp}');
+INSERT OR REPLACE INTO event_hosts(event_slug,host_id,role,is_primary,created_at)
+VALUES('vip-table-browser','host:room-link-fixture','Host',0,'${stamp}');
 DELETE FROM host_applications WHERE id='host-onboarding-fixture';
 INSERT INTO host_applications(id,email,brand_name,contact_name,phone,social_url,about,status,email_verified_at,policy_versions,accepted_at,created_at,updated_at)
 VALUES('host-onboarding-fixture','host-onboarding-fixture@example.com','Host onboarding fixture','Host fixture','233240000000','https://example.com','Local test only','pending','${stamp}','[]','${stamp}','${stamp}','${stamp}');

@@ -2,7 +2,9 @@ import { submitHostApplication, validateHostInput, confirmHostApplication, revie
 import { env, runInDurableObject } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hashToken } from '../lib/attendee-auth';
-import { createStaffSession } from '../lib/admin-session';
+import { GET as listLinks, POST as saveLink } from '../app/api/admin/room-host-links/route';
+import type { RoomHostChoices, RoomHostPair } from '../lib/room-host-links';
+import { adminCookieHeader, createStaffSession } from '../lib/admin-session';
 import { GET as ownerDeliveryRead } from '../app/api/admin/host-pass/route';
 import { firstHostDeliveryIssues, deliverFirstHostEmail, queueFirstHostPost, readCurrentRoomHost, retryFirstHostEmails, type FirstHostPost } from '../lib/room-host-first-post';
 import { GET as inbox } from '../app/api/customer/notifications/route';
@@ -298,6 +300,89 @@ async function connectHost(f:Awaited<ReturnType<typeof fixture>>,active=true,att
  return {room,socket,messages};
 }
 
+async function ownerCookie(){
+ const account=await fixture();
+ await env.DB.prepare("UPDATE staff_accounts SET role='owner' WHERE id=?").bind(account.account).run();
+ return adminCookieHeader(await createStaffSession(env.DB,{id:account.account}));
+}
+function roomLinkRequest(cookie:string,body?:object,origin='https://tickets.becoreops.com'){
+ return new Request('https://tickets.becoreops.com/api/admin/room-host-links',{
+  method:body?'POST':'GET',headers:{cookie,origin,'content-type':'application/json'},body:body?JSON.stringify(body):undefined,
+ });
+}
+async function choices(cookie:string){
+ const response=await listLinks(roomLinkRequest(cookie));
+ expect(response.status).toBe(200);
+ return await response.json() as RoomHostChoices;
+}
+function updateLink(cookie:string,pair:RoomHostPair,action='link'){
+ return saveLink(roomLinkRequest(cookie,{pair,action,confirmed:true}));
+}
+
+describe('owner-managed Room identity',()=>{
+ it('checks the owner, exact pair, current assignment, uniqueness and stale revocation atomically',async()=>{
+  const f=await fixture(),cookie=await ownerCookie(),hostId='host-'+f.id;
+  const staff=adminCookieHeader(await createStaffSession(env.DB,{id:f.account}));
+  const sql=(statement:string,...args:string[])=>env.DB.prepare(statement).bind(...args).run();
+  await sql("INSERT INTO hosts(id,slug,name,bio,verification_status,created_at,updated_at) VALUES(?,?,'Verified artist','','verified',?,?)",hostId,hostId,f.now,f.now);
+  await sql("INSERT INTO event_hosts(event_slug,host_id,role,is_primary,created_at) VALUES(?,?,'Host',1,?)",f.slug,hostId,f.now);
+  const pair=(await choices(cookie)).available.find(p=>p.accountId===f.account)!;
+  expect(pair.hostId).toBe(hostId);
+  expect((await listLinks(roomLinkRequest(''))).status).toBe(403);
+  expect((await listLinks(roomLinkRequest(staff))).status).toBe(403);
+  expect((await updateLink(staff,pair)).status).toBe(403);
+  expect((await saveLink(roomLinkRequest(cookie,{action:'link',pair,confirmed:true},'https://other.example'))).status).toBe(403);
+  expect((await saveLink(roomLinkRequest(cookie,{action:'link',pair}))).status).toBe(400);
+  expect((await updateLink(cookie,{...pair,attendeeId:f.guest})).status).toBe(409);
+  expect((await updateLink(cookie,{...pair,host:'Wrong host'})).status).toBe(409);
+  await sql("UPDATE staff_accounts SET locked_until=? WHERE id=?",f.future,f.account);
+  expect((await updateLink(cookie,pair)).status).toBe(409);
+  await sql("UPDATE staff_accounts SET locked_until=NULL WHERE id=?",f.account);
+  await sql("UPDATE attendee_profiles SET email_verified_at=NULL WHERE id=?",f.host);
+  expect((await updateLink(cookie,pair)).status).toBe(409);
+  await sql("UPDATE attendee_profiles SET email_verified_at=? WHERE id=?",f.now,f.host);
+  const chat=await connectHost(f,false);
+  async function post(badge:string|null){
+   const i=chat.messages.length;
+   chat.socket.send(JSON.stringify({type:'message',content:'Synthetic ordinary chat'}));
+   await expect.poll(()=>chat.messages.slice(i).find(row=>row.type==='message')?.message).toMatchObject({
+    role:'attendee',roomBadge:badge,displayName:badge?'Verified artist':'Untrusted display alias'
+   });
+  }
+  try{
+   await post(null);
+   const results=await Promise.all([updateLink(cookie,pair),updateLink(cookie,pair)]);
+   expect(results.map(r=>r.status).sort()).toEqual([200,409]);
+   await post('Host');
+   const linked=(await choices(cookie)).current.find(p=>p.accountId===f.account)!;
+   const second=await fixture();
+   await sql('INSERT INTO staff_event_assignments(account_id,event_slug,assigned_by,assigned_at) VALUES(?,?,?,?)',f.account,second.slug,f.account,f.now);
+   await sql("INSERT INTO event_hosts(event_slug,host_id,role,is_primary,created_at) VALUES(?,?,'Host',1,?)",second.slug,hostId,f.now);
+   await sql('UPDATE ticket_assignments SET attendee_id=? WHERE ticket_id=?',f.host,second.host);
+   const another=await connectHost(second,false,f.host);
+   try{
+    another.socket.send(JSON.stringify({type:'message',content:'Second event'}));
+    await expect.poll(()=>another.messages.find(row=>row.type==='message')?.message).toMatchObject({role:'attendee',roomBadge:'Host',displayName:'Verified artist'});
+    expect(await counts(second)).toEqual({notices:{n:0},emails:{n:0},pushes:{n:0}});
+   }finally{another.socket.close(1000);}
+   await sql("UPDATE hosts SET verification_status='reviewed' WHERE id=?",hostId);
+   await post(null);
+   await sql("UPDATE hosts SET verification_status='verified' WHERE id=?",hostId);
+   await sql("DELETE FROM staff_event_assignments WHERE account_id=? AND event_slug=?",f.account,f.slug);
+   await post(null);
+   expect((await updateLink(cookie,linked,'revoke')).status).toBe(200);
+   await sql('INSERT INTO staff_event_assignments(account_id,event_slug,assigned_by,assigned_at) VALUES(?,?,?,?)',f.account,f.slug,f.account,f.now);
+   await post(null);
+   expect((await updateLink(cookie,pair)).status).toBe(200);
+   expect((await updateLink(cookie,linked,'revoke')).status).toBe(409);
+   expect((await choices(cookie)).current.find(p=>p.accountId===f.account)?.linkId).not.toBe(linked.linkId);
+   const audit=await env.DB.prepare("SELECT action FROM operational_audit_events WHERE target_id=? AND actor_role='owner' ORDER BY rowid").bind(linked.linkId).all();
+   expect(audit.results).toEqual([{action:'room_host.link'},{action:'room_host.revoke'}]);
+   expect(await counts(f)).toEqual({notices:{n:0},emails:{n:0},pushes:{n:0}});
+   expect(await env.DB.prepare('SELECT 1 FROM host_applications WHERE account_id=?').bind(f.account).first()).toBeNull();
+  }finally{chat.socket.close(1000);}
+ });
+});
 describe('normal chat first-host trigger',()=>{
  it('shows the Shuko Host badge only for a currently verified primary organizer without first-post privileges',async()=>{
   const f=await fixture('shuko-clubhouse-2000s-night','13d44109-d524-4c3f-8a24-e4b3224a3b12');
@@ -331,6 +416,14 @@ describe('normal chat first-host trigger',()=>{
    // The five posts above consume the socket budget. Check the identity lookup directly.
    await env.DB.prepare('INSERT INTO staff_event_assignments(account_id,event_slug,assigned_by,assigned_at) VALUES(?,?,?,?)').bind(f.account,f.slug,f.account,f.now).run();
    const identity=()=>runInDurableObject(chat.room,async instance=>instance['currentRoomIdentity'](f.host));
+   expect(await identity()).toMatchObject({verifiedHostName:'Kofi Bills'});
+   const cookie=await ownerCookie();
+   const pair=(await choices(cookie)).available.find(p=>p.accountId===f.account)!;
+   expect(pair.hostId).toBe('host:kofi-bills');
+   expect((await updateLink(cookie,pair)).status).toBe(200);
+   expect(await identity()).toMatchObject({verifiedHostName:'Kofi Bills'});
+   const binding=(await choices(cookie)).current.find(p=>p.accountId===f.account)!;
+   expect((await updateLink(cookie,binding,'revoke')).status).toBe(200);
    expect(await identity()).toMatchObject({verifiedHostName:'Kofi Bills'});
    // A conflicting account binding must never be masked by the legacy display.
    await env.DB.prepare(`INSERT INTO host_applications(id,email,brand_name,contact_name,phone,social_url,status,email_verified_at,policy_versions,accepted_at,account_id,host_id,created_at,updated_at)

@@ -57,11 +57,17 @@ export async function reviewHostApplication(db:D1Database,id:string,action:'appr
  const account=await db.prepare(`SELECT id,role,status FROM staff_accounts WHERE normalized_email=?`).bind(app.email).first<{id:string;role:string;status:string}>();
  if(action==='approve'&&account&&(account.role!=='organizer'||account.status!=='active'))throw new Error('This email belongs to another staff role or a disabled account. Review People & permissions first.');
  if(action==='approve'&&existingHostId&&!await db.prepare(`SELECT 1 FROM hosts WHERE id=? AND deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM host_applications WHERE host_id=? AND id<>?)`).bind(existingHostId,existingHostId,id).first())throw new Error('Choose an available host profile.');
+ if(action==='approve'&&await db.prepare(`SELECT 1 FROM room_host_links l
+   LEFT JOIN staff_accounts s ON s.id=l.account_id
+   WHERE l.revoked_at IS NULL AND (s.normalized_email=? OR l.host_id=?)`).bind(app.email,existingHostId??null).first())
+   throw new Error('This email or host already has a Room identity link. Review it before approving.');
  const now=new Date().toISOString(),claim=crypto.randomUUID(),accountId=account?.id??crypto.randomUUID(),hostId=existingHostId??`host:${id}`;
  const selected=`SELECT 1 FROM host_applications WHERE id=? AND review_claim=?`;
  const statements=[db.prepare(`UPDATE host_applications SET status=?,review_note=?,reviewed_by=?,reviewed_at=?,review_claim=?,updated_at=? WHERE id=? AND status='pending' AND email_verified_at IS NOT NULL
+ AND (?='reject' OR NOT EXISTS(SELECT 1 FROM room_host_links l LEFT JOIN staff_accounts s ON s.id=l.account_id
+   WHERE l.revoked_at IS NULL AND (s.normalized_email=host_applications.email OR l.host_id=?)))
  AND (?='reject' OR NOT EXISTS(SELECT 1 FROM staff_accounts WHERE normalized_email=host_applications.email AND (role<>'organizer' OR status<>'active')))`)
- .bind(action==='approve'?'approved':'rejected',note,actor,now,claim,now,id,action)];
+ .bind(action==='approve'?'approved':'rejected',note,actor,now,claim,now,id,action,hostId,action)];
  if(action==='approve') {
   statements.push(db.prepare(`INSERT OR IGNORE INTO staff_accounts(id,normalized_email,display_name,role,password_hash,password_salt,password_iterations,must_change_password,status,password_changed_at,created_at,created_by,updated_at)
    SELECT ?,email,contact_name,'organizer',?,?,?,1,'active',?,?,?,? FROM host_applications WHERE id=? AND review_claim=?`)

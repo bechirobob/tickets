@@ -1853,3 +1853,29 @@ test('installed management opens scanner in a separate window and retains its wo
   await expect(page.locator('.workspace-topbar')).toBeVisible();
   await expect(page).toHaveURL(/\/admin\/today\?source=staff-pwa/);
 });
+
+test('owner confirms and revokes a Room identity using only the isolated organizer',async({page},info)=>{
+ await page.goto('/admin/hosts');
+ await page.getByText('Room Host links',{exact:true}).click();
+ const section=page.getByRole('region',{name:'Room identity management'});
+ const select=section.getByRole('combobox');
+ const choose=async(state:string)=>{
+  const label=state+' · vip-browser-host@example.com → Room Link Fixture (room-link-fixture)';
+  await expect(select.locator('option').filter({hasText:label})).toHaveCount(1);
+  await select.selectOption({label});
+  await expect(section.getByText('host:room-link-fixture',{exact:true})).toBeVisible();
+ };
+ await choose('Available');
+ await section.getByRole('button',{name:'Cancel',exact:true}).click();
+ await expect(select).toHaveValue('');
+ await choose('Available');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)).toBe(false);
+ expect((await new AxeBuilder({page}).include('.room-host-links').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations).toEqual([]);
+ await section.screenshot({path:info.outputPath('room-host-link.png')});
+ await section.getByRole('button',{name:'Confirm Room link'}).click();
+ await expect(section.getByRole('status')).toHaveText('Room link saved.');
+ await choose('Linked');
+ await section.getByRole('button',{name:'Confirm revocation'}).click();
+ await expect(section.getByRole('status')).toHaveText('Room link revoked.');
+ await choose('Available');
+});
