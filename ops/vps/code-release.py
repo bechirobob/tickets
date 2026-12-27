@@ -5935,6 +5935,45 @@ SHUKO_CHAT_APP = frozenset({
 })
 SHUKO_CHAT_PATHS = SHUKO_CHAT_APP | SHUKO_CHAT_CONTROLS
 
+ROOM_OPTIN_BASE = '833b43e712ce31eef49d9abcad7e4160a978dbba'
+ROOM_OPTIN_BASE_TREE = '7c6e3cc052adb37dd8d9ba95653a6d3f030ee74e'
+ROOM_OPTIN_SNAPSHOT = '9012fe4bfdc4eb215ceb35890a84930fac41ca9e'
+ROOM_OPTIN_TREE = '1d3c44cdc50bbf6fdb6c2933a42a708cb71b2e50'
+ROOM_OPTIN_CONTROLS = RSVP_ROSTER_CONTROLS
+ROOM_OPTIN_BRANCH = 'feat/my-nights-room-optin-20261227'
+ROOM_OPTIN_APP = frozenset({
+    'app/api/customer/my-nights/route.ts',
+    'app/api/customer/notifications/subscription/route.ts',
+    'app/my-nights/[slug]/night-hub.tsx',
+    'app/my-nights/my-nights-client.tsx',
+    'app/my-nights/room-notification-opt-in.css',
+    'app/my-nights/room-notification-opt-in.tsx',
+    'package.json',
+    'tests/member-experience.test.ts',
+    'tests/room-notification-opt-in-ui.test.mjs',
+    'tests/room-notification-opt-in.test.ts',
+})
+ROOM_OPTIN_PATHS = ROOM_OPTIN_APP | ROOM_OPTIN_CONTROLS
+
+
+def verify_room_optin_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', ROOM_OPTIN_BASE + '^{tree}') == ROOM_OPTIN_BASE_TREE
+            and git('rev-parse', ROOM_OPTIN_SNAPSHOT + '^{tree}') == ROOM_OPTIN_TREE
+            and git('rev-list', '--parents', '-n', '1', ROOM_OPTIN_SNAPSHOT).split() ==
+                [ROOM_OPTIN_SNAPSHOT, ROOM_OPTIN_BASE],
+            'Room opt-in snapshot differs from exact review.')
+    for base, head, paths in ((ROOM_OPTIN_BASE, trusted, ROOM_OPTIN_CONTROLS),
+                              (ROOM_OPTIN_BASE, ROOM_OPTIN_SNAPSHOT, ROOM_OPTIN_APP),
+                              (ROOM_OPTIN_SNAPSHOT, source, ROOM_OPTIN_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'Room opt-in scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(ROOM_OPTIN_CONTROLS))
+            and sorted(changed) == sorted(ROOM_OPTIN_PATHS) and not migration_plan(changed),
+            'Room opt-in requires exactly the reviewed application and controls, without migrations.')
+
 
 def verify_shuko_chat_source(source, changed):
     verify_trusted_operator(source)
@@ -6046,6 +6085,10 @@ def verify_december_source(source, changed):
 
 
 def verify_december_browser(expected, lane, *, parallel):
+    if expected == ROOM_OPTIN_BASE or lane.get('head_branch') == ROOM_OPTIN_BRANCH:
+        require(expected == ROOM_OPTIN_BASE and lane.get('head_branch') == ROOM_OPTIN_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'Room opt-in requires its exact manual parallel verification.')
     if expected == SHUKO_CHAT_BASE or lane.get('head_branch') == SHUKO_CHAT_BRANCH:
         require(expected == SHUKO_CHAT_BASE and lane.get('head_branch') == SHUKO_CHAT_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -6113,7 +6156,10 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
                 and proof['dependencyAudit'].get('npmExitCode') == 0,
                 'Staff and hosts require exact source, ordered migrations, clean audit and unchanged configuration.')
         return
-    if expected == SHUKO_CHAT_BASE:
+    if expected == ROOM_OPTIN_BASE:
+        require(sorted(proof['changedFiles']) == sorted(ROOM_OPTIN_PATHS)
+                and not migration_plan(proof['changedFiles']), 'Room opt-in file inventory differs.')
+    elif expected == SHUKO_CHAT_BASE:
         require(sorted(proof['changedFiles']) == sorted(SHUKO_CHAT_PATHS)
                 and not migration_plan(proof['changedFiles']), 'Shuko chat file inventory differs.')
     elif expected == PROVIDER_DASHBOARD_BASE:
@@ -6168,6 +6214,9 @@ def vetted_changes(expected, source, *, guest_list=False):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if expected == ROOM_OPTIN_BASE:
+        verify_room_optin_source(source, changed)
+        return changed
     if expected == SHUKO_CHAT_BASE:
         verify_shuko_chat_source(source, changed)
         return changed
@@ -6543,7 +6592,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH, ROOM_OPTIN_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
