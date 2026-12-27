@@ -136,6 +136,27 @@ for (const activation of ['pointer', 'keyboard'] as const) test(`registration wa
   } finally { await scripts.dispose(); }
 });
 
+test('a repeated pointer landing on the newly positioned close control keeps registration open', async ({page, catalogue}) => {
+  const screen = catalogue.screens?.find(item => item.registration?.open && item.registration.mode !== 'paid');
+  test.skip(!screen, 'No published registration form is open in this fixture');
+  await page.route('**/api/registrations', route => route.abort());
+  await page.goto(`/event/${screen!.event.slug}`);
+  const open = page.getByRole('button', { name: /^(Keep me posted|Request an RSVP|RSVP)$/ });
+  await expect(open).toBeEnabled();
+  await open.evaluate(async button => {
+    const box = button.getBoundingClientRect();
+    const point = { clientX: Math.round(box.x + box.width / 2), clientY: Math.round(box.y + box.height / 2), bubbles: true, cancelable: true };
+    button.dispatchEvent(new MouseEvent('click', { ...point, detail: 1 }));
+    await Promise.resolve();
+    const close = [...document.querySelectorAll('.registration-form form button')].find(item => item.textContent === 'Close form');
+    if (!close) throw new Error('Expected the inline form to open');
+    close.dispatchEvent(new MouseEvent('click', { ...point, detail: 2 }));
+  });
+  await expect(page.locator('.registration-form form')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Close form', exact: true }).press('Enter');
+  await expect(open).toBeFocused();
+});
+
 test('direct RSVP fields and consent wait for hydration without submitting', async ({ page, catalogue }) => {
   const screen = catalogue.screens?.find(screen => screen.registration?.open && screen.registration.mode !== 'paid');
   test.skip(!screen, 'No published registration form is open in this fixture');
