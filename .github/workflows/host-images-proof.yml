@@ -1,0 +1,76 @@
+name: Focused iPhone public image evidence for active Tickets revision b8b0e40
+on:
+  push:
+    branches: [proof/host-catalogue-images-b8b0e40]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'bechirobob/tickets'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPECTED: b8b0e403241f623eb6e917835fc559df31babe68
+      E2E_BASE_URL: https://tickets.becoreops.com
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: b8b0e403241f623eb6e917835fc559df31babe68
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+      - name: Bind exact clean source and active revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          test "$(git rev-parse HEAD^{tree})" = 97bc2acf40afa862a4d4905debfa69754993bab4
+          git merge-base --is-ancestor HEAD origin/main
+          cat > "$RUNNER_TEMP/check.mjs" <<'JS'
+          import assert from 'node:assert/strict';
+          for(const route of ['/healthz','/api/version']){
+            const r=await fetch(process.env.E2E_BASE_URL+route,{redirect:'error',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(20000)});
+            assert.equal(r.status,200);
+            const v=await r.json();
+            assert.equal(v.service,'becore-tickets');
+            assert.equal(v.revision,process.env.EXPECTED);
+            if(route==='/healthz'){assert.equal(v.runtime,'vps');assert.equal(v.active,true)}
+            console.log(route,v.revision);
+          }
+          JS
+          node "$RUNNER_TEMP/check.mjs"
+
+      - run: npm ci && npx playwright install --with-deps webkit && npm run build
+        working-directory: mobile
+      - name: Inspect only the two public images with the iPhone capture setup
+        run: |
+          set -euo pipefail
+          node "$RUNNER_TEMP/check.mjs"
+          sed '/^await routeNativeArtwork(page);/q' scripts/capture-iphone-layouts.mjs > scripts/image-evidence.mjs
+          cat >> scripts/image-evidence.mjs <<'JS'
+          const paths=['/announcements/shuko-clubhouse.webp','/hosts/the-yorke-way.svg'];
+          try {
+            for(const path of paths){
+              const r=await fetch(origin+path);
+              console.log(path,r.status,r.headers.get('content-type'),r.headers.get('cross-origin-resource-policy'),(await r.arrayBuffer()).byteLength);
+            }
+            for(const base of ['http://127.0.0.1:4174',origin]){
+              const selected=catalogue.events.find(e=>e.title==='Shuko Clubhouse');
+              if(!selected)throw new Error('No matching capture title');
+              console.log('CAPTURE',selected.slug);
+              await page.goto(base+'/event/'+selected.slug,{waitUntil:'domcontentloaded'});
+              await page.locator('main:not(.catalogue-loading) h1').waitFor();
+              const results=await page.evaluate(async ({paths,origin})=>Promise.all(paths.map(async path=>{
+                const img=Array.from(document.images).find(i=>i.currentSrc===origin+path||i.src===origin+path);
+                if(!img)return {path,absent:true};
+                img.loading='eager';
+                try{await img.decode()}catch{}
+                return {path,complete:img.complete,width:img.naturalWidth,height:img.naturalHeight};
+              })),{paths,origin});
+              console.log(base,JSON.stringify(results));
+            }
+          } finally {await browser.close(); server.kill();}
+          JS
+          node scripts/image-evidence.mjs
+          node "$RUNNER_TEMP/check.mjs"
