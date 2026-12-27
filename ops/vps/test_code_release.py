@@ -4457,8 +4457,8 @@ ROOM_OPTIN_TEST_PINS = {name: ('100644', blob) for name, blob in {
 ROOM_OPTIN_OPERATOR_BLOB = ROOM_OPTIN_TEST_PINS['ops/vps/code-release.py'][1]
 
 REGISTRATION_REPEAT_TEST_PINS = {name: ('100644', blob) for name, blob in {
-    'ops/vps/code-release.py': '48886d3079de96ab9eb65880f768fd279541d9e6',
-    'ops/vps/box_office_standby_boundary.py': 'aa763eb50b94da649c9ec743581cfa5d5f844289',
+    'ops/vps/code-release.py': '2434e6f67052554b8c786b2ffc2408b95cb48424',
+    'ops/vps/box_office_standby_boundary.py': 'fa258010032b835d4d979462b50dc972e6606476',
     'ops/vps/test_box_office_standby_boundary.py': '55431bffc4579f8cc0dca3c911660188b2fbc4ac',
     'ops/vps/test_yorkeway_release.py': '73e7dd80cd4c5b4d133aa7d465fa000391f014b4',
 }.items()}
