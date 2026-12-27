@@ -44,7 +44,14 @@ test('frozen live Rooms retain alarms without platform retries consuming them', 
     import { TheRoom } from './worker/the-room';
     import { controlSchema } from './worker/handover-control';
     export class AlarmRoom extends TheRoom {
-      async seedAlarm(due){await this.ctx.storage.setAlarm(due)}
+      async seedAlarm(due){
+        this.ctx.storage.sql.exec("ALTER TABLE messages DROP COLUMN mention_ranges");
+        await this.ctx.storage.setAlarm(due)
+      }
+      async postAfterResume(){
+        this.insertMessage({attendeeId:'test',displayName:'test',role:'attendee',roomBadge:null,kind:'message',content:'old',parentId:null,pinned:false});
+        return this.readMessages({attendeeId:'test',blockedAttendeeIds:[]})[0].content;
+      }
       async platformAlarm(){return this.ctx.storage.getAlarm()}
       async invokeAlarm(){return this.alarm()}
     }
@@ -64,6 +71,7 @@ test('frozen live Rooms retain alarms without platform retries consuming them', 
       const restored=await room.restoreHandover(id,{tables:{room_config:[],messages:[],reactions:[]},sequences:[],alarm:${due + 1000}});
       await room.invokeAlarm();const stillInactive=await room.platformAlarm();
       await room.resumeHandover(id);const resumed=await room.platformAlarm();
+      if(await room.postAfterResume()!=='old') throw new Error('History unavailable after legacy resume');
       return Response.json({frozen,restored,inactive,stillInactive,resumed});
     }};
   `, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, platform: 'browser', format: 'esm', external: ['cloudflare:workers'] });

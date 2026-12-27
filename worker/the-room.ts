@@ -1,4 +1,4 @@
-import { mentionTargets, opaqueId, resolveMentions, type MentionTarget } from "../lib/room-mention-targets";
+import { eligibleHostSql, hostBindings, mentionTargets, opaqueId, resolveMentions, type MentionTarget } from "../lib/room-mention-targets";
 import type { HostRange } from "../lib/room-mentions";
 import { legacyRoomPair } from "../lib/room-host-links";
 import { isLegacyInventory, type OperationRecord } from "./handover-reconciliation";
@@ -154,9 +154,7 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
       if (!messageColumns.some((column) => column.name === "room_badge")) {
         this.ctx.storage.sql.exec("ALTER TABLE messages ADD COLUMN room_badge TEXT");
       }
-      if (!this.writerFrozen && !messageColumns.some(column => column.name === "mention_ranges")) {
-        this.ctx.storage.sql.exec("ALTER TABLE messages ADD COLUMN mention_ranges TEXT");
-      }
+      if (!this.writerFrozen) this.ensureMentionColumn();
     });
   }
 
@@ -258,12 +256,22 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
     return this.encryptedHandoverSnapshot();
   }
 
+  private ensureMentionColumn() {
+    const columns = this.ctx.storage.sql.exec<{name:string}>("PRAGMA table_info(messages)").toArray();
+    if (!columns.some(column => column.name === "mention_ranges")) {
+      this.ctx.storage.sql.exec("ALTER TABLE messages ADD COLUMN mention_ranges TEXT");
+    }
+  }
+
   async resumeHandover(transferId: string) {
     requireHandover(this.env); requireTransfer(transferId);
     const admission = await this.env.DB.prepare("SELECT phase,transfer_id FROM _bct_handover_admission WHERE id=1").first<{ phase: string; transfer_id: string }>();
     if (admission?.transfer_id !== transferId || admission?.phase === 'transferred') throw new Error('A completed transfer requires verified reverse import before release.');
     const command = transitionWriterSql(transferId, false);
-    if (this.ctx.storage.sql.exec(command.sql, ...command.params).toArray().length !== 1) throw new Error('Room freeze belongs to another transfer.');
+    this.ctx.storage.transactionSync(() => {
+      if (this.ctx.storage.sql.exec(command.sql, ...command.params).toArray().length !== 1) throw new Error('Room freeze belongs to another transfer.');
+      this.ensureMentionColumn();
+    });
     this.writerFrozen = false;
     const alarm = this.ctx.storage.sql.exec<{ due: number | null }>('SELECT due FROM _bct_handover_alarm WHERE id=1').one().due;
     if (alarm !== null) await this.ctx.storage.setAlarm(alarm);
@@ -410,8 +418,9 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
           }
         }
       }
-      const access=state.sessionId ? await this.currentRoomIdentity(state.attendeeId,state.sessionId) : null;
+      const access=state.sessionId ? await this.currentRoomIdentity(state.attendeeId,state.sessionId,hosts.length>0) : null;
       if (!access) {socket.close(4003,"Room access changed");return;}
+      hosts = hosts.filter(h=>access.bindings.includes(h.binding));
       currentBadge = access.roomBadge === 'VIP' ? 'VIP' : null;
       currentHost = access.hostIdentity;
       verifiedHostName = access.verifiedHostName;
@@ -814,9 +823,12 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
     return row ? row.roomBadge==='VIP' ? 'VIP' : null : undefined;
   }
 
-  private async currentRoomIdentity(attendeeId: string, sessionId: string | null = null) {
+  private async currentRoomIdentity(attendeeId: string, sessionId: string | null = null, checkTargets=false) {
+    // Validate the precomputed opaque handles in the very same SQL snapshot
+    // as sender admission, with no further awaits before Room persistence.
+    const targets = checkTargets ? `(SELECT json_group_array(binding) FROM (${eligibleHostSql}))` : "NULL";
     const row=await this.env.DB.prepare(`
-      SELECT tier.room_badge AS roomBadge,
+      SELECT tier.room_badge AS roomBadge, ${targets} AS bindings,
         CASE WHEN profile.email_verified_at IS NOT NULL THEN
           (SELECT CASE WHEN COUNT(*)=1 THEN MAX(NULLIF(TRIM(h.name),'')) END
             FROM staff_accounts s
@@ -863,9 +875,9 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
         AND (orders.payment_provider <> 'rsvp' OR EXISTS (SELECT 1 FROM event_registrations r JOIN event_registration_settings rs ON rs.event_slug = r.event_slug WHERE r.order_id = orders.id AND r.status = 'confirmed' AND rs.room_access = 1))
       ORDER BY CASE WHEN tier.room_badge = 'VIP' THEN 1 ELSE 0 END DESC, tier.sort_order DESC
       LIMIT 1
-    `).bind(new Date().toISOString(),legacyRoomPair.account,legacyRoomPair.host,this.env.ROOM_HOST_FIRST_POST_ENABLED ?? '',this.env.ROOM_HOST_FIRST_POST_EVENT_SLUG ?? '',this.env.ROOM_HOST_FIRST_POST_HOST_ACCOUNT_ID ?? '',new Date().toISOString(),attendeeId,this.eventSlug(),sessionId,sessionId,new Date().toISOString())
-      .first<{roomBadge:string|null;verifiedHostName:string|null;hostJson:string|null}>();
-    return row ? {roomBadge:row.roomBadge,verifiedHostName:row.verifiedHostName,hostIdentity:row.hostJson ? JSON.parse(row.hostJson) as {accountId:string;displayName:string} : null} : null;
+    `).bind(...(checkTargets ? hostBindings(this.eventSlug(),attendeeId) : []),new Date().toISOString(),legacyRoomPair.account,legacyRoomPair.host,this.env.ROOM_HOST_FIRST_POST_ENABLED ?? '',this.env.ROOM_HOST_FIRST_POST_EVENT_SLUG ?? '',this.env.ROOM_HOST_FIRST_POST_HOST_ACCOUNT_ID ?? '',new Date().toISOString(),attendeeId,this.eventSlug(),sessionId,sessionId,new Date().toISOString())
+      .first<{bindings:string|null;roomBadge:string|null;verifiedHostName:string|null;hostJson:string|null}>();
+    return row ? {bindings:JSON.parse(row.bindings ?? "[]") as string[],roomBadge:row.roomBadge,verifiedHostName:row.verifiedHostName,hostIdentity:row.hostJson ? JSON.parse(row.hostJson) as {accountId:string;displayName:string} : null} : null;
   }
 
   private insertMessage(input: Omit<RoomMessage, "id" | "sequence" | "createdAt" | "deletedAt" | "reactions">, id: string = crypto.randomUUID()): RoomMessage {

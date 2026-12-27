@@ -1,3 +1,4 @@
+import { editMarks } from '../lib/room-mentions';
 import { generateVAPIDKeys } from 'web-push-neo';
 import { mentionTargets } from '../lib/room-mention-targets';
 import { notifyRoomMessage } from '../lib/notifications';
@@ -708,6 +709,14 @@ it.each([undefined,'unknown-provider',null])('preserves legacy provider fallback
 });
 
 describe('Room Host mentions',()=>{
+ it('keeps the original selected handle when an identical plain handle is pasted before it',()=>{
+  const marks=[{start:3,key:'selection',slug:'kofi-bills'}];
+  const before='Hi @kofi-bills ',after='Hi @kofi-bills @kofi-bills ';
+  const shifted=editMarks(before,after,marks,15);
+  expect(shifted).toEqual([{...marks[0],start:15}]);
+  expect(editMarks(after,before,shifted,15)).toEqual([]);
+  expect(editMarks(after,before,shifted,3)).toEqual(marks);
+ });
  async function linked() {
   const f=await fixture(),cookie=await ownerCookie(),id='artist-'+f.id;
   await env.DB.prepare("INSERT INTO hosts(id,slug,name,bio,verification_status,created_at,updated_at) VALUES(?,?,'D’Ána & Friends <Live>','','verified',?,?)").bind(id,id,f.now,f.now).run();
@@ -780,6 +789,24 @@ describe('Room Host mentions',()=>{
   await env.DB.prepare('UPDATE push_subscriptions SET revoked_at=? WHERE attendee_id=?').bind(f.now,f.host).run();
   await send(crypto.randomUUID());
   expect(transport).toHaveBeenCalledTimes(1);
+ });
+ it('rechecks selection in the sender snapshot and preserves an ordinary alert after the host unlinks',async()=>{
+  const {f,target,cookie}=await linked();
+  await subscribe(f,{attendee:f.host});
+  const room=env.THE_ROOM.getByName(f.slug);
+  const snapshot=()=>runInDurableObject(room,async instance=>instance['currentRoomIdentity'](f.guest,f.guest,true));
+  const chat=await connectHost(f,false,f.guest);
+  try {
+   expect((await snapshot())?.bindings).toContain(target.binding);
+   const binding=(await choices(cookie)).current.find(p=>p.accountId===f.account)!;
+   expect((await updateLink(cookie,binding,'revoke')).status).toBe(200);
+   expect((await snapshot())?.bindings).toEqual([]);
+   const messageId=crypto.randomUUID();
+   await notifyRoomMessage(env,{eventSlug:f.slug,messageId,senderAttendeeId:f.guest,senderName:'Guest',
+     content:'@'+target.slug,mentions:[target]});
+   expect((await env.DB.prepare('SELECT title FROM attendee_notifications WHERE source_id=?').bind(messageId).all()).results)
+     .toEqual([{title:'Guest is in The Room'}]);
+  } finally {chat.socket.close(1000);}
  });
  it('rejects cross-event keys, renames, missing assignments and revoked admission',async()=>{
   const {f,id,target}=await linked(),other=await fixture();

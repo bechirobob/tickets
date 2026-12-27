@@ -10,9 +10,16 @@ export function intact(text: string, { start, slug }: HostRange) {
 }
 
 // Translate intact ranges across edits. Replaced or pasted tokens stay plain.
-export function editMarks(before: string, after: string, marks: SelectionMark[]) {
+export function editMarks(before: string, after: string, marks: SelectionMark[], caret: number) {
+  // Prefer the actual suffix after the input caret. A maximal shared prefix
+  // alone misidentifies which of two identical adjacent handles was pasted.
+  const tail = after.length - caret;
+  const originalEnd = before.length - tail;
   let left = 0, right = 0;
-  while (left < before.length && before[left] === after[left]) left++;
+  if (originalEnd >= 0 && before.slice(originalEnd) === after.slice(caret)) {
+    right = tail;
+  }
+  while (left < Math.min(before.length,after.length)-right && before[left] === after[left]) left++;
   while (right < Math.min(before.length, after.length) - left &&
     before.at(-right - 1) === after.at(-right - 1)) right++;
   return marks.flatMap(m => {

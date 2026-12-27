@@ -5,8 +5,7 @@ type Row = { attendeeId: string; name: string; slug: string; binding: string };
 
 // Display-only legacy exceptions are not notification authority. Only a current
 // explicit link or completed onboarding may receive a directed Room alert.
-export function eligibleHosts(db: D1Database, event: string, sender: string) {
-  return db.prepare(`
+export const eligibleHostSql = `
     WITH candidates AS (
       SELECT DISTINCT p.id attendeeId, h.name, h.slug,
         json_array(s.id,h.id,p.id,app.id,l.id,h.name,h.slug) binding
@@ -40,7 +39,14 @@ export function eligibleHosts(db: D1Database, event: string, sender: string) {
     SELECT * FROM candidates WHERE attendeeId IN (SELECT attendeeId FROM candidates GROUP BY attendeeId HAVING count(*)=1)
       AND slug IN (SELECT slug FROM candidates GROUP BY slug HAVING count(*)=1)
     ORDER BY name,slug LIMIT 32
-  `).bind(event,new Date().toISOString(),sender,sender,sender).all<Row>();
+`;
+
+export function hostBindings(event: string, sender: string) {
+  return [event,new Date().toISOString(),sender,sender,sender];
+}
+
+export function eligibleHosts(db: D1Database, event: string, sender: string) {
+  return db.prepare(eligibleHostSql).bind(...hostBindings(event,sender)).all<Row>();
 }
 
 export async function opaqueId(parts: string[]) {

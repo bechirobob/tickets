@@ -436,7 +436,7 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
     const suffix = draft.slice(caret);
     const token = '@' + host.slug + (/^[\s,.!?;:)]/u.test(suffix) ? '' : ' ');
     const value = draft.slice(0,query.start) + token + suffix;
-    const next = editMarks(draft,value,marks.current).filter(m=>m.start!==query.start);
+    const next = editMarks(draft,value,marks.current,query.start+token.length).filter(m=>m.start!==query.start);
     next.push({start:query.start,slug:host.slug,key:host.key});
     field.focus({preventScroll:true});
     field.setSelectionRange(query.start,caret);
@@ -631,7 +631,7 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
             }}
             onChange={event=>{
               const value = event.target.value.slice(0,500);
-              remember(value,editMarks(draft,value,marks.current));
+              remember(value,editMarks(draft,value,marks.current,event.target.selectionStart));
               setCaret(event.target.selectionStart);
               setActive(0);
             }} onKeyDown={event=>{
