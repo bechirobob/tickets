@@ -47,8 +47,10 @@ export default function MessageTools({ children, content, name, own, disabled, r
     const overflow = anchor.current.getBoundingClientRect().bottom + shelf.height + 8 - bottom;
     if (overflow > 0) {
       stream.scrollTop += Math.ceil(overflow);
-      adjustedScroll.current = stream.scrollTop;
     }
+    // A queued scroll from revealing the trigger can arrive after the tray opens.
+    // Only a change from this positioned view should dismiss it.
+    adjustedScroll.current = stream.scrollTop;
     const dots = trigger.current.getBoundingClientRect();
     const bubble = anchor.current.getBoundingClientRect();
     const x = tray.current.dataset.panel === "reactions"

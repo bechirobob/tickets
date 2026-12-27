@@ -84,6 +84,11 @@
  .night-room .room-composer {padding-bottom:22px}
  .night-room .room-latest {left:calc(50% + var(--rail)/2)}
 }
+/* The keyboard can shift the visual viewport inside the layout viewport. */
+@media (width < 900px), (pointer: coarse) {
+ .room-page.night-room {position:fixed;inset:var(--room-top,0px) 0 auto}
+ .night-room .room-stream {overscroll-behavior-y:contain}
+}
 @media (width < 900px) {
 @container room (max-height:570px){
  .night-stub {display:none}
@@ -203,3 +208,14 @@
  .night-room .chat-action-tray[data-panel=reactions] button:hover span {translate:0 -3px}
 }
 .night-stub:not(:has(img)) {grid-template-columns:minmax(0,1fr)}
+
+/* Keep the quoted reply beside the field when a landscape keyboard leaves one row. */
+@media (min-width: 560px) and (max-width: 899px) {
+ @container room (max-height: 340px) {
+  .night-room .room-stream {padding-block:0}
+  .night-room .room-composer {display:flex;align-items:center;gap:8px;padding-top:4px}
+  .night-room .room-composer > .chat-compose-reply {width:32%;min-width:0;margin:0;padding:0 4px;border-radius:12px}
+  .night-room .room-composer > form.chat-compose-bar {min-width:0;flex:1}
+  .night-room .chat-compose-field textarea {max-height:66px}
+ }
+}
