@@ -16,14 +16,15 @@ jobs:
           - label: released
             ref: df200c618826eba89cd4d380af48f37e01efae60
           - label: repaired
-            ref: 7c6b854badb05e5652a42ffcfede6936cf767236
+            ref: 8b17de2f63093e710121b700354b08363c582843
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       BECORE_ISOLATED_PREVIEW: 'true'
       SOURCE: ${{ matrix.ref }}
+      BECORE_RELEASE_SHA: ${{ matrix.ref }}
       CASE: ${{ matrix.label }}
-      REPAIRED: 7c6b854badb05e5652a42ffcfede6936cf767236
+      REPAIRED: 8b17de2f63093e710121b700354b08363c582843
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
