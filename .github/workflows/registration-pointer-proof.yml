@@ -42,12 +42,32 @@ jobs:
           node "$RUNNER_TEMP/check.mjs"
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Check only the original mobile Chromium pointer activation without retry
+      - name: Observe original double click and independent single tap with mocked submissions
         run: |
           set -euo pipefail
           git diff --exit-code HEAD
           node "$RUNNER_TEMP/check.mjs"
-          npx playwright test tests/e2e/guest-clarity.spec.ts:99 --grep 'before pointer activation' --project mobile-chromium --workers=1 --retries=0 --trace=on --reporter=list
+          cat > instrument.cjs <<'JS'
+          const fs=require("fs"),src=fs.readFileSync('tests/e2e/guest-clarity.spec.ts','utf8')
+          const instrument=`
+          page.on('console',m=>{if(m.text().startsWith('RSVP_TRACK'))console.log(m.text())})
+          await page.addInitScript(()=>{
+            const fmt=(x:any)=>x?.tagName+':'+String(x?.className).slice(0,65)
+            const track=(e:any)=>{
+              const btn=document.querySelector('.registration-form button'),r=btn?.getBoundingClientRect()
+              console.log('RSVP_TRACK',Math.round(performance.now()),e.type,location.pathname,fmt(e.target),e.clientX,e.clientY,'button',r?.top,r?.bottom,'scroll',scrollY,'form',!!document.querySelector('.registration-form form'))
+            }
+            for(const t of ['click','dblclick','pointerdown','pointerup','focusin','pagehide'])document.addEventListener(t,track,true)
+            let open=false
+            new MutationObserver(()=>{const v=!!document.querySelector('.registration-form form');if(open!==v){open=v;track({type:'form-change'})}}).observe(document,{subtree:true,childList:true})
+          })
+          `
+          const t=src.replace('const scripts = await holdRegistrationScripts(page);',instrument+'\n  const scripts = await holdRegistrationScripts(page);')
+          fs.writeFileSync('tests/e2e/pointer-instrumented.spec.ts',t)
+          fs.writeFileSync('tests/e2e/pointer-single.spec.ts',t.replace('else await open.dblclick();','else await open.tap();'))
+          JS
+          node instrument.cjs
+          npx playwright test tests/e2e/pointer-instrumented.spec.ts tests/e2e/pointer-single.spec.ts --grep 'before pointer activation' --project mobile-chromium --workers=1 --retries=0 --trace=on --reporter=list
       - name: Record navigation and pointer timing from retained traces
         if: always()
         run: |
@@ -76,7 +96,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: pointer-5e54e1d-focused
+          name: pointer-5e54e1d-observed
           path: |
             test-results
           retention-days: 14
