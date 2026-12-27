@@ -480,6 +480,12 @@ ROOM_GESTURES_SNAPSHOT = 'fc08c34ef0c8f151a5cde505e9b7f9c74163787a'
 ROOM_GESTURES_TREE = 'dec1a6df03d839bda097a65b8819b26717bf5338'
 ROOM_GESTURES_CONTROLS = RSVP_ROSTER_CONTROLS
 
+VERIFIED_ROOM_HOST_BASE = 'b8b0e403241f623eb6e917835fc559df31babe68'
+VERIFIED_ROOM_HOST_BASE_TREE = '97bc2acf40afa862a4d4905debfa69754993bab4'
+VERIFIED_ROOM_HOST_SNAPSHOT = '2840a9bc15a8955b7c10e3024ae713ccbe15c370'
+VERIFIED_ROOM_HOST_TREE = 'b835b38656795e22b02eb7b192df503d45cc0f5e'
+VERIFIED_ROOM_HOST_CONTROLS = RSVP_ROSTER_CONTROLS
+
 
 def main():
     try:
@@ -624,6 +630,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=ROOM_GESTURES_CONTROLS,
                 base=ROOM_GESTURES_BASE, base_tree=ROOM_GESTURES_BASE_TREE,
                 snapshot=ROOM_GESTURES_SNAPSHOT, snapshot_tree=ROOM_GESTURES_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', VERIFIED_ROOM_HOST_BASE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), VERIFIED_ROOM_HOST_BASE, context['before'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=VERIFIED_ROOM_HOST_CONTROLS,
+                base=VERIFIED_ROOM_HOST_BASE, base_tree=VERIFIED_ROOM_HOST_BASE_TREE,
+                snapshot=VERIFIED_ROOM_HOST_SNAPSHOT, snapshot_tree=VERIFIED_ROOM_HOST_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact VPS-only release; Cloudflare untouched.')
