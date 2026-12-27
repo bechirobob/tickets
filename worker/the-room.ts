@@ -1,3 +1,4 @@
+import { legacyRoomPair } from "../lib/room-host-links";
 import { isLegacyInventory, type OperationRecord } from "./handover-reconciliation";
 import { restoreFrozenRoom, type RoomReturn } from "./room-return";
 import { trackedOperation, requireTransfer, HandoverPaused } from "./handover-control";
@@ -796,9 +797,15 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
                     AND application.status='approved' AND application.access_pending=0 AND application.email_verified_at IS NOT NULL
                     AND NOT EXISTS (SELECT 1 FROM host_applications other
                       WHERE other.account_id=s.id AND other.id<>application.id AND other.status='approved'))
+                OR (EXISTS (SELECT 1 FROM room_host_links l WHERE l.account_id=s.id AND l.host_id=h.id
+                    AND l.attendee_id=profile.id AND l.revoked_at IS NULL)
+                  AND NOT EXISTS (SELECT 1 FROM host_applications conflict WHERE conflict.account_id=s.id
+                    OR conflict.host_id=h.id OR (conflict.email=s.normalized_email AND conflict.status='approved')))
                 -- Retain only the original legacy display while neither identity is linked.
                 OR (ticket.event_slug='shuko-clubhouse-2000s-night' AND link.is_primary=1
-                  AND s.id='13d44109-d524-4c3f-8a24-e4b3224a3b12' AND h.id='host:kofi-bills' AND h.slug='kofi-bills'
+                  AND s.id=? AND h.id=? AND h.slug='kofi-bills'
+                  AND NOT EXISTS (SELECT 1 FROM room_host_links l WHERE l.revoked_at IS NULL
+                    AND (l.account_id=s.id OR l.host_id=h.id OR l.attendee_id=profile.id))
                   AND NOT EXISTS (SELECT 1 FROM host_applications binding
                     WHERE binding.account_id=s.id OR binding.host_id=h.id
                       OR (binding.email=s.normalized_email AND binding.status='approved')))
@@ -822,7 +829,7 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
         AND (orders.payment_provider <> 'rsvp' OR EXISTS (SELECT 1 FROM event_registrations r JOIN event_registration_settings rs ON rs.event_slug = r.event_slug WHERE r.order_id = orders.id AND r.status = 'confirmed' AND rs.room_access = 1))
       ORDER BY CASE WHEN tier.room_badge = 'VIP' THEN 1 ELSE 0 END DESC, tier.sort_order DESC
       LIMIT 1
-    `).bind(new Date().toISOString(),this.env.ROOM_HOST_FIRST_POST_ENABLED ?? '',this.env.ROOM_HOST_FIRST_POST_EVENT_SLUG ?? '',this.env.ROOM_HOST_FIRST_POST_HOST_ACCOUNT_ID ?? '',new Date().toISOString(),attendeeId,this.eventSlug(),sessionId,sessionId,new Date().toISOString())
+    `).bind(new Date().toISOString(),legacyRoomPair.account,legacyRoomPair.host,this.env.ROOM_HOST_FIRST_POST_ENABLED ?? '',this.env.ROOM_HOST_FIRST_POST_EVENT_SLUG ?? '',this.env.ROOM_HOST_FIRST_POST_HOST_ACCOUNT_ID ?? '',new Date().toISOString(),attendeeId,this.eventSlug(),sessionId,sessionId,new Date().toISOString())
       .first<{roomBadge:string|null;verifiedHostName:string|null;hostJson:string|null}>();
     return row ? {roomBadge:row.roomBadge,verifiedHostName:row.verifiedHostName,hostIdentity:row.hostJson ? JSON.parse(row.hostJson) as {accountId:string;displayName:string} : null} : null;
   }
