@@ -180,7 +180,10 @@ test("the Room keeps reactions on their messages and matches the homepage conver
   const setting = page.locator(".room-page");
   await expect(setting).toBeVisible();
   await expect(page.getByRole("button", { name: "Share a Flash", exact: true })).toBeVisible();
-  await expect(setting).toHaveCSS("background-image", /the-room\.webp/u);
+  await expect(setting).toHaveCSS("background-color", "rgb(17, 16, 25)");
+  await expect(setting).toHaveCSS("background-image", "none");
+  await expect(setting.locator(".night-stub img")).toBeVisible();
+  await expect(setting.locator(".night-status [data-live=true]")).toHaveText("Live");
   await expect(page.locator(".room-pinned")).toContainText("Gate 2 tonight");
   await page.locator(".room-pinned summary").click();
   await expect(page.locator(".room-pinned > p")).toBeVisible();
@@ -193,7 +196,9 @@ test("the Room keeps reactions on their messages and matches the homepage conver
   await expect(actions).toBeVisible();
   await expect(actions).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(actions).toHaveCSS("border-top-width", "1px");
-  await expect(actions.getByRole("button", { name: "React 🔥", exact: true })).toHaveCSS("font-size", "19px");
+  expect((await actions.boundingBox())!.height).toBeLessThanOrEqual(48);
+  await actions.getByRole("button", { name: "Choose a reaction" }).click();
+  await expect(actions.getByRole("button", { name: "React 🔥", exact: true })).toHaveCSS("font-size", "24px");
   expect(await page.locator("dialog[open]").count()).toBe(0);
   const anchored = await actions.evaluate((tray) => {
     const shelf = tray.getBoundingClientRect();
@@ -214,10 +219,30 @@ test("the Room keeps reactions on their messages and matches the homepage conver
   await reaction.click();
   await expect(reaction).toHaveCount(0);
 
-  // Touch-and-hold opens the same anchored tray; a short tap does not.
+  // Opening a quote or the floating picker never sends anything.
+  const beforeGesture = sent.length;
+  const swipe = async (bubble: ReturnType<typeof page.locator>, x: number, y = 100, end = "pointerup") => {
+    const point = { pointerType: "touch", isPrimary: true, pointerId: 7, clientX: 140, clientY: 100 };
+    await bubble.dispatchEvent("pointerdown", point);
+    await bubble.dispatchEvent("pointermove", { ...point, clientX: x, clientY: y });
+    await bubble.dispatchEvent(end, { ...point, clientX: x, clientY: y });
+  };
+  const incoming = kofi.locator(".room-bubble");
+  const quote = page.locator(".chat-compose-reply");
+  await swipe(incoming, 163);
+  await swipe(incoming, 210, 175);
+  await swipe(incoming, 210, 100, "pointercancel");
+  await expect(quote).toHaveCount(0);
+  await swipe(incoming, 210);
+  await expect(quote).toContainText("Front left");
+  await page.getByRole("button", { name: "Cancel reply" }).click();
+  // Long press opens only the individual emoji choices.
   await kofi.locator(".room-bubble").dispatchEvent("pointerdown", { pointerType: "touch", isPrimary: true, clientX: 100, clientY: 100 });
   await expect(actions).toBeVisible();
   await kofi.locator(".room-bubble").dispatchEvent("pointerup", { pointerType: "touch", isPrimary: true });
+  await expect(actions).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(actions.getByRole("button", { name: "React 🔥" })).toBeVisible();
+  expect(sent).toHaveLength(beforeGesture);
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
   await trigger.click();
@@ -235,6 +260,9 @@ test("the Room keeps reactions on their messages and matches the homepage conver
   await expect(page.locator(".room-message.own .room-bubble")).toContainText("Save me a spot.");
   expect(sent).toContainEqual({ type: "message", content: "On my way. Save me a spot.", parentId: "hello" });
   await expect(composer).toHaveValue("");
+  await swipe(page.locator(".room-message.own .room-bubble"), 74);
+  await expect(quote).toContainText("Save me a spot");
+  await page.getByRole("button", { name: "Cancel reply" }).click();
 
   const layout = await page.evaluate(() => ({
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -255,6 +283,10 @@ test("the Room keeps reactions on their messages and matches the homepage conver
   await expect(page.getByRole("switch", { name: "Room messages", exact: true })).toBeEnabled();
   const settings = page.getByRole("dialog", { name: "Room notifications" });
   const settingsBounds = await settings.locator(".notification-panel").boundingBox();
+  if (await page.evaluate(() => innerWidth < 900)) {
+    const header = (await page.locator(".night-door").boundingBox())!;
+    expect(settingsBounds!.y).toBeGreaterThanOrEqual(header.y + header.height);
+  }
   expect(settingsBounds!.height).toBeLessThan(340);
   expect(settingsBounds!.width).toBeLessThanOrEqual(410);
   expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations).toEqual([]);
