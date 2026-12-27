@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { eventImageUrl } from "../../event-images";
-import { ArrowDown, ArrowLeft, ArrowUp, BadgeCheck, Camera, ChevronDown, ConciergeBell, Flag, Gem, HandHelping, MessageCircle, Music2, Reply, ShieldCheck, Users, Wine, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, BadgeCheck, Camera, ChevronDown, ConciergeBell, Flag, Gem, HandHelping, MessageCircle, Music2, Reply, ShieldCheck, Aperture, Pin, Wine, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import RoomOverlay from "../../room-overlay";
 import { mountRoomViewport } from "../../../lib/room-viewport";
@@ -30,11 +30,11 @@ type VipRequest = { id: string; kind: string; detail: string; location: string |
 const roomDrafts = new Map<string, string>();
 
 export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventImage }: { slug: string; fallbackTitle: string; fallbackDate: string; eventImage: string }) {
+  const [missingImage, setMissingImage] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [policy, setPolicy] = useState<Policy | null>(null);
   const [selfId, setSelfId] = useState("");
   const [selfRoomBadge, setSelfRoomBadge] = useState<"VIP" | null>(null);
-  const [online, setOnline] = useState(0);
   const [draft, setDraft] = useState("");
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [status, setStatus] = useState<"loading" | "connecting" | "connected" | "denied" | "offline">("loading");
@@ -181,12 +181,9 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
         roomSnapshotReadyRef.current = true;
         setMessages(payload.messages as Message[]);
         setPolicy(payload.room as Policy);
-        setOnline(Number(payload.online) || 0);
       } else if (payload.type === "message") {
         const message = payload.message as Message;
         setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message]);
-      } else if (payload.type === "presence") {
-        setOnline(Number(payload.online) || 0);
       } else if (payload.type === "reaction") {
         const messageId = String(payload.messageId);
         const emoji = String(payload.emoji);
@@ -447,15 +444,28 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
     ...flashes.map((flash) => ({ type: "flash" as const, createdAt: flash.createdAt, value: flash })),
   ].sort((left, right) => left.createdAt.localeCompare(right.createdAt));
   return (
-    <main ref={roomRef} className="room-page">
-      <header className="room-header">
-        <Link href="/my-nights" aria-label="Back to My Nights"><ArrowLeft aria-hidden="true" size={17} /><span>My Nights</span></Link>
-        <div className="room-header__identity"><Image src={eventImageUrl(eventImage, 120)} width={48} height={56} alt="" aria-hidden="true" unoptimized /><div><small>The Room</small><strong>{policy?.eventTitle ?? fallbackTitle}</strong><span>{fallbackDate}</span></div></div>
-        <div className="room-header__activity"><span aria-label={`${online} people online`} title={`${online} people online`}><Users aria-hidden="true" size={16} /><b>{online}</b></span><button type="button" className="room-flash-toggle" aria-label={`Open Flashes; ${flashCount} unopened`} title={`Flashes · ${flashCount}`} onClick={() => setGalleryOpen(true)} disabled={Boolean(policy?.readOnly)}><Camera aria-hidden="true" size={17} /><b>{flashCount}</b></button><RoomNotifications slug={slug} onNotice={setNotice} /></div>
+    <main ref={roomRef} className="room-page night-room">
+      <header className="night-door">
+        <Link className="night-back" href="/my-nights" aria-label="Back to My Nights"><ArrowLeft aria-hidden="true" size={17} />My Nights</Link>
+        <div className="night-stub">
+          <div className="night-print">
+            <h1>{policy?.eventTitle ?? fallbackTitle}</h1>
+            <span>{fallbackDate}</span>
+          </div>
+          {eventImage && missingImage !== eventImage ? <Image src={eventImageUrl(eventImage, 640)} width={240} height={300} alt="" unoptimized onError={() => setMissingImage(eventImage)} /> : null}
+        </div>
+        <div className="night-tools">
+          <button type="button" className="room-flash-toggle" aria-label={`Open Flashes; ${flashCount} unopened`} data-unread={flashCount > 0} onClick={() => setGalleryOpen(true)} disabled={Boolean(policy?.readOnly)}><Aperture aria-hidden="true" size={18} />Flashes</button>
+          <RoomNotifications slug={slug} onNotice={setNotice} />
+        </div>
+        <div className="night-status">
+          <span role="status" data-live={status === "connected"}>{status === "connected" ? "Live" : "Reconnecting…"}</span>
+          <span><ShieldCheck aria-hidden="true" size={14} />Ticket holders only</span>
+        </div>
+        {selfId ? <ConfirmationNotifications compact eventSlug={slug} dismissalKey={typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('from') === 'host-first-post' ? `room-host-offer:${selfId}:${slug}` : undefined} onEnabled={() => setNotice("Event alerts are on. Booking confirmations and host announcements can reach this device.")} /> : null}
       </header>
-      <section className="room-trust"><BadgeCheck aria-hidden="true" size={16} /><b>Ticket holders only</b><span>{policy?.emergencyReadOnly ? "Host pause active" : policy?.slowModeSeconds ? `Slow mode · ${policy.slowModeSeconds}s` : "Your Night, together"}</span><i className={status === "connected" ? "live" : ""}>{status === "connected" ? "Live" : "Reconnecting…"}</i></section>
-      {selfId ? <ConfirmationNotifications compact eventSlug={slug} dismissalKey={typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('from') === 'host-first-post' ? `room-host-offer:${selfId}:${slug}` : undefined} onEnabled={() => setNotice("Event alerts are on. Booking confirmations and host announcements can reach this device.")} /> : null}
-      {pinned && <details className="room-pinned" data-announcement={pinned.id} key={pinned.id}><summary><BadgeCheck aria-hidden="true" size={16} /><b>Host</b><span>{pinned.content}</span><ChevronDown aria-hidden="true" size={15} /></summary><p>{pinned.content}</p></details>}
+      {policy?.emergencyReadOnly || policy?.slowModeSeconds ? <p className="night-policy">{policy.emergencyReadOnly ? "Host pause active" : `Slow mode · ${policy.slowModeSeconds}s`}</p> : null}
+      {pinned && <details className="room-pinned" data-announcement={pinned.id} key={pinned.id}><summary><Pin aria-hidden="true" size={15} /><b>Pinned by Host</b><span>{pinned.content}</span><ChevronDown aria-hidden="true" size={15} /></summary><p>{pinned.content}</p></details>}
       {notice && <div className="room-notice" role="status"><span>{notice}</span><button aria-label="Dismiss notice" onClick={() => setNotice("")}><X aria-hidden="true" size={16} /></button></div>}
       <section ref={streamRef} className="room-stream" aria-label="Room conversation" onScroll={(event) => { const stream = event.currentTarget; nearBottomRef.current = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 80; if (nearBottomRef.current) setHasUnread(false); }}>
         {timeline.length === 0 && <div className="room-empty"><MessageCircle aria-hidden="true" /><h2>You’re in.</h2><p>Someone has to say hello first. Your people are on their way.</p></div>}
@@ -489,7 +499,7 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
                 {parent && <div className="room-reply-preview"><Reply aria-hidden="true" size={12} /><b>{parent.attendeeId === selfId ? "You" : parent.displayName}</b><span>{parent.content.slice(0, 90)}</span></div>}
               {announcement ? <div className="room-bubble"><p className={message.deletedAt ? "removed" : ""}>{message.content}</p></div> : <MessageTools content={message.content} name={message.displayName} own={own} disabled={Boolean(policy?.readOnly) || status !== "connected"} removed={Boolean(message.deletedAt)} reactions={message.reactions}
                 onReact={(emoji) => react(message.id, emoji)}
-                onReply={() => { setReplyingTo(message); window.requestAnimationFrame(() => composerRef.current?.focus()); }}
+                onReply={() => { setReplyingTo(message); composerRef.current?.focus(); }}
                 onReport={!own && message.role === "attendee" ? () => { setFormError(""); setReporting(message); } : undefined}
                 onBlock={!own && message.role === "attendee" ? () => { setFormError(""); setBlocking({ id: message.attendeeId, name: message.displayName }); } : undefined}>
                 <p className={message.deletedAt ? "removed" : ""}>{message.content}</p>
@@ -511,7 +521,7 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
           </>} field={<textarea ref={composerRef} aria-label="Message The Room" value={draft} onChange={(event) => {
             const value = event.target.value.slice(0, 500); setDraft(value);
             if (selfId) { const key = `${selfId}:${slug}`; roomDrafts.delete(key); if (value) roomDrafts.set(key, value); while (roomDrafts.size > 10) roomDrafts.delete(roomDrafts.keys().next().value!); }
-          }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia("(hover: hover) and (pointer: fine)").matches) { event.preventDefault(); sendMessage(); } }} placeholder={status === "connected" ? "Message The Room" : "Reconnecting…"} rows={1} maxLength={500} />}
+          }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia("(hover: hover) and (pointer: fine)").matches) { event.preventDefault(); sendMessage(); } }} placeholder={status === "connected" ? "Message…" : "Reconnecting…"} rows={1} maxLength={500} />}
           detail={draft.length > 450 ? <span className="near-limit">{draft.length}/500</span> : null}
           send={<button className="chat-send" aria-label="Send message" disabled={!draft.trim() || status !== "connected"}><ArrowUp aria-hidden="true" size={20} /></button>} />
         </form>}

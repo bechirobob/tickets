@@ -36,7 +36,7 @@ export default function RoomOverlay({ label, onClose, children, className = "", 
       queueMicrotask(() => {
         if (document.querySelector('dialog[open], [role="dialog"]:not([inert]), .night-mobile-menu__panel[data-phase="open"]')) return;
         const target = previousFocus instanceof HTMLElement && previousFocus.isConnected && !previousFocus.matches(":disabled") && previousFocus.getClientRects().length
-          ? previousFocus : (document.querySelector<HTMLElement>(".room-flash-toggle:not(:disabled)") ?? document.querySelector<HTMLElement>(".room-header > a"));
+          ? previousFocus : (document.querySelector<HTMLElement>(".room-flash-toggle:not(:disabled)") ?? document.querySelector<HTMLElement>(".room-header > a, .night-door > a"));
         target?.focus({ preventScroll: true });
       });
     };

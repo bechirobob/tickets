@@ -90,11 +90,15 @@ test("real Room toolbar keeps touch quiet and keyboard navigation visible", asyn
     bundle: true, write: false, format: "iife", platform: "browser", jsx: "automatic",
   }).outputFiles[0].text;
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.setContent(`<meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}\n${shared}</style><main class="room-page"><section class="room-stream"><article class="room-message"><div class="room-avatar">T</div><div class="room-message__body"><header>Test guest</header><div id="fixture"></div></div></article></section></main>`);
+  await page.setContent(`<meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}\n${shared}</style><main class="room-page night-room"><section class="room-stream"><article class="room-message"><div class="room-avatar">T</div><div class="room-message__body"><header>Test guest</header><div id="fixture"></div></div></article></section></main>`);
   await page.addScriptTag({ content: policy + ";inputModality.installInputModality(document);" });
   await page.addScriptTag({ content: bundle });
   const trigger = page.getByRole("button", { name: "Actions for Test guest's message" });
   if (isMobile) await trigger.tap(); else await trigger.click();
+  const launcher = page.getByRole("button", { name: "Choose a reaction", exact: true });
+  await expect(launcher).toBeFocused();
+  expect(await launcher.evaluate(el => getComputedStyle(el).outlineStyle)).toBe("none");
+  if (isMobile) await launcher.tap(); else await launcher.click();
   const first = page.getByRole("button", { name: "React 🔥", exact: true });
   await expect(first).toBeFocused();
   expect(await first.evaluate(el => getComputedStyle(el).outlineStyle)).toBe("none");
@@ -108,6 +112,9 @@ test("real Room toolbar keeps touch quiet and keyboard navigation visible", asyn
   await expect(trigger).toBeFocused();
   await expect(page.getByRole("toolbar")).not.toBeVisible();
   await trigger.press("Enter");
+  await expect(launcher).toBeFocused();
+  expect(await launcher.evaluate(el => getComputedStyle(el).outlineStyle)).not.toBe("none");
+  await launcher.press("Enter");
   await expect(first).toBeFocused();
   expect(await first.evaluate(el => getComputedStyle(el).outlineStyle)).not.toBe("none");
 });
