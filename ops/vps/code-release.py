@@ -5955,6 +5955,37 @@ ROOM_OPTIN_APP = frozenset({
 })
 ROOM_OPTIN_PATHS = ROOM_OPTIN_APP | ROOM_OPTIN_CONTROLS
 
+REGISTRATION_REPEAT_BASE = '5e54e1dbb5911d16b9170de0d7c0a0326faaf41f'
+REGISTRATION_REPEAT_BASE_TREE = '34d1cf20cb1f9e44dcc09cbb8840e85918a227c2'
+REGISTRATION_REPEAT_SNAPSHOT = '0a91424ed2942c13c169d69f52f58be8eb771e07'
+REGISTRATION_REPEAT_TREE = '6532119ac3a25e5452f4f285272eb11d2eadbed6'
+REGISTRATION_REPEAT_CONTROLS = RSVP_ROSTER_CONTROLS
+REGISTRATION_REPEAT_BRANCH = 'fix/registration-repeat-pointer-20261227'
+REGISTRATION_REPEAT_APP = frozenset({
+    'app/registration-form.tsx',
+    'tests/e2e/guest-clarity.spec.ts',
+})
+REGISTRATION_REPEAT_PATHS = REGISTRATION_REPEAT_APP | REGISTRATION_REPEAT_CONTROLS
+
+
+def verify_registration_repeat_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', REGISTRATION_REPEAT_BASE + '^{tree}') == REGISTRATION_REPEAT_BASE_TREE
+            and git('rev-parse', REGISTRATION_REPEAT_SNAPSHOT + '^{tree}') == REGISTRATION_REPEAT_TREE
+            and git('rev-list', '--parents', '-n', '1', REGISTRATION_REPEAT_SNAPSHOT).split() ==
+                [REGISTRATION_REPEAT_SNAPSHOT, REGISTRATION_REPEAT_BASE],
+            'Registration repeat snapshot differs from exact review.')
+    for base, head, paths in ((REGISTRATION_REPEAT_BASE, trusted, REGISTRATION_REPEAT_CONTROLS),
+                              (REGISTRATION_REPEAT_BASE, REGISTRATION_REPEAT_SNAPSHOT, REGISTRATION_REPEAT_APP),
+                              (REGISTRATION_REPEAT_SNAPSHOT, source, REGISTRATION_REPEAT_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'Registration repeat scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(REGISTRATION_REPEAT_CONTROLS))
+            and sorted(changed) == sorted(REGISTRATION_REPEAT_PATHS) and not migration_plan(changed),
+            'Registration repeat requires exactly the reviewed application and controls, without migrations.')
+
 
 def verify_room_optin_source(source, changed):
     verify_trusted_operator(source)
@@ -6085,6 +6116,10 @@ def verify_december_source(source, changed):
 
 
 def verify_december_browser(expected, lane, *, parallel):
+    if expected == REGISTRATION_REPEAT_BASE or lane.get('head_branch') == REGISTRATION_REPEAT_BRANCH:
+        require(expected == REGISTRATION_REPEAT_BASE and lane.get('head_branch') == REGISTRATION_REPEAT_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'Registration repeat requires its exact manual parallel verification.')
     if expected == ROOM_OPTIN_BASE or lane.get('head_branch') == ROOM_OPTIN_BRANCH:
         require(expected == ROOM_OPTIN_BASE and lane.get('head_branch') == ROOM_OPTIN_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -6156,7 +6191,10 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
                 and proof['dependencyAudit'].get('npmExitCode') == 0,
                 'Staff and hosts require exact source, ordered migrations, clean audit and unchanged configuration.')
         return
-    if expected == ROOM_OPTIN_BASE:
+    if expected == REGISTRATION_REPEAT_BASE:
+        require(sorted(proof['changedFiles']) == sorted(REGISTRATION_REPEAT_PATHS)
+                and not migration_plan(proof['changedFiles']), 'Registration repeat file inventory differs.')
+    elif expected == ROOM_OPTIN_BASE:
         require(sorted(proof['changedFiles']) == sorted(ROOM_OPTIN_PATHS)
                 and not migration_plan(proof['changedFiles']), 'Room opt-in file inventory differs.')
     elif expected == SHUKO_CHAT_BASE:
@@ -6214,6 +6252,9 @@ def vetted_changes(expected, source, *, guest_list=False):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if expected == REGISTRATION_REPEAT_BASE:
+        verify_registration_repeat_source(source, changed)
+        return changed
     if expected == ROOM_OPTIN_BASE:
         verify_room_optin_source(source, changed)
         return changed
@@ -6592,7 +6633,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH, ROOM_OPTIN_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH, ROOM_OPTIN_BRANCH, REGISTRATION_REPEAT_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
