@@ -5,7 +5,7 @@ import { expect, test } from "./catalogue";
 
 test.use({ serviceWorkers: "block" });
 
-async function roomFixture(page: Page, eventSlug: string, options: { vipFailure?: boolean; imageFailure?: boolean } = {}) {
+async function roomFixture(page: Page, eventSlug: string, options: { historySize?: number; vipFailure?: boolean; imageFailure?: boolean } = {}) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const photo = await readFile(new URL("../../public/atmospheres/behind-the-night.webp", import.meta.url));
   const now = new Date().toISOString(); const future = new Date(Date.now() + 86_400_000).toISOString();
@@ -16,6 +16,9 @@ async function roomFixture(page: Page, eventSlug: string, options: { vipFailure?
     { ...base, id: "host-later", attendeeId: "host", displayName: "The Host", role: "organizer", kind: "announcement", content: "Water is by the bar. Take a breather before the next set." },
     { ...base, id: "chat", attendeeId: "kofi", displayName: "Kofi", role: "attendee", content: "The loud shirt has arrived." },
   ];
+  for(let i=0;i<(options.historySize ?? 0);i++) {
+    messages.push({...messages[2], id:"history-"+i,sequence:4+i,displayName:"Fixture",content:"Earlier plan "+i});
+  }
   let flashes = [
     { id: "ama", attendeeId: "ama", displayName: "Ama", mine: false, openedAt: null as string | null },
     { id: "yaw", attendeeId: "yaw", displayName: "Yaw", mine: false, openedAt: null as string | null },
@@ -240,4 +243,57 @@ test("message actions use an anchored toolbar and preserve keyboard focus", asyn
   expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
   await page.setViewportSize({ width: 1280, height: 550 });
   await expect(page.locator(".night-stub h1")).toBeVisible();
+});
+
+test("Room follows keyboard height and Safari pan without moving the reader", async ({ page, eventSlug, isMobile }, info) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.addInitScript(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, {
+      height: {configurable:true, value:844}, offsetTop: {configurable:true,value:0},
+    });
+  });
+  await roomFixture(page, eventSlug, {historySize:24});
+  const input = page.getByRole("textbox", {name:"Message The Room"});
+  const room = page.locator(".night-room");
+  const stream = page.locator(".room-stream");
+  const move = async (height:number, top:number, type:string) => {
+    await page.evaluate(({height,top,type}) => {
+      const viewport = window.visualViewport!;
+      Object.defineProperties(viewport,{height:{value:height},offsetTop:{value:top}});
+      viewport.dispatchEvent(new Event(type));
+    },{height,top,type});
+    await expect.poll(async () => Math.round((await room.boundingBox())!.y)).toBe(top);
+    await expect.poll(async () => Math.round((await room.boundingBox())!.height)).toBe(height);
+    const box = (await input.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(top);
+    expect(box.y+box.height).toBeLessThanOrEqual(top+height);
+  };
+  if(isMobile) await input.tap(); else await input.click();
+  await move(436,0,"resize");
+  await move(436,144,"scroll");
+  await page.keyboard.type("Unsent fixture");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("Unsent fixture");
+  await expect(page.locator(".night-door")).toBeInViewport();
+  await page.screenshot({path:info.outputPath("room-keyboard-pan.png")});
+  await input.blur();
+  await move(844,0,"resize");
+  await page.getByRole("button",{name:"Actions for Kofi's message"}).click();
+  await page.getByRole("toolbar").getByRole("button",{name:"Reply",exact:true}).click();
+  await expect(input).toBeFocused();
+  await expect(page.getByRole("button",{name:"Cancel reply"})).toBeVisible();
+  await move(395,88,"resize");
+  await stream.evaluate(el=>{el.scrollTop=100;});
+  await expect.poll(()=>stream.evaluate(el=>el.scrollTop)).toBe(100);
+  await move(395,120,"scroll");
+  await expect.poll(()=>stream.evaluate(el=>el.scrollTop)).toBe(100);
+  await page.setViewportSize({width:844,height:390});
+  await move(260,80,"resize");
+  await expect(input).toBeFocused();
+  await input.blur();
+  await page.setViewportSize({width:390,height:844});
+  await move(844,0,"resize");
+  await expect(input).toHaveValue("Unsent fixture");
+  await expect(page.locator(".room-message").filter({hasText:"Unsent fixture"})).toHaveCount(0);
 });
