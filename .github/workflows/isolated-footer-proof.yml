@@ -20,6 +20,7 @@ jobs:
             tree: 34d1cf20cb1f9e44dcc09cbb8840e85918a227c2
             base: 0d9d7a48794642b0951c40deb6e59eaef762a38b
             run: '52034951637'
+            attempt: '1'
             artifact: '17945278442'
             archive: c63a05f8710170964bedf35c52b1b4bbd51fb0c831cd467709e945969bd615e8
             manifest: e0dc52b5113fc454f09485d1457391da5dd4dab7660697e1c441c3becb4d5b23
@@ -27,9 +28,10 @@ jobs:
             tree: 032069b160aafd0830569222497de4f854da1f98
             base: 12a81fa7432365c9ad8d767c8c8e49004fda286e
             run: '52044311475'
-            artifact: '17949628708'
-            archive: 956b52c47e9b63f8a7455738f87ed653db3a07dc0ff65515f2ccbc415d20bbbe
-            manifest: f40f1205b80130641714df0b88e7939bff98d1b23dbea449fb4ed0422a2910a3
+            attempt: '2'
+            artifact: '17951550282'
+            archive: c38218fa157c988d467f66ffd7d550a131a917497f8c3121a65e0ad151fb3a3d
+            manifest: 72e1dd402ceb4b598102c2c74bd7d1b1a1b661a4a896161bda24b7f4354adece
     steps:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
@@ -61,12 +63,29 @@ jobs:
           PYTHONPATH=ops/vps python3 - <<'PY'
           import candidate_build as b, os
           from pathlib import Path
-          identity=b.validate_identity(dict(repository='bechirobob/tickets',source_sha='${{ matrix.sha }}',workflow_sha='${{ matrix.sha }}',source_tree='${{ matrix.tree }}',audit_trusted_base='${{ matrix.base }}',run_id='${{ matrix.run }}',run_attempt='1',lock_sha256=b.digest('package-lock.json'),node='v22.23.4',browsers=list(b.BROWSERS)))
+          identity=b.validate_identity(dict(repository='bechirobob/tickets',source_sha='${{ matrix.sha }}',workflow_sha='${{ matrix.sha }}',source_tree='${{ matrix.tree }}',audit_trusted_base='${{ matrix.base }}',run_id='${{ matrix.run }}',run_attempt='${{ matrix.attempt }}',lock_sha256=b.digest('package-lock.json'),node='v22.23.4',browsers=list(b.BROWSERS)))
           b.restore(Path(os.environ['RUNNER_TEMP'])/'candidate-build',identity,'${{ matrix.archive }}','${{ matrix.manifest }}')
           PY
       - run: npx wrangler d1 migrations apply DB --local --persist-to .wrangler/state
-      - name: Unchanged footer case with no retries
-        run: npx playwright test tests/e2e/room-demo.spec.ts:236 --project mobile-webkit --workers=1 --retries=0 --repeat-each=3 --trace=on --reporter=list
+      - name: Observe actual click and layout during a warmed WebKit Room demo sequence
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('tests/e2e/room-demo.spec.ts')
+          src=p.read_text()
+          start=src.index('  await page.goto',src.index('test("The compact footer'))
+          p.with_name('footer-sequence.spec.ts').write_text(src[:start]+'''
+            page.on('console',msg=>{if(msg.text().startsWith('FOOTER'))console.log(msg.text())})
+            await page.addInitScript(()=>{
+              function log(e:any){
+                const a=document.querySelector('.home-to-top'),r=a?.getBoundingClientRect();
+                console.log('FOOTER',e.type,Math.round(performance.now()),scrollY,document.body?.scrollHeight,document.activeElement?.tagName,document.activeElement?.id,e.target?.tagName,e.target?.className?.baseVal||e.target?.className,e.clientY,r?.top,r?.bottom)
+              }
+              for(const type of ['pointerdown','pointerup','click','focusin','focusout','scroll','pagehide'])document.addEventListener(type,log,true)
+            })
+          '''+src[start:])
+          PY
+          npx playwright test tests/e2e/footer-sequence.spec.ts --project mobile-webkit --workers=1 --retries=0 --trace=on --reporter=list
       - name: Inspect original trace click targets and scroll positions
         if: always()
         run: |
