@@ -5970,11 +5970,14 @@ REGISTRATION_REPEAT_PATHS = REGISTRATION_REPEAT_APP | REGISTRATION_REPEAT_CONTRO
 
 ROOM_GESTURES_BASE = 'e68b64a0669c80e53bf9270e815fba0ca97c2c9e'
 ROOM_GESTURES_BASE_TREE = 'fdf3f8839e1ce89a2d49ca0216994820676d8526'
-ROOM_GESTURES_SNAPSHOT = '7af683da05cad9ae736b68cc4e75d024551c711d'
-ROOM_GESTURES_TREE = '18e6ad8387c844f5958dbdc55e368308dde3142b'
+ROOM_GESTURES_SNAPSHOT = 'fc08c34ef0c8f151a5cde505e9b7f9c74163787a'
+ROOM_GESTURES_TREE = 'dec1a6df03d839bda097a65b8819b26717bf5338'
 ROOM_GESTURES_CONTROLS = RSVP_ROSTER_CONTROLS
 ROOM_GESTURES_BRANCH = 'feat/room-gestures-20261227'
 ROOM_GESTURES_APP = frozenset({
+    'tests/e2e/input-modality.spec.ts',
+    'app/room-overlay.tsx',
+    'app/use-top-panel-position.ts',
     'app/room-admission.css',
     'app/room/[slug]/message-tools.tsx',
     'app/room/[slug]/room-client.tsx',
