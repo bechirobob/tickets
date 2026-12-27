@@ -610,7 +610,7 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
         {selected && <div ref={menuRef} className="room-host-options" id="room-host-options" role="listbox" aria-label="Mention a Host">
           {choices.map(host => <button key={host.key} type="button" role="option" tabIndex={-1}
             id={`option-${host.key}`} aria-selected={host===selected}
-            onPointerDown={e=>e.preventDefault()} onClick={()=>pickHost(host)}>
+            onMouseDown={e=>e.preventDefault()} onClick={()=>pickHost(host)}>
             <bdi>{host.name}</bdi><span>@{host.slug}</span>
           </button>)}
         </div>}
