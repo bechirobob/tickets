@@ -67,25 +67,33 @@ jobs:
           b.restore(Path(os.environ['RUNNER_TEMP'])/'candidate-build',identity,'${{ matrix.archive }}','${{ matrix.manifest }}')
           PY
       - run: npx wrangler d1 migrations apply DB --local --persist-to .wrangler/state
-      - name: Observe actual click and layout during a warmed WebKit Room demo sequence
+      - name: Compare real focus and navigation behavior at rest in both archives
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          p=Path('tests/e2e/room-demo.spec.ts')
-          src=p.read_text()
-          start=src.index('  await page.goto',src.index('test("The compact footer'))
-          p.with_name('footer-sequence.spec.ts').write_text(src[:start]+'''
-            page.on('console',msg=>{if(msg.text().startsWith('FOOTER'))console.log(msg.text())})
-            await page.addInitScript(()=>{
+          for file,selector in [('room-demo','.home-to-top'),('guest-clarity','a[href="/help#recover-access"]')]:
+            p=Path('tests/e2e/'+file+'.spec.ts')
+            src=p.read_text()
+            start=src.index('  await page.goto',src.index('test("The compact footer') if file=='room-demo' else 0)
+            observe="""
+            page.on('console',msg=>{if(msg.text().startsWith('TARGET'))console.log(msg.text())})
+            await page.addInitScript((selector)=>{
               function log(e:any){
-                const a=document.querySelector('.home-to-top'),r=a?.getBoundingClientRect();
-                console.log('FOOTER',e.type,Math.round(performance.now()),scrollY,document.body?.scrollHeight,document.activeElement?.tagName,document.activeElement?.id,e.target?.tagName,e.target?.className?.baseVal||e.target?.className,e.clientY,r?.top,r?.bottom)
+                const a=document.querySelector(selector),r=a?.getBoundingClientRect();
+                console.log('TARGET',e.type,Math.round(performance.now()),scrollY,document.activeElement?.tagName,document.activeElement?.id,e.target?.tagName,e.clientY,r?.top,r?.bottom)
               }
-              for(const type of ['pointerdown','pointerup','click','focusin','focusout','scroll','pagehide'])document.addEventListener(type,log,true)
-            })
-          '''+src[start:])
+              for(const type of ['pointerdown','pointerup','click','focusin','pagehide'])document.addEventListener(type,log,true)
+            },'"""+selector+"""')
+          """
+            src=src[:start]+observe+src[start:]
+            if file=='guest-clarity':
+              p.with_name('moving.spec.ts').write_text(src)
+            target='  await page.getByRole("link", { name: "Back to top" }).click();' if file=='room-demo' else "  await page.getByRole('link', { name: 'No link, wrong email or locked out?' }).click();"
+            assert src.count(target)==1
+            src=src.replace(target,target.replace('.click();',".evaluate(el => el.scrollIntoView({ behavior: 'instant', block: 'center' }));")+'\n'+target)
+            p.with_name(file+'-rest.spec.ts').write_text(src)
           PY
-          npx playwright test tests/e2e/footer-sequence.spec.ts --project mobile-webkit --workers=1 --retries=0 --trace=on --reporter=list
+          npx playwright test tests/e2e/room-demo-rest.spec.ts tests/e2e/guest-clarity-rest.spec.ts tests/e2e/moving.spec.ts --grep 'compact footer keeps|recovery help opens' --project mobile-webkit --workers=1 --retries=0 --repeat-each=4 --trace=on --reporter=list
       - name: Inspect original trace click targets and scroll positions
         if: always()
         run: |
