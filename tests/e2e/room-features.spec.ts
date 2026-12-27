@@ -69,7 +69,22 @@ async function roomFixture(page: Page, eventSlug: string, options: { historySize
     if (path.endsWith("/notifications/subscription")) return route.fulfill({ json: { available: false } });
     return route.fulfill({ status: 401, json: { error: "Isolated fixture: no real attendee API access" } });
   });
-  await page.routeWebSocket(/\/api\/room\/socket/u, (socket) => socket.send(JSON.stringify({ type: "snapshot", messages, room, online: 4 })));
+  await page.routeWebSocket(/\/api\/room\/socket/u, (socket) => {
+    socket.send(JSON.stringify({ type: "snapshot", messages, room, online: 4 }));
+    socket.onMessage(raw=>{
+      const frame = JSON.parse(String(raw));
+      if (frame.type === "mention_hosts") socket.send(JSON.stringify({type:"mention_hosts",hosts:[
+        {key:"fixture-one",name:"Kofi Bills",slug:"kofi-bills"},
+        {key:"fixture-two",name:"D’Ána & Friends <Live> "+'Long '.repeat(20),slug:"dana-friends"},
+      ]}));
+      if (frame.type === "message") socket.send(JSON.stringify({type:"message",message:{
+        ...base, id:"fixture-"+crypto.randomUUID(), displayName:"You", attendeeId:"self", role:"attendee",
+        content:frame.content, parentId:frame.parentId, mentions:frame.mentions?.map((m:{start:number;key:string})=>({
+          start:m.start,slug:m.key==="fixture-one"?"kofi-bills":"dana-friends",
+        })),
+      }}));
+    });
+  });
   await page.goto(`/room/${eventSlug}`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("textbox", { name: "Message The Room" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open Flashes; 2 unopened" })).toBeVisible();
@@ -296,4 +311,50 @@ test("Room follows keyboard height and Safari pan without moving the reader", as
   await move(844,0,"resize");
   await expect(input).toHaveValue("Unsent fixture");
   await expect(page.locator(".room-message").filter({hasText:"Unsent fixture"})).toHaveCount(0);
+});
+
+test("verified Host suggestions keep keyboard focus, caret, plain text and reply semantics", async ({ page,eventSlug },info)=>{
+  await roomFixture(page,eventSlug);
+  const field=page.getByRole("textbox",{name:"Message The Room"});
+  const list=page.getByRole("listbox",{name:"Mention a Host"});
+  const option=page.getByRole("option",{name:/Kofi Bills/});
+  await field.focus();
+  await field.fill("email@example.com");
+  await expect(list).toHaveCount(0);
+  await field.fill("@");
+  await expect(list.getByRole("option")).toHaveCount(2);
+  await field.press("ArrowDown");
+  await expect(list.getByRole("option").last()).toHaveAttribute("aria-selected","true");
+  await field.press("Escape");
+  await expect(list).toHaveCount(0);
+  await field.fill("Hey @kofi b");
+  await expect(option).toBeVisible();
+  expect((await option.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect((await option.boundingBox())!.y+44).toBeLessThanOrEqual((await field.boundingBox())!.y);
+  await page.screenshot({path:info.outputPath("mention-options.png")});
+  if(info.project.name==="desktop-chromium") await field.press("Enter"); else await option.tap();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Hey @kofi-bills ");
+  await field.press("Backspace");
+  await field.press("Backspace");
+  await expect(field).toHaveValue("Hey @kofi-bill");
+  await field.fill("Ask  tonight");
+  await field.evaluate((el:HTMLTextAreaElement)=>el.setSelectionRange(4,4));
+  await page.keyboard.insertText("@ko");
+  await expect(option).toBeVisible();
+  await field.press("Enter");
+  await expect(field).toHaveValue("Ask @kofi-bills tonight");
+  await field.evaluate((el:HTMLTextAreaElement)=>el.setSelectionRange(el.value.length,el.value.length));
+  await page.keyboard.insertText(" @d’ana");
+  await expect(list.getByRole("option")).toHaveCount(1);
+  await field.press("Enter");
+  await page.keyboard.insertText("please?");
+  await expect(field).toHaveValue("Ask @kofi-bills tonight @dana-friends please?");
+  await page.getByRole("button",{name:"Send message"}).click();
+  await expect(page.locator(".room-mention")).toHaveText(["@kofi-bills","@dana-friends"]);
+  await field.fill("plain @kofi-bills");
+  await page.getByRole("button",{name:"Send message"}).click();
+  await expect(page.getByText("plain @kofi-bills",{exact:true})).toBeVisible();
+  await expect(page.locator(".room-mention")).toHaveCount(2);
+  await page.screenshot({path:info.outputPath("mention-sent.png")});
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { editMarks, intact, matchesHost, mentionQuery, type HostOption, type HostRange, type SelectionMark } from "../../../lib/room-mentions";
 import Link from "next/link";
 import Image from "next/image";
 import { eventImageUrl } from "../../event-images";
@@ -16,6 +17,7 @@ import { FlashMarker, RoomComposeContent } from "../../room-chat-parts";
 
 type Reaction = { emoji: string; count: number; mine: boolean };
 type Message = {
+  mentions?: HostRange[];
   id: string; sequence: number; attendeeId: string; displayName: string; role: "attendee" | "organizer" | "moderator";
   roomBadge: "VIP" | "Host" | null;
   kind: "message" | "announcement"; content: string; parentId: string | null; pinned: boolean;
@@ -27,7 +29,20 @@ type VipRequest = { id: string; kind: string; detail: string; location: string |
 
 // Draft text stays in this tab's memory and is restored only after access is
 // checked for the same attendee and Room. It is never written to web storage.
-const roomDrafts = new Map<string, string>();
+const roomDrafts = new Map<string, { text:string; marks:SelectionMark[] }>();
+
+function messageText(message: Message) {
+  const {content,mentions} = message;
+  if (message.deletedAt || !mentions?.length) return content;
+  let offset = 0;
+  const parts = mentions.map(range => {
+    if (range.start < offset || !intact(content,range)) return null;
+    const prefix = content.slice(offset,range.start);
+    offset = range.start + 1 + range.slug.length;
+    return <Fragment key={range.start}>{prefix}<bdi className="room-mention">{content.slice(range.start,offset)}</bdi></Fragment>;
+  });
+  return <>{parts}{content.slice(offset)}</>;
+}
 
 export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventImage }: { slug: string; fallbackTitle: string; fallbackDate: string; eventImage: string }) {
   const [missingImage, setMissingImage] = useState<string | null>(null);
@@ -36,6 +51,14 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
   const [selfId, setSelfId] = useState("");
   const [selfRoomBadge, setSelfRoomBadge] = useState<"VIP" | null>(null);
   const [draft, setDraft] = useState("");
+  const marks = useRef<SelectionMark[]>([]);
+  const [hosts,setHosts] = useState<HostOption[]>([]);
+  const [caret,setCaret] = useState(-1);
+  const [active,setActive] = useState(0);
+  const [composing,setComposing] = useState(false);
+  const hostRequest = useRef(0);
+  const query = !composing && mentionQuery(draft,caret);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [status, setStatus] = useState<"loading" | "connecting" | "connected" | "denied" | "offline">("loading");
   const [notice, setNotice] = useState("");
@@ -166,6 +189,8 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
     const announcement = new URLSearchParams(window.location.search).get('announcement') ?? new URLSearchParams(window.location.search).get('message') ?? '';
     const socket = new WebSocket(`${protocol}//${window.location.host}/api/room/socket?event=${encodeURIComponent(slug)}&announcement=${encodeURIComponent(announcement.slice(0,80))}`);
     socketRef.current = socket;
+    hostRequest.current = 0;
+    setHosts([]);
     socket.onopen = () => {
       if (socketRef.current !== socket || leavingRef.current) return;
       reconnectAttemptRef.current = 0;
@@ -177,7 +202,10 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
       lastSocketActivityRef.current = Date.now();
       let payload: Record<string, unknown>;
       try { payload = JSON.parse(String(event.data)) as Record<string, unknown>; } catch { return; }
-      if (payload.type === "snapshot") {
+      if (payload.type === "mention_hosts") {
+        setHosts(payload.hosts as HostOption[]);
+        setActive(0);
+      } else if (payload.type === "snapshot") {
         roomSnapshotReadyRef.current = true;
         setMessages(payload.messages as Message[]);
         setPolicy(payload.room as Policy);
@@ -245,6 +273,7 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
         if (!data.allowed || !data.attendee) {
           setNotice(data.error ?? "Open your ticket to join the Room.");
           for (const key of roomDrafts.keys()) if (key.endsWith(`:${slug}`)) roomDrafts.delete(key);
+          marks.current = [];
           setDraft("");
           setStatus("denied");
           return;
@@ -252,7 +281,9 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
         attendeeIdRef.current = data.attendee.id;
         updateSnapshotRef.current = data.updateSnapshot ?? null;
         setSelfId(data.attendee.id);
-        setDraft(roomDrafts.get(`${data.attendee.id}:${slug}`) ?? "");
+        const saved = roomDrafts.get(`${data.attendee.id}:${slug}`);
+        marks.current = saved?.marks ?? [];
+        setDraft(saved?.text ?? "");
         setSelfRoomBadge(data.attendee.roomBadge ?? null);
         setPolicy(data.room ?? null);
         if (data.attendee.roomBadge === "VIP") {
@@ -364,10 +395,69 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
     return () => window.clearInterval(timer);
   }, [policy]);
 
+  const choices = query && status === "connected" && !policy?.readOnly
+    ? hosts.filter(h => matchesHost(h,query.query) && draft.length - caret + query.start + h.slug.length + 2 <= 500)
+    : [];
+  const selected = choices[active] ?? choices[0];
+  useEffect(() => {
+    if (!query || status !== "connected" || policy?.readOnly || Date.now() - hostRequest.current < 4000) return;
+    if (socketRef.current?.readyState === WebSocket.OPEN) {
+      hostRequest.current = Date.now();
+      socketRef.current.send(JSON.stringify({type:"mention_hosts"}));
+    }
+  },[query,status,policy?.readOnly]);
+  useEffect(() => {
+    const list = menuRef.current;
+    const item = list?.children[active] as HTMLElement | undefined;
+    if (!list || !item) return;
+    if (item.offsetTop < list.scrollTop) list.scrollTop = item.offsetTop;
+    else if (item.offsetTop + item.offsetHeight > list.scrollTop + list.clientHeight)
+      list.scrollTop = item.offsetTop + item.offsetHeight - list.clientHeight;
+  },[active,selected]);
+
+  function remember(text:string, next:SelectionMark[]) {
+    marks.current = next;
+    setDraft(text);
+    if (!selfId) return;
+    const key = `${selfId}:${slug}`;
+    roomDrafts.delete(key);
+    if (text) roomDrafts.set(key,{text,marks:next});
+    while (roomDrafts.size > 10) roomDrafts.delete(roomDrafts.keys().next().value!);
+  }
+
+  function pickHost(host:HostOption) {
+    const field = composerRef.current;
+    if (!field || !query) return;
+    if (marks.current.length >= 8 && !marks.current.some(m=>m.start===query.start)) {
+      setCaret(-1);
+      setNotice("You can mention up to eight Hosts per message.");
+      return;
+    }
+    const suffix = draft.slice(caret);
+    const token = '@' + host.slug + (/^[\s,.!?;:)]/u.test(suffix) ? '' : ' ');
+    const value = draft.slice(0,query.start) + token + suffix;
+    const next = editMarks(draft,value,marks.current).filter(m=>m.start!==query.start);
+    next.push({start:query.start,slug:host.slug,key:host.key});
+    field.focus({preventScroll:true});
+    field.setSelectionRange(query.start,caret);
+    // Native insertText keeps browser undo history. Fall back on engines
+    // without editing commands, with the same caret and controlled value.
+    if (!document.execCommand?.('insertText',false,token)) field.setRangeText(token,query.start,caret,'end');
+    remember(value,next);
+    setCaret(-1);
+    setActive(0);
+  }
+
   function sendMessage() {
     const content = draft.trim();
     if (!content || socketRef.current?.readyState !== WebSocket.OPEN) return;
-    socketRef.current.send(JSON.stringify({ type: "message", content, parentId: replyingTo?.id ?? null }));
+    const trim = draft.length - draft.trimStart().length;
+    const mentions = marks.current.map(({start,key,slug})=>({start:start-trim,key,slug}))
+      .filter(m=>intact(content,m)).map(({start,key})=>({start,key}));
+    socketRef.current.send(JSON.stringify({ type:"message", content, parentId:replyingTo?.id ?? null,
+      ...(mentions.length ? {clientId:crypto.randomUUID(),mentions} : {}) }));
+    marks.current = [];
+    setCaret(-1);
     nearBottomRef.current = true;
     setHasUnread(false);
     roomDrafts.delete(`${selfId}:${slug}`);
@@ -506,7 +596,7 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
                 onReply={() => { setReplyingTo(message); composerRef.current?.focus({ preventScroll: true }); }}
                 onReport={!own && message.role === "attendee" ? () => { setFormError(""); setReporting(message); } : undefined}
                 onBlock={!own && message.role === "attendee" ? () => { setFormError(""); setBlocking({ id: message.attendeeId, name: message.displayName }); } : undefined}>
-                <p className={message.deletedAt ? "removed" : ""}>{message.content}</p>
+                <p className={message.deletedAt ? "removed" : ""}>{messageText(message)}</p>
               </MessageTools>}
             </div>
           </article></Fragment>;
@@ -517,15 +607,45 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
       <p className="sr-only" role="status">{messages.length > 0 ? `${messages[messages.length - 1].displayName}: ${messages[messages.length - 1].content}` : ""}</p>
       {hasUnread && <button type="button" className="room-latest" onClick={jumpToLatest}><ArrowDown aria-hidden="true" size={15} /> New messages</button>}
       <section className="room-composer">
+        {selected && <div ref={menuRef} className="room-host-options" id="room-host-options" role="listbox" aria-label="Mention a Host">
+          {choices.map(host => <button key={host.key} type="button" role="option" tabIndex={-1}
+            id={`option-${host.key}`} aria-selected={host===selected}
+            onPointerDown={e=>e.preventDefault()} onClick={()=>pickHost(host)}>
+            <bdi>{host.name}</bdi><span>@{host.slug}</span>
+          </button>)}
+        </div>}
         {replyingTo && <div className="chat-compose-reply"><Reply aria-hidden="true" size={15} /><span><b>Replying to {replyingTo.displayName}</b><small>{replyingTo.content}</small></span><button type="button" aria-label="Cancel reply" onClick={() => { setReplyingTo(null); composerRef.current?.focus({ preventScroll: true }); }}><X aria-hidden="true" size={17} /></button></div>}
         {policy?.readOnly ? <p><ShieldCheck aria-hidden="true" size={15} /> {policy.emergencyReadOnly ? "The Host paused messages. Updates still land here." : "The Room is read-only now. Even the best afterparty eventually gets lights-on."}</p> : <form className="chat-compose-bar" onSubmit={(event) => { event.preventDefault(); sendMessage(); }}>
           <RoomComposeContent accessory={<>
             {selfRoomBadge === "VIP" && vipSettings ? <button type="button" className="room-concierge" onClick={() => { setFormError(""); setVipSent(""); setVipOpen(true); }} aria-label="Open VIP services" title="VIP services"><ConciergeBell aria-hidden="true" size={19} /></button> : null}
             <button type="button" className="room-camera" onClick={() => setCaptureRequest((value) => value + 1)} aria-label="Share a Flash"><Camera aria-hidden="true" size={21} /></button>
-          </>} field={<textarea ref={composerRef} aria-label="Message The Room" value={draft} onChange={(event) => {
-            const value = event.target.value.slice(0, 500); setDraft(value);
-            if (selfId) { const key = `${selfId}:${slug}`; roomDrafts.delete(key); if (value) roomDrafts.set(key, value); while (roomDrafts.size > 10) roomDrafts.delete(roomDrafts.keys().next().value!); }
-          }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia("(hover: hover) and (pointer: fine)").matches) { event.preventDefault(); sendMessage(); } }} placeholder={status === "connected" ? "Message…" : "Reconnecting…"} rows={1} maxLength={500} />}
+          </>} field={<textarea ref={composerRef} aria-label="Message The Room" value={draft}
+            aria-autocomplete="list" aria-controls={selected ? "room-host-options" : undefined}
+            aria-activedescendant={selected ? `option-${selected.key}` : undefined}
+            onCompositionStart={()=>setComposing(true)} onCompositionEnd={e=>{setComposing(false);setCaret(e.currentTarget.selectionStart);}}
+            onSelect={e=>{const field=e.currentTarget;setCaret(field.selectionStart===field.selectionEnd?field.selectionStart:-1);}}
+            onBlur={()=>setCaret(-1)}
+            onPaste={e=>{
+              const {selectionStart:start,selectionEnd:end}=e.currentTarget;
+              marks.current=marks.current.filter(m=>m.start>=end || m.start+m.slug.length+1<=start);
+            }}
+            onChange={event=>{
+              const value = event.target.value.slice(0,500);
+              remember(value,editMarks(draft,value,marks.current));
+              setCaret(event.target.selectionStart);
+              setActive(0);
+            }} onKeyDown={event=>{
+              if (event.nativeEvent.isComposing || composing) return;
+              if (selected) {
+                if (event.key === "Escape") {event.preventDefault();setCaret(-1);return;}
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setActive((active + (event.key === "ArrowDown" ? 1 : -1) + choices.length) % choices.length);
+                  return;
+                }
+                if (event.key === "Enter" && !event.shiftKey) {event.preventDefault();pickHost(selected);return;}
+              }
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia("(hover: hover) and (pointer: fine)").matches) { event.preventDefault(); sendMessage(); } }} placeholder={status === "connected" ? "Message…" : "Reconnecting…"} rows={1} maxLength={500} />}
           detail={draft.length > 450 ? <span className="near-limit">{draft.length}/500</span> : null}
           send={<button className="chat-send" aria-label="Send message" disabled={!draft.trim() || status !== "connected"}><ArrowUp aria-hidden="true" size={20} /></button>} />
         </form>}

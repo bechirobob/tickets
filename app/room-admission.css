@@ -219,3 +219,20 @@
   .night-room .chat-compose-field textarea {max-height:66px}
  }
 }
+
+.night-room .room-composer { position:relative; }
+.night-room .room-host-options {
+  position:absolute; z-index:6; bottom:100%; inset-inline:12px; max-width:380px;
+  max-height:clamp(44px,calc(var(--room-height,100dvh) * .28),176px);
+  overflow:auto; overscroll-behavior:contain; border-radius:14px;
+  background:var(--chat-field); color:var(--chat-incoming-ink);
+}
+.night-room .room-host-options button {
+  display:flex; align-items:center; width:100%; min-height:44px; padding:8px 14px;
+  gap:12px; font-size:14px; text-align:start; touch-action:manipulation;
+}
+.night-room .room-host-options :is(bdi,span) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.night-room .room-host-options bdi { font-weight:650; }
+.night-room .room-host-options span { margin-inline-start:auto; max-width:48%; font-size:13px; }
+.night-room .room-host-options button:is([aria-selected=true],:hover) { background:var(--chat-incoming); }
+.night-room .room-mention { color:inherit; font-weight:700; text-decoration:underline; text-underline-offset:.17em; }

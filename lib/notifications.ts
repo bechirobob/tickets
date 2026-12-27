@@ -1,3 +1,4 @@
+import { eligibleHosts, type MentionTarget } from "./room-mention-targets";
 import { generateRequestDetails, type PushSubscription } from "web-push-neo";
 import { validPushEndpoint } from './push-subscription';
 
@@ -99,6 +100,7 @@ export async function notifyRoomMessage(env: Cloudflare.Env, input: {
   senderName: string;
   content: string;
   announcement?: boolean;
+  mentions?: MentionTarget[];
 }): Promise<void> {
   if (input.announcement) { await queueHostAnnouncement(env, input); return; }
   const now = new Date().toISOString();
@@ -135,15 +137,52 @@ export async function notifyRoomMessage(env: Cloudflare.Env, input: {
   `).bind(input.eventSlug, input.senderAttendeeId, input.senderAttendeeId, now).all<PushRow>();
   if (!rows.results.length) return;
   const body = input.content.length > 110 ? `${input.content.slice(0, 107)}…` : input.content;
-  await persistAndPush(env, rows.results, {
-    eventSlug: input.eventSlug,
-    kind: input.announcement ? "host_update" : "room_message",
-    title: input.announcement ? "The Host has spoken" : `${input.senderName} is in The Room`,
-    body,
+  const payload: NotificationPayload = {
+    eventSlug: input.eventSlug, kind: "room_message",
+    title: `${input.senderName} is in The Room`, body,
     url: `/room/${encodeURIComponent(input.eventSlug)}?from=notification`,
-    sourceId: input.messageId,
-    tag: `room-${input.eventSlug}`,
-  });
+    sourceId: input.messageId, tag: `room-${input.eventSlug}`,
+  };
+  // Specialize an existing opted-in delivery. Never expand the Room audience
+  // or issue a second notification, even when the same host is tagged twice.
+  const targets = new Map(input.mentions?.map(h => [h.attendeeId,h]));
+  const ordinary = rows.results.filter(row => !targets.has(row.attendeeId));
+  await Promise.all([
+    persistAndPush(env, ordinary, payload),
+    ...Array.from(targets.values(), async host => {
+      const devices = rows.results.filter(row => row.attendeeId === host.attendeeId);
+      if (!devices.length) return;
+      if (!devices.some(row => row.subscriptionId)) return persistAndPush(env, devices, payload);
+      const stillLinked = async () => (await eligibleHosts(env.DB,input.eventSlug,input.senderAttendeeId))
+        .results.some(row => row.binding === host.binding && row.attendeeId === host.attendeeId);
+      if (!await stillLinked()) return;
+      const directed = "You were mentioned in The Room";
+      // A single atomic claim per recipient and source. Within one minute the
+      // usual Room alert applies instead of another directed alert.
+      const claim = await env.DB.prepare(`
+        INSERT OR IGNORE INTO attendee_notifications(id,attendee_id,event_slug,kind,title,body,url,source_id,created_at)
+        SELECT ?,?,?,'room_message',CASE WHEN EXISTS (
+          SELECT 1 FROM attendee_notifications WHERE attendee_id=? AND event_slug=? AND kind='room_message'
+            AND title=? AND created_at>?
+        ) THEN ? ELSE ? END,?,?,?,?
+        WHERE NOT EXISTS (SELECT 1 FROM notification_preferences WHERE attendee_id=? AND event_slug=?
+          AND (room_messages=0 OR muted_until>?))
+        RETURNING title
+      `).bind(crypto.randomUUID(),host.attendeeId,input.eventSlug,host.attendeeId,input.eventSlug,directed,
+        new Date(Date.now()-60000).toISOString(),payload.title.slice(0,120),directed,body,payload.url,input.messageId,now,
+        host.attendeeId,input.eventSlug,now).first<{title:string}>();
+      if (!claim) return;
+      for (const device of devices) {
+        await deliverPush(env,device,{...payload,title:claim.title},async () =>
+          await stillLinked() && Boolean(await env.DB.prepare(`
+            SELECT 1 FROM push_subscriptions s LEFT JOIN notification_preferences p
+              ON p.attendee_id=s.attendee_id AND p.event_slug=?
+            WHERE s.id=? AND s.attendee_id=? AND s.endpoint=? AND s.revoked_at IS NULL AND s.room_updates=1
+              AND coalesce(p.room_messages,1)=1 AND (p.muted_until IS NULL OR p.muted_until<=?)
+          `).bind(input.eventSlug,device.subscriptionId,host.attendeeId,device.endpoint,new Date().toISOString()).first()));
+      }
+    }),
+  ]);
 }
 
 export async function notifyAttendee(env: Cloudflare.Env, attendeeId: string, payload: NotificationPayload): Promise<void> {
