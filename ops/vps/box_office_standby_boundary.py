@@ -468,6 +468,12 @@ ROOM_OPTIN_SNAPSHOT = '9012fe4bfdc4eb215ceb35890a84930fac41ca9e'
 ROOM_OPTIN_TREE = '1d3c44cdc50bbf6fdb6c2933a42a708cb71b2e50'
 ROOM_OPTIN_CONTROLS = RSVP_ROSTER_CONTROLS
 
+REGISTRATION_REPEAT_BASE = '5e54e1dbb5911d16b9170de0d7c0a0326faaf41f'
+REGISTRATION_REPEAT_BASE_TREE = '34d1cf20cb1f9e44dcc09cbb8840e85918a227c2'
+REGISTRATION_REPEAT_SNAPSHOT = '0a91424ed2942c13c169d69f52f58be8eb771e07'
+REGISTRATION_REPEAT_TREE = '6532119ac3a25e5452f4f285272eb11d2eadbed6'
+REGISTRATION_REPEAT_CONTROLS = RSVP_ROSTER_CONTROLS
+
 
 def main():
     try:
@@ -600,6 +606,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=ROOM_OPTIN_CONTROLS,
                 base=ROOM_OPTIN_BASE, base_tree=ROOM_OPTIN_BASE_TREE,
                 snapshot=ROOM_OPTIN_SNAPSHOT, snapshot_tree=ROOM_OPTIN_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', REGISTRATION_REPEAT_BASE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), REGISTRATION_REPEAT_BASE, context['before'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=REGISTRATION_REPEAT_CONTROLS,
+                base=REGISTRATION_REPEAT_BASE, base_tree=REGISTRATION_REPEAT_BASE_TREE,
+                snapshot=REGISTRATION_REPEAT_SNAPSHOT, snapshot_tree=REGISTRATION_REPEAT_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact VPS-only release; Cloudflare untouched.')
