@@ -1,0 +1,61 @@
+name: Focused WebKit evidence for active Tickets revision df200c6
+on:
+  push:
+    branches: [proof/room-mentions-webkit-df200c6]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'bechirobob/tickets'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPECTED: df200c618826eba89cd4d380af48f37e01efae60
+      E2E_BASE_URL: https://tickets.becoreops.com
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: df200c618826eba89cd4d380af48f37e01efae60
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+      - name: Bind exact clean source and active revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          test "$(git rev-parse HEAD^{tree})" = 40e1734c8834a9454ea9dbbe20c0e634726bb2ee
+          git merge-base --is-ancestor HEAD origin/main
+          cat > "$RUNNER_TEMP/check.mjs" <<'JS'
+          import assert from 'node:assert/strict';
+          for(const route of ['/healthz','/api/version']){
+            const r=await fetch(process.env.E2E_BASE_URL+route,{redirect:'error',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(20000)});
+            assert.equal(r.status,200);
+            const v=await r.json();
+            assert.equal(v.service,'becore-tickets');
+            assert.equal(v.revision,process.env.EXPECTED);
+            if(route==='/healthz'){assert.equal(v.runtime,'vps');assert.equal(v.active,true)}
+            console.log(route,v.revision);
+          }
+          JS
+          node "$RUNNER_TEMP/check.mjs"
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - name: Check exact room-mentions-webkit case with no retry
+        run: |
+          set -euo pipefail
+          git diff --exit-code HEAD
+          node "$RUNNER_TEMP/check.mjs"
+          npx playwright test tests/e2e/room-shortcut.spec.ts:197 tests/e2e/room-features.spec.ts:316 --repeat-each=5 --project mobile-webkit --workers=1 --retries=0 --trace=on --reporter=list
+      - name: Check final active source
+        if: always()
+        run: node "$RUNNER_TEMP/check.mjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: room-mentions-webkit-df200c6-focused
+          path: |
+            test-results
+          retention-days: 14
+          if-no-files-found: error
