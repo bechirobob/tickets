@@ -5968,6 +5968,42 @@ REGISTRATION_REPEAT_APP = frozenset({
 })
 REGISTRATION_REPEAT_PATHS = REGISTRATION_REPEAT_APP | REGISTRATION_REPEAT_CONTROLS
 
+ROOM_GESTURES_BASE = 'e68b64a0669c80e53bf9270e815fba0ca97c2c9e'
+ROOM_GESTURES_BASE_TREE = 'fdf3f8839e1ce89a2d49ca0216994820676d8526'
+ROOM_GESTURES_SNAPSHOT = '7af683da05cad9ae736b68cc4e75d024551c711d'
+ROOM_GESTURES_TREE = '18e6ad8387c844f5958dbdc55e368308dde3142b'
+ROOM_GESTURES_CONTROLS = RSVP_ROSTER_CONTROLS
+ROOM_GESTURES_BRANCH = 'feat/room-gestures-20261227'
+ROOM_GESTURES_APP = frozenset({
+    'app/room-admission.css',
+    'app/room/[slug]/message-tools.tsx',
+    'app/room/[slug]/room-client.tsx',
+    'styles/customer.css',
+    'tests/e2e/room-features.spec.ts',
+    'tests/e2e/room-identity.spec.ts',
+    'tests/e2e/room-shortcut.spec.ts',
+})
+ROOM_GESTURES_PATHS = ROOM_GESTURES_APP | ROOM_GESTURES_CONTROLS
+
+
+def verify_room_gestures_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', ROOM_GESTURES_BASE + '^{tree}') == ROOM_GESTURES_BASE_TREE
+            and git('rev-parse', ROOM_GESTURES_SNAPSHOT + '^{tree}') == ROOM_GESTURES_TREE
+            and git('rev-list', '--parents', '-n', '1', ROOM_GESTURES_SNAPSHOT).split() ==
+                [ROOM_GESTURES_SNAPSHOT, ROOM_GESTURES_BASE],
+            'Room gestures snapshot differs from exact review.')
+    for base, head, paths in ((ROOM_GESTURES_BASE, trusted, ROOM_GESTURES_CONTROLS),
+                              (ROOM_GESTURES_BASE, ROOM_GESTURES_SNAPSHOT, ROOM_GESTURES_APP),
+                              (ROOM_GESTURES_SNAPSHOT, source, ROOM_GESTURES_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'Room gestures scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(ROOM_GESTURES_CONTROLS))
+            and sorted(changed) == sorted(ROOM_GESTURES_PATHS) and not migration_plan(changed),
+            'Room gestures requires exactly the reviewed application and controls, without migrations.')
+
 
 def verify_registration_repeat_source(source, changed):
     verify_trusted_operator(source)
@@ -6117,6 +6153,10 @@ def verify_december_source(source, changed):
 
 
 def verify_december_browser(expected, lane, *, parallel):
+    if expected == ROOM_GESTURES_BASE or lane.get('head_branch') == ROOM_GESTURES_BRANCH:
+        require(expected == ROOM_GESTURES_BASE and lane.get('head_branch') == ROOM_GESTURES_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'Room gestures requires its exact manual parallel verification.')
     if expected == REGISTRATION_REPEAT_BASE or lane.get('head_branch') == REGISTRATION_REPEAT_BRANCH:
         require(expected == REGISTRATION_REPEAT_BASE and lane.get('head_branch') == REGISTRATION_REPEAT_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -6192,7 +6232,10 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
                 and proof['dependencyAudit'].get('npmExitCode') == 0,
                 'Staff and hosts require exact source, ordered migrations, clean audit and unchanged configuration.')
         return
-    if expected == REGISTRATION_REPEAT_BASE:
+    if expected == ROOM_GESTURES_BASE:
+        require(sorted(proof['changedFiles']) == sorted(ROOM_GESTURES_PATHS)
+                and not migration_plan(proof['changedFiles']), 'Room gestures file inventory differs.')
+    elif expected == REGISTRATION_REPEAT_BASE:
         require(sorted(proof['changedFiles']) == sorted(REGISTRATION_REPEAT_PATHS)
                 and not migration_plan(proof['changedFiles']), 'Registration repeat file inventory differs.')
     elif expected == ROOM_OPTIN_BASE:
@@ -6253,6 +6296,9 @@ def vetted_changes(expected, source, *, guest_list=False):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if expected == ROOM_GESTURES_BASE:
+        verify_room_gestures_source(source, changed)
+        return changed
     if expected == REGISTRATION_REPEAT_BASE:
         verify_registration_repeat_source(source, changed)
         return changed
@@ -6634,7 +6680,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH, ROOM_OPTIN_BRANCH, REGISTRATION_REPEAT_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH, ROOM_OPTIN_BRANCH, REGISTRATION_REPEAT_BRANCH, ROOM_GESTURES_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
