@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED"
-          test "$(git rev-parse HEAD^{tree})" = 97bc2acf40afa862a4d4905debfa69754993bab4
+          test "$(git rev-parse HEAD^{tree})" = b47f895cb9facb792261ff2ca6cf52ca6ecac609
           git merge-base --is-ancestor HEAD origin/main
           cat > "$RUNNER_TEMP/check.mjs" <<'JS'
           import assert from 'node:assert/strict';
