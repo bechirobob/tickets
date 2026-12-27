@@ -1,0 +1,137 @@
+name: Focused WebKit evidence for isolated Room component 471870d
+on:
+  push:
+    branches: [proof/room-gestures-471870d]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'bechirobob/tickets'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPECTED: 471870d1bdaf4e0df3f0286ba92a5604eaaebce0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 471870d1bdaf4e0df3f0286ba92a5604eaaebce0
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+      - run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          test "$(git rev-parse HEAD^{tree})" = 02f92efb42bcc5d18e251f842ed17c3047e853cd
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - name: Exercise the actual Room component with no external requests
+        run: |
+          set -euo pipefail
+          git diff --exit-code HEAD
+          mkdir -p scratch
+          cd scratch
+          ln -s .. src
+          ln -s ../node_modules node_modules
+          git show HEAD^:app/room/[slug]/room-client.tsx > original.tsx
+          git show HEAD^:app/room/[slug]/message-tools.tsx > original-tools.tsx
+          cat > build.cjs <<'FIXTURE'
+          const fs=require('fs'),path=require('path'),es=require('esbuild')
+          const read=p=>fs.readFileSync(p,'utf8'), b64=p=>fs.readFileSync('src/public/'+p).toString('base64')
+          function css(p){return read(p).replace(/@import "([^"]+)";/g,(_,q)=>q==='tailwindcss'?read('node_modules/tailwindcss/preflight.css'):css(path.resolve(path.dirname(p),q))).replace(/url\(([^)]*)\)/g,(_,v)=>v.includes('the-room.webp')?'url(data:image/webp;base64,'+b64('atmospheres/the-room.webp')+')':'none')}
+          async function build(){
+           const code=await es.build({entryPoints:['fixture.jsx'],bundle:true,outfile:'client.js',write:false,minify:true,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'preview',setup(b){
+           b.onResolve({filter:/^next\/(link|image)$/},a=>({path:a.path,namespace:'shim'}))
+           b.onLoad({filter:/.*/,namespace:'shim'},a=>({resolveDir:process.cwd(),contents:a.path==='next/link'?'export default function Link(p){return <a {...p} href="#" onClick={e=>{e.preventDefault();alert("My Nights is outside this private Room preview.")}}/>}':'export default function Image({unoptimized,priority,fill,...props}){return <img {...props}/>}',loader:'jsx'}))
+           b.onLoad({filter:/original-tools.tsx$/},a=>({contents:read(a.path),resolveDir:path.resolve('src/app/room/[slug]'),loader:'tsx'}))
+           b.onLoad({filter:/original.tsx$/},a=>({contents:read(a.path).replace('./message-tools',path.resolve('original-tools.tsx')),resolveDir:path.resolve('src/app/room/[slug]'),loader:'tsx'}))
+           }}]})
+           const style=es.transformSync(['styles/customer.css','app/confirmation-notifications.css','app/booking-consent.css','app/brand-arrival.css','styles/input-modality.css','styles/ticket-editorial.css'].map(p=>css('src/'+p)).join('\n'),{loader:'css',minify:true}).code
+           const data=[style,code.outputFiles[0].text,b64('events/shuko-clubhouse-2000s-night-720.webp'),b64('atmospheres/the-room.webp')]
+           fs.writeFileSync('Room.html',read('shell.html').replace('/*BUNDLE*/',()=>JSON.stringify(data).replace(/</g,'\\u003c')))
+          }
+          build()
+          FIXTURE
+          cat > fixture.jsx <<'FIXTURE'
+          Reflect.deleteProperty(window,"Notification"); Reflect.deleteProperty(window,"PushManager")
+          if(!crypto.randomUUID)crypto.randomUUID=()=>Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-")
+          import {createRoot} from 'react-dom/client'
+          import Client from './src/app/room/[slug]/room-client'
+          import Original from './original'
+          const now=new Date().setHours(22,46,0,0), date=m=>new Date(now+m*60000).toISOString(), eventSlug='shuko-clubhouse-2000s-night';
+          const room={eventSlug,eventTitle:'Shuko Clubhouse 2000s Night',readOnly:false,readOnlyAt:date(480)}
+          const messages=[
+           ['club','Host','Use the garden entrance on the left. Have your pass ready at the gate.',-59],
+           ['ada','Adjoa','Who’s got the first song? ⚡',-31],
+           ['ko','Kojo','It has to be a VIP classic.',-27],
+           ['me','You','I’m voting for Ahomka Womu.',-21],
+           ['ma','Mansa','We’re at the side entrance now.',-18],
+           ['ada','Adjoa','Did anyone bring a digital camera?',-14],
+           ['yo','Yaw','Found mine from 2007. It still works 😂',-13],
+           ['k','Kojo B.','The doors are open. See you on the dance floor!',-10],
+           ['ada','Adjoa','That bass is coming right through the walls 🔥',-8],
+           ['me','You','Just got here. Where are you?',-5],
+           ['ma','Mansa','By the vinyl wall, left of the DJ.',-2],
+          ].map(([attendeeId,displayName,content,m],i)=>({attendeeId,displayName,content,id:String(i),createdAt:date(m),sequence:i+1,role:i?'attendee':'organizer',kind:i?'message':'announcement',pinned:!i,roomBadge:i===7?'Host':i===10?'VIP':null,parentId:null,deletedAt:null,reactions:i===7?[{emoji:'🔥',count:3,mine:false}]:[]}))
+          const flashes=[{id:'pic',attendeeId:'yo',displayName:'Yaw',createdAt:date(-6),expiresAt:date(240),mine:false,width:800,height:600}]
+          const preferences={hostUpdates:true,roomMessages:false}
+          window.fetch=async(u,init={})=>{
+           if(u==='demo:photo')return new Response(Uint8Array.from(atob(window.photo),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp'}})
+           const path=String(u).split('?')[0];
+           if(path.includes('/preferences')&&init.method==='PATCH')Object.assign(preferences,JSON.parse(init.body));const value=path.endsWith('/access')?{allowed:true,attendee:{id:'me',roomBadge:'VIP'},room}:path.endsWith('/vip')?{settings:{songSuggestionsEnabled:true,bottleServiceEnabled:true,assistanceEnabled:true},requests:[]}:path.endsWith('/flashes')?{flashes}:path.endsWith('/pic')?{remainingMs:9000,openedAt:date(0),imageUrl:'demo:photo'}:path.includes('/preferences')?preferences:path.includes('/subscription')?{available:false}:{ok:true}
+           return new Response(JSON.stringify(value),{headers:{'content-type':'application/json'}})
+          }
+          window.WebSocket=class{
+           static OPEN=1;static CONNECTING=0;readyState=0
+           constructor(){setTimeout(()=>{this.readyState=1;this.onopen?.();this.emit({type:'snapshot',room,messages,online:0})},30)}
+           emit(data){this.onmessage?.({data:JSON.stringify(data)})}
+           close(){this.readyState=3}
+           send(raw){const x=JSON.parse(raw);if(x.type==='message')this.emit({type:'message',message:{...messages[9],id:String(Date.now()),sequence:Date.now(),createdAt:new Date().toISOString(),content:x.content,parentId:x.parentId}})
+           if(x.type==='reaction')this.emit({...x,active:true,attendeeId:'me',count:1})
+           if(x.type==='ping')this.emit({type:'pong'})}
+          }
+          const App=window.before?Original:Client
+          createRoot(document.querySelector('#app')).render(<App slug={eventSlug} fallbackTitle={room.eventTitle} fallbackDate="Wed, 30 Dec · 9:00 pm" eventImage={window.flyer}/>)
+          FIXTURE
+          cat > shell.html <<'FIXTURE'
+          <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>The Room · Private review</title>
+          <style>*{box-sizing:border-box}body{margin:0;background:#131014;color:#f9ebdd;font:14px system-ui;display:flex;flex-direction:column;height:100dvh}nav{display:flex;align-items:center;gap:14px;padding:8px 18px;justify-content:center;flex-wrap:wrap}strong{margin-right:auto}button{background:none;border:0;border-radius:5px;color:#dfd3d7;padding:0 12px;height:44px;font:600 13px system-ui;cursor:pointer}button[aria-pressed=true]{background:#f1c89d;color:#23151b}iframe{display:block;border:0;width:100%;height:100%;min-height:0;margin:auto}iframe.phone{max-width:390px;max-height:844px}small{color:#cbbac3}@media(max-width:750px){nav{padding:0 6px;gap:0}small,#devices{display:none}strong{font-size:12px}button{padding:0 10px}}</style>
+          <nav><strong>BeCore · Private review</strong><small>Sample chat · stays on this device</small><div id=modes><button>Before</button><button aria-pressed=true>After</button></div><div id=devices><button>Phone</button><button aria-pressed=true>Desktop</button></div></nav>
+          <iframe title="Room preview" allow="camera 'none'; microphone 'none'"></iframe>
+          <script>
+          const [css,js,flyer,photo]=/*BUNDLE*/,frame=document.querySelector('iframe');
+          function show(before){
+          frame.srcdoc='<!doctype html><html lang=en><title>The Room</title><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; connect-src \'none\'"><style>'+css+':root{--font-geist-sans:system-ui,sans-serif}</style><body><div id=app></div><script>window.before='+before+';window.flyer="data:image/webp;base64,'+flyer+'";window.photo="'+photo+'";'+js.replace(/<\/script/ig,'<\\/script')+'<\/script>'}
+          for(const group of [modes,devices])group.onclick=e=>{if(e.target.tagName!=='BUTTON')return;for(const btn of group.children)btn.setAttribute('aria-pressed',btn===e.target);if(group===modes)show(e.target.textContent==='Before');else frame.classList.toggle('phone',e.target.textContent==='Phone')}
+          show(false)
+          </script></html>
+          FIXTURE
+          cat > early.cjs <<'FIXTURE'
+          const {webkit,devices}=require('playwright'),assert=require('node:assert/strict')
+          ;(async()=>{const b=await webkit.launch();try{
+          for(const [device,reduce] of [['iPhone 13','no-preference'],['iPhone SE','reduce'],['Desktop Safari','no-preference']]){
+           const p=await b.newPage({...devices[device],reducedMotion:reduce,serviceWorkers:'block'})
+           const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route(/^https?:/,r=>{errors.push(r.request().url());return r.abort()})
+           await p.setContent(require('fs').readFileSync('Room.html','utf8'));const f=p.frames()[1],q=s=>f.locator(s)
+           await q('.room-message').last().waitFor();await p.waitForTimeout(350)
+           const incoming=q('.room-message:not(.own) .room-bubble').last(),own=q('.room-message.own .room-bubble').last(),quote=q('.chat-compose-reply'),count=await q('.room-message').count()
+           const base={pointerType:'touch',pointerId:7,isPrimary:true,clientX:155,clientY:100}
+           async function drag(node,dx,dy=0,end='pointerup'){
+            const next={...base,clientX:155+dx,clientY:100+dy}
+            await node.dispatchEvent('pointerdown',base);await node.dispatchEvent('pointermove',next);await node.dispatchEvent(end,next)
+           }
+           await drag(incoming,14);await drag(incoming,70,90);await drag(incoming,68,0,'pointercancel');assert.equal(await quote.count(),0)
+           for(const [n,x] of [[incoming,65],[own,-65]]){await drag(n,x);await quote.waitFor();await q('[aria-label="Cancel reply"]').click();await quote.waitFor({state:'hidden'})}
+           await incoming.dispatchEvent('pointerdown',base);const menu=q('.chat-action-tray:popover-open');await menu.waitFor()
+           await incoming.dispatchEvent('pointerup',base)
+           assert(await menu.evaluate(n=>getComputedStyle(n).backgroundColor==='rgba(0, 0, 0, 0)' && n.querySelectorAll('button').length===5 && [...n.querySelectorAll('button')].every(x=>x.offsetWidth>=44&&x.offsetHeight>=44)))
+           await p.keyboard.press('ArrowRight');await p.keyboard.press('Escape');await menu.waitFor({state:'hidden'})
+           const trigger=q('.room-message-menu').last();await trigger.press('Enter');await menu.waitFor()
+           await f.getByRole('button',{name:'Choose a reaction'}).click();await f.getByRole('button',{name:'React 👏'}).click();await q('.chat-tapbacks button[aria-pressed=true]').waitFor()
+           assert.equal(await q('.room-message').count(),count);assert.deepEqual(errors,[]);assert(await f.evaluate(()=>document.body.scrollWidth===innerWidth))
+           console.log(device,reduce,'passed');await p.close()
+          }
+          }finally{await b.close()}})()
+          FIXTURE
+          node build.cjs
+          node early.cjs
