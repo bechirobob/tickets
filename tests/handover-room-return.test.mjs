@@ -18,6 +18,17 @@ test('actual SQLite Durable Object restores Room history atomically and retains 
         const freeze=transitionWriterSql(transfer,true); s.sql.exec(freeze.sql,...freeze.params).toArray();
         const snapshot={tables:{room_config:[{id:1,event_slug:'original-event'}],messages:[{sequence:93,id:'preserved-id',content:'Hello 🔥'}],reactions:[{message_id:'preserved-id',attendee_id:'same-guest',emoji:'❤️'}]},sequences:[{name:'messages',seq:200}],alarm:null};
         restoreFrozenRoom(s,transfer,snapshot);
+        const migrated=structuredClone(snapshot);
+        const ranges=JSON.stringify([{start:0,slug:'artist'}]);
+        migrated.tables.messages[0]={...migrated.tables.messages[0],content:'@artist hello',mention_ranges:ranges};
+        const broken=structuredClone(migrated);
+        broken.tables.messages.push({...broken.tables.messages[0],sequence:94});
+        let failed=false;
+        try{restoreFrozenRoom(s,transfer,broken)}catch{failed=true}
+        if(!failed || s.sql.exec('PRAGMA table_info(messages)').toArray().some(c=>c.name==='mention_ranges'))throw new Error('Partial restore changed schema');
+        restoreFrozenRoom(s,transfer,migrated);
+        if(s.sql.exec('SELECT mention_ranges FROM messages').one().mention_ranges!==ranges)throw new Error('Lost mention ranges');
+        restoreFrozenRoom(s,transfer,snapshot);
         const original=JSON.stringify(s.sql.exec('SELECT * FROM messages').toArray());
         const bad=structuredClone(snapshot); bad.tables.messages.push({...bad.tables.messages[0],sequence:94});
         let rejected=false; try{restoreFrozenRoom(s,transfer,bad);}catch{rejected=true;}
@@ -31,7 +42,7 @@ test('actual SQLite Durable Object restores Room history atomically and retains 
   const mf = new Miniflare(convertV4MiniflareOptions({ modules: true, script: bundled.outputFiles[0].text, compatibilityDate: '2026-08-11', durableObjects: { ROOM: { className: 'TestRoom', useSQLite: true } } }));
   try {
     const result = await (await mf.dispatchFetch('https://test/')).json();
-    assert.deepEqual(result, { rejected: true, otherRejected: true, writeRejected: true, unchanged: true, sequence: 200, frozen: 1, rows: [{ sequence: 93, id: 'preserved-id', content: 'Hello 🔥' }] });
+    assert.deepEqual(result, { rejected: true, otherRejected: true, writeRejected: true, unchanged: true, sequence: 200, frozen: 1, rows: [{ sequence: 93, id: 'preserved-id', content: 'Hello 🔥', mention_ranges:null }] });
   } finally { await mf.dispose(); }
 });
 

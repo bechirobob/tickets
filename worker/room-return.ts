@@ -1,3 +1,4 @@
+import { intact, type HostRange } from '../lib/room-mentions';
 import { requireTransfer } from './handover-control';
 
 export type RoomReturn = {
@@ -18,11 +19,33 @@ export function restoreFrozenRoom(storage: DurableObjectStorage, transferId: str
   if (!snapshot || !snapshot.tables || Object.keys(snapshot.tables).sort().join(',') !== [...names].sort().join(',') || !Array.isArray(snapshot.sequences)) throw new Error('Invalid Room return.');
   if (snapshot.alarm !== null && (!Number.isSafeInteger(snapshot.alarm) || snapshot.alarm < 0)) throw new Error('Invalid Room alarm.');
   if (snapshot.sequences.length > 1 || snapshot.sequences.some(row => row.name !== 'messages' || !Number.isSafeInteger(row.seq) || row.seq < 0)) throw new Error('Invalid sequence state.');
+  let addRanges = false;
+  let legacyMessages = false;
   for (const name of names) {
     const rows = snapshot.tables[name];
     if (!Array.isArray(rows) || rows.length > 10000) throw new Error('Room return requires pagination.');
     const columns = storage.sql.exec<{ name: string }>(`PRAGMA table_info(${quote(name)})`).toArray().map(row => row.name).sort();
+    // Validate exactly one uniform source layout. Only the nullable display
+    // metadata may differ. Do not alter a frozen target until ownership,
+    // sequence and receipt checks succeed within the restore transaction.
+    if (name === 'messages' && rows.length && rows[0]) {
+      const incoming = Object.hasOwn(rows[0],'mention_ranges');
+      addRanges = incoming && !columns.includes('mention_ranges');
+      legacyMessages = !incoming && columns.includes('mention_ranges');
+      if (addRanges) columns.push('mention_ranges');
+      if (legacyMessages) columns.splice(columns.indexOf('mention_ranges'),1);
+      columns.sort();
+    }
     for (const row of rows) {
+      if (name === 'messages' && row?.mention_ranges != null) {
+        if (typeof row.mention_ranges !== 'string' || row.mention_ranges.length > 2048 || typeof row.content !== 'string')
+          throw new Error('Invalid Room mention ranges.');
+        const ranges = JSON.parse(row.mention_ranges) as HostRange[];
+        const text = row.content;
+        if (!Array.isArray(ranges) || ranges.length > 8 || ranges.some((r,i)=> !r || typeof r.slug !== 'string'
+          || Object.keys(r).sort().join(',') !== 'slug,start' || !/^[a-z0-9][a-z0-9-]{0,99}$/.test(r.slug)
+          || !intact(text,r) || (i>0 && r.start<=ranges[i-1].start))) throw new Error('Invalid Room mention ranges.');
+      }
       if (!row || Object.keys(row).sort().join(',') !== columns.join(',') || Object.values(row).some(value => value !== null && typeof value !== 'string' && (typeof value !== 'number' || !Number.isFinite(value)))) throw new Error('Room return schema mismatch.');
     }
   }
@@ -42,11 +65,12 @@ export function restoreFrozenRoom(storage: DurableObjectStorage, transferId: str
         }
       }
     }
+    if (addRanges) storage.sql.exec('ALTER TABLE messages ADD COLUMN mention_ranges TEXT');
     storage.sql.exec('UPDATE _bct_handover_state SET frozen=0 WHERE id=1');
     for (const name of [...names].reverse()) storage.sql.exec(`DELETE FROM ${quote(name)}`);
     for (const name of names) {
       const columns = storage.sql.exec<{ name: string }>(`PRAGMA table_info(${quote(name)})`).toArray().map(row => row.name);
-      for (const row of snapshot.tables[name]) storage.sql.exec(`INSERT INTO ${quote(name)} (${columns.map(quote).join(',')}) VALUES (${columns.map(() => '?').join(',')})`, ...columns.map(column => row[column]));
+      for (const row of snapshot.tables[name]) storage.sql.exec(`INSERT INTO ${quote(name)} (${columns.map(quote).join(',')}) VALUES (${columns.map(() => '?').join(',')})`, ...columns.map(column => legacyMessages && name === "messages" && column === "mention_ranges" ? null : row[column]));
     }
     storage.sql.exec("DELETE FROM sqlite_sequence WHERE name='messages'");
     for (const row of snapshot.sequences) storage.sql.exec('INSERT INTO sqlite_sequence(name,seq) VALUES(?,?)', row.name, row.seq);
