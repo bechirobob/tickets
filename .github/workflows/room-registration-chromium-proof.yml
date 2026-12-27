@@ -1,0 +1,83 @@
+name: Focused WebKit evidence for active Tickets revision b8b0e40
+on:
+  push:
+    branches: [proof/room-registration-chromium-b8b0e40]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'bechirobob/tickets'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPECTED: b8b0e403241f623eb6e917835fc559df31babe68
+      E2E_BASE_URL: https://tickets.becoreops.com
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: b8b0e403241f623eb6e917835fc559df31babe68
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+      - name: Bind exact clean source and active revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          test "$(git rev-parse HEAD^{tree})" = 97bc2acf40afa862a4d4905debfa69754993bab4
+          git merge-base --is-ancestor HEAD origin/main
+          cat > "$RUNNER_TEMP/check.mjs" <<'JS'
+          import assert from 'node:assert/strict';
+          for(const route of ['/healthz','/api/version']){
+            const r=await fetch(process.env.E2E_BASE_URL+route,{redirect:'error',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(20000)});
+            assert.equal(r.status,200);
+            const v=await r.json();
+            assert.equal(v.service,'becore-tickets');
+            assert.equal(v.revision,process.env.EXPECTED);
+            if(route==='/healthz'){assert.equal(v.runtime,'vps');assert.equal(v.active,true)}
+            console.log(route,v.revision);
+          }
+          JS
+          node "$RUNNER_TEMP/check.mjs"
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Check exact room-registration-chromium case with no retry
+        run: |
+          set -euo pipefail
+          git diff --exit-code HEAD
+          node "$RUNNER_TEMP/check.mjs"
+          npx playwright test tests/e2e/guest-clarity.spec.ts:102 --project mobile-chromium --workers=1 --retries=0 --trace=on --reporter=list
+      - name: Record navigation and pointer timing from retained traces
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, zipfile
+          for z in Path('test-results').glob('*/trace.zip'):
+              print(z.parent.name)
+              with zipfile.ZipFile(z) as data:
+                  for n in data.namelist():
+                      if n.endswith('.trace') and n!='test.trace':
+                          for line in data.read(n).splitlines():
+                              e=json.loads(line)
+                              if e['type']=='log' and any(k in e['message'] for k in ('intercepts pointer','click action done','performing click action')):
+                                  print(round(e['time']),e['message'][:135])
+                      if n.endswith('.network'):
+                          for line in data.read(n).splitlines():
+                              s=json.loads(line)['snapshot']
+                              route=s['request']['url'].split('?')[0]
+                              if route.startswith('https://tickets.becoreops.com/help') or '/event/' in route:
+                                  print(route[:100],s['response']['status'],s['time'])
+          PY
+      - name: Check final active source
+        if: always()
+        run: node "$RUNNER_TEMP/check.mjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: room-registration-chromium-b8b0e40-focused
+          path: |
+            test-results
+          retention-days: 14
+          if-no-files-found: error
