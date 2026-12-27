@@ -1,3 +1,4 @@
+import { submitHostApplication, validateHostInput, confirmHostApplication, reviewHostApplication, processPendingHostAccess } from '../lib/host-applications';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hashToken } from '../lib/attendee-auth';
@@ -327,6 +328,104 @@ describe('normal chat first-host trigger',()=>{
    await env.DB.prepare('DELETE FROM staff_event_assignments WHERE account_id=?').bind(f.account).run();
    await env.DB.prepare('INSERT INTO staff_event_assignments(account_id,event_slug,assigned_by,assigned_at) VALUES(?,?,?,?)').bind(f.account,other.slug,f.account,f.now).run();
    await post(chat);
+   // The five posts above consume the socket budget. Check the identity lookup directly.
+   await env.DB.prepare('INSERT INTO staff_event_assignments(account_id,event_slug,assigned_by,assigned_at) VALUES(?,?,?,?)').bind(f.account,f.slug,f.account,f.now).run();
+   const identity=()=>runInDurableObject(chat.room,async instance=>instance['currentRoomIdentity'](f.host));
+   expect(await identity()).toMatchObject({verifiedHostName:'Kofi Bills'});
+   // A conflicting account binding must never be masked by the legacy display.
+   await env.DB.prepare(`INSERT INTO host_applications(id,email,brand_name,contact_name,phone,social_url,status,email_verified_at,policy_versions,accepted_at,account_id,host_id,created_at,updated_at)
+    VALUES(?,?,'Fixture','Private','','','approved',?,'{}',?,?,'host:kofi-bills',?,?)`).bind(f.id,f.guest+'@example.com',f.now,f.now,other.account,f.now,f.now).run();
+   expect(await identity()).toMatchObject({verifiedHostName:null});
+   expect(await runInDurableObject(chat.room,async(_instance,state)=>state.storage.sql.exec('SELECT * FROM room_host_posts').toArray())).toEqual([]);
+   expect(await counts(f)).toEqual({notices:{n:0},emails:{n:0},pushes:{n:0}});
+  }finally{chat.socket.close(1000);guest.socket.close(1000);}
+ });
+ it('reuses the existing organizer and profile only after a verified application is approved and provisioned',async()=>{
+  const f=await fixture(),profile='profile-'+f.id,email=f.host+'@example.com';
+  await env.DB.prepare("INSERT INTO hosts(id,slug,name,bio,verification_status,created_at,updated_at) VALUES(?,?,'Existing host','','verified',?,?)").bind(profile,profile,f.now,f.now).run();
+  await env.DB.prepare("INSERT INTO event_hosts(event_slug,host_id,role,is_primary,created_at) VALUES(?,?,'Host',1,?)").bind(f.slug,profile,f.now).run();
+  const access=async()=>({
+   account:await env.DB.prepare('SELECT * FROM staff_accounts WHERE normalized_email=?').bind(email).first(),
+   events:(await env.DB.prepare('SELECT * FROM staff_event_assignments WHERE account_id=?').bind(f.account).all()).results,
+   invitation:await env.DB.prepare('SELECT 1 FROM organizer_invitations WHERE account_id=?').bind(f.account).first()
+  });
+  const before=await access(),chat=await connectHost(f,false);
+  async function post(badged=false){
+   const index=chat.messages.length;
+   chat.socket.send(JSON.stringify({type:'message',content:'Synthetic onboarding fixture'}));
+   await expect.poll(()=>chat.messages.slice(index).find(row=>row.type==='message')?.message).toMatchObject({
+    role:'attendee',roomBadge:badged?'Host':null,displayName:badged?'Existing host':'Untrusted display alias'
+   });
+  }
+  try{
+   await post();
+   await submitHostApplication(env.DB,validateHostInput({email,contactName:'Fixture',brandName:'Fixture brand',phone:'+233240000000',socialUrl:'https://example.com/host',acceptedPolicies:true}));
+   const row=await env.DB.prepare('SELECT a.id,d.payload_json AS payload FROM host_applications a JOIN delivery_events d ON d.recovery_grant_id=a.verification_hash WHERE a.email=?').bind(email).first<{id:string;payload:string}>();
+   const token=JSON.parse(row!.payload).text.match(/#token=([\w-]{43})/)[1];
+   await confirmHostApplication(env.DB,token);
+   await post();
+   await reviewHostApplication(env.DB,row!.id,'approve','fixture-owner','',profile);
+   await post();
+   await processPendingHostAccess(env.DB);
+   await post(true);
+   expect(await access()).toEqual(before);
+   expect(await counts(f)).toEqual({notices:{n:0},emails:{n:0},pushes:{n:0}});
+  }finally{chat.socket.close(1000);}
+ });
+ it.each(['linked','cohost','unlinked','ambiguous','unassigned','unverified','disabled','locked','deleted','changed','unrelated','moderator','pending','unconfirmed','unreviewed','suspended','revoked','provisioning','multi-event','vip'])('ordinary Room display requires verified account ownership: %s',async scenario=>{
+  const f=await fixture(), profile='profile-'+f.id;
+  const sql=(statement:string,...values:string[])=>env.DB.prepare(statement).bind(...values).run();
+  await sql("INSERT INTO hosts(id,slug,name,bio,verification_status,created_at,updated_at) VALUES(?,?,'Public alias','','verified',?,?)",profile,profile,f.now,f.now);
+  await sql("INSERT INTO event_hosts(event_slug,host_id,role,is_primary,created_at) VALUES(?,?,'Host',?,?)",f.slug,profile,scenario==='cohost'?'0':'1',f.now);
+  const link=(id:string,email:string,host:string)=>sql(`INSERT INTO host_applications(id,email,brand_name,contact_name,phone,social_url,status,email_verified_at,policy_versions,accepted_at,account_id,host_id,created_at,updated_at)
+   VALUES(?,?,'Fixture','Private','','','approved',?,'{}',?,?,?,?,?)`,id,email,f.now,f.now,f.account,host,f.now,f.now);
+  if(scenario!=='unlinked')await link(f.id,f.host+'@example.com',scenario==='unrelated'?profile+'-other':profile);
+  if(scenario==='ambiguous')await link(f.id+'-other','another@example.com',profile+'-other');
+  if(scenario==='unassigned')await sql("DELETE FROM staff_event_assignments WHERE account_id=?",f.account);
+  if(scenario==='unverified')await sql("UPDATE attendee_profiles SET email_verified_at=NULL WHERE id=?",f.host);
+  if(scenario==='disabled')await sql("UPDATE staff_accounts SET status='disabled' WHERE id=?",f.account);
+  if(scenario==='locked')await sql("UPDATE staff_accounts SET locked_until=? WHERE id=?",f.future,f.account);
+  if(scenario==='deleted')await sql("UPDATE hosts SET deleted_at=? WHERE id=?",f.now,profile);
+  if(scenario==='changed')await sql("UPDATE host_applications SET email='changed@example.com' WHERE id=?",f.id);
+  if(scenario==='moderator')await sql("UPDATE staff_accounts SET role='moderator' WHERE id=?",f.account);
+  if(scenario==='pending')await sql("UPDATE host_applications SET status='pending' WHERE id=?",f.id);
+  if(scenario==='unconfirmed')await sql("UPDATE host_applications SET email_verified_at=NULL WHERE id=?",f.id);
+  if(scenario==='unreviewed')await sql("UPDATE hosts SET verification_status='reviewed' WHERE id=?",profile);
+  if(scenario==='provisioning')await sql("UPDATE host_applications SET access_pending=1 WHERE id=?",f.id);
+  if(scenario==='vip'){
+   await sql("INSERT INTO event_ticket_tiers(id,event_slug,code,name,description,price_minor,admissions_per_unit,capacity_admissions,max_units_per_order,status,sort_order,created_at,updated_at,room_badge) VALUES(?,?,'vip','VIP','VIP',10000,1,10,10,'available',0,?,?,'VIP')",f.id,f.slug,f.now,f.now);
+   await sql("UPDATE orders SET ticket_tier_id=? WHERE event_slug=?",f.id,f.slug);
+  }
+  if(scenario==='multi-event'){
+   const second=await fixture();
+   await sql("INSERT INTO staff_event_assignments(account_id,event_slug,assigned_by,assigned_at) VALUES(?,?,?,?)",f.account,second.slug,f.account,f.now);
+   await sql("INSERT INTO event_hosts(event_slug,host_id,role,is_primary,created_at) VALUES(?,?,'Host',1,?)",second.slug,profile,f.now);
+   await sql("UPDATE ticket_assignments SET attendee_id=? WHERE ticket_id=?",f.host,second.host);
+   const another=await connectHost(second,false,f.host);
+   try{
+    another.socket.send(JSON.stringify({type:'message',content:'At a second event'}));
+    await expect.poll(()=>another.messages.find(row=>row.type==='message')?.message).toMatchObject({role:'attendee',roomBadge:'Host',displayName:'Public alias'});
+    expect(await counts(second)).toEqual({notices:{n:0},emails:{n:0},pushes:{n:0}});
+   }finally{another.socket.close(1000);}
+  }
+  const chat=await connectHost(f,false),guest=await connectHost(f,false,f.guest);
+  try {
+   if(scenario==='suspended'||scenario==='revoked'){
+    if(scenario==='suspended')await sql("INSERT INTO room_suspensions(event_slug,attendee_id,reason,suspended_at,suspended_by) VALUES(?,?,'test',?,'test')",f.slug,f.host,f.now);
+    else await sql("UPDATE ticket_assignments SET status='revoked' WHERE attendee_id=?",f.host);
+    const closed=new Promise<number>(resolve=>chat.socket.addEventListener('close',e=>resolve(e.code)));
+    chat.socket.send(JSON.stringify({type:'message',content:'Should be denied'}));
+    expect(await closed).toBe(4003);
+    expect(guest.messages.some(row=>row.type==='message')).toBe(false);
+    return;
+   }
+   for(const client of [chat,guest]){
+    const badged=client===chat && ['linked','cohost','multi-event','vip'].includes(scenario);
+    client.socket.send(JSON.stringify({type:'message',content:'Synthetic fixture',roomBadge:'Host',role:'organizer'}));
+    await expect.poll(()=>client.messages.find(row=>row.type==='message' && (row.message as {attendeeId?:string})?.attendeeId===(client===chat?f.host:f.guest))?.message).toMatchObject({
+     role:'attendee',roomBadge:badged?'Host':scenario==='vip'?'VIP':null,displayName:badged?'Public alias':'Untrusted display alias'
+    });
+   }
    expect(await runInDurableObject(chat.room,async(_instance,state)=>state.storage.sql.exec('SELECT * FROM room_host_posts').toArray())).toEqual([]);
    expect(await counts(f)).toEqual({notices:{n:0},emails:{n:0},pushes:{n:0}});
   }finally{chat.socket.close(1000);guest.socket.close(1000);}
