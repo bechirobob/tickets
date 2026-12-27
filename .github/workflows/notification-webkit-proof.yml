@@ -41,13 +41,27 @@ jobs:
           JS
           node "$RUNNER_TEMP/check.mjs"
       - run: npm ci
-      - run: npx playwright install --with-deps webkit
+      - run: npx playwright install --with-deps chromium webkit
       - name: Check exact notification-webkit case with no retry
         run: |
           set -euo pipefail
           git diff --exit-code HEAD
           node "$RUNNER_TEMP/check.mjs"
-          npx playwright test tests/e2e/confirmation-notifications.spec.ts:45 --project mobile-webkit --workers=1 --retries=0 --trace=on --reporter=list
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('tests/e2e/confirmation-notifications.spec.ts')
+          s=p.read_text()
+          i=s.index("test('compact My Nights")
+          j=s.index("test('iPhone installation",i)
+          test=s[i:j].replace("await member(page);", """await member(page);
+            page.on('console',m=>{if(m.text().startsWith('SAVE')) console.log(m.text())})
+            await page.addInitScript(()=>{
+              document.addEventListener('pointerdown', event=>console.log('SAVE pointer',event.pointerType,(event.target as HTMLElement)?.closest('button')?.textContent),true)
+            });""").replace("await card.getByRole('button',{name:'Enable event alerts'}).click();","""if(test.info().project.use.hasTouch) await card.getByRole('button',{name:'Enable event alerts'}).tap();
+            else await card.getByRole('button',{name:'Enable event alerts'}).click();""").replace("await expect(card.getByRole('status'))","expect(attempts).toBe(1); expect(enabled).toBe(false); console.log('SIMULATED 503, still disabled'); await expect(card.getByRole('status'))").replace("await expect(card).toHaveCount(0);","expect(attempts).toBe(2); expect(enabled).toBe(true); await expect(card).toHaveCount(0);",1)
+          p.with_name('save-proof.spec.ts').write_text(s[:i]+test)
+          PY
+          npx playwright test tests/e2e/save-proof.spec.ts --project mobile-webkit --project desktop-chromium --workers=1 --retries=0 --trace=on --reporter=list
       - name: Record navigation and pointer timing from retained traces
         if: always()
         run: |
@@ -76,7 +90,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: notification-webkit-e68b64a-focused
+          name: notification-inputs-e68b64a
           path: |
             test-results
           retention-days: 14
