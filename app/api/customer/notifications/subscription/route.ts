@@ -4,17 +4,46 @@ import { mutationHasValidOrigin } from "../../../../../lib/admin-session";
 import { validPushEndpoint, validPushKeys } from '../../../../../lib/push-subscription';
 import { enforceRateLimit } from '../../../../../lib/security-controls';
 
-type SubscriptionInput = { confirmationUpdates?: boolean; hostUpdates?: boolean; roomUpdates?: boolean; endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+type SubscriptionInput = { roomOptInEvent?: string; roomOptInAttendeeId?: string; confirmationUpdates?: boolean; hostUpdates?: boolean; roomUpdates?: boolean; endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+
+// The optional first-ticket suggestion is not a new notification audience.
+async function roomOptInEligible(db: D1Database, attendeeId: string, eventSlug: string) {
+  const now = new Date().toISOString();
+  const row = await db.prepare(`
+    SELECT 1 AS eligible FROM ticket_assignments a
+    JOIN tickets t ON t.id = a.ticket_id
+    JOIN orders o ON o.id = t.order_id
+    JOIN curated_event_records e ON e.slug = t.event_slug
+    LEFT JOIN notification_preferences p ON p.attendee_id = a.attendee_id AND p.event_slug = t.event_slug
+    LEFT JOIN room_settings r ON r.event_slug = t.event_slug
+    WHERE a.attendee_id = ? AND t.event_slug = ? AND a.status = 'active'
+      AND t.status IN ('issued', 'checked_in') AND o.status = 'paid'
+      AND (o.payment_provider <> 'rsvp' OR EXISTS (SELECT 1 FROM event_registrations reg JOIN event_registration_settings rs ON rs.event_slug = reg.event_slug WHERE reg.order_id = o.id AND reg.status = 'confirmed' AND rs.room_access = 1))
+      AND (e.status = 'published' OR (e.status = 'scheduled' AND e.scheduled_publish_at <= ?)) AND e.removed_at IS NULL AND e.archived_at IS NULL
+      AND e.event_state IN ('on_sale','sold_out','rescheduled') AND e.schedule_status = 'confirmed'
+      AND e.ends_at > ? AND r.archived_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM room_suspensions s WHERE s.event_slug = t.event_slug AND s.attendee_id = a.attendee_id AND s.restored_at IS NULL)
+      AND COALESCE(p.room_messages, 1) = 1 AND (p.muted_until IS NULL OR p.muted_until <= ?)
+    LIMIT 1
+  `).bind(attendeeId, eventSlug, now, now, now).first();
+  return Boolean(row);
+}
 
 export async function GET(request: Request) {
   const { env } = await import("cloudflare:workers");
   const identity = await readAttendeeIdentity(env.DB, request.headers.get("cookie"));
   if (!identity) return Response.json({ error: "Verified attendee access required." }, { status: 401 });
-  const endpoint = new URL(request.url).searchParams.get('endpoint');
+  const params = new URL(request.url).searchParams;
+  const endpoint = params.get('endpoint');
+  const roomOptInEvent = params.get('roomOptInEvent');
   const device = endpoint ? await env.DB.prepare('SELECT confirmation_updates AS confirmations,room_updates AS rooms,host_updates AS hosts FROM push_subscriptions WHERE attendee_id=? AND endpoint=? AND revoked_at IS NULL').bind(identity.attendeeId, endpoint).first<{confirmations:number;rooms:number;hosts:number}>() : null;
   const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM push_subscriptions WHERE attendee_id = ? AND revoked_at IS NULL")
     .bind(identity.attendeeId).first<{ count: number }>();
-  return Response.json({ available: Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT), deviceSubscribed: Boolean(device), roomUpdates: Boolean(device?.rooms), hostUpdates: Boolean(device?.hosts), confirmationUpdates: Boolean(device?.confirmations), publicKey: env.VAPID_PUBLIC_KEY ?? null, subscribedDevices: count?.count ?? 0 }, { headers: { "cache-control": "no-store" } });
+  const roomOptIn = roomOptInEvent ? {
+    roomOptInEligible: params.get('roomOptInAttendeeId') === identity.attendeeId && await roomOptInEligible(env.DB, identity.attendeeId, roomOptInEvent),
+    deviceRevoked: Boolean(endpoint && await env.DB.prepare('SELECT 1 FROM push_subscriptions WHERE attendee_id=? AND endpoint=? AND revoked_at IS NOT NULL').bind(identity.attendeeId, endpoint).first()),
+  } : {};
+  return Response.json({ ...roomOptIn, available: Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT), deviceSubscribed: Boolean(device), roomUpdates: Boolean(device?.rooms), hostUpdates: Boolean(device?.hosts), confirmationUpdates: Boolean(device?.confirmations), publicKey: env.VAPID_PUBLIC_KEY ?? null, subscribedDevices: count?.count ?? 0 }, { headers: { "cache-control": "no-store" } });
 }
 
 export async function POST(request: Request) {
@@ -37,6 +66,13 @@ export async function POST(request: Request) {
   }
   for (const key of ['confirmationUpdates', 'hostUpdates', 'roomUpdates'] as const) {
     if (body[key] !== undefined && typeof body[key] !== 'boolean') return Response.json({ error: 'Choose a valid notification preference.' }, { status: 400 });
+  }
+  if (body.roomOptInEvent !== undefined || body.roomOptInAttendeeId !== undefined) {
+    if (typeof body.roomOptInEvent !== 'string' || body.roomOptInAttendeeId !== identity.attendeeId || body.roomUpdates !== true || body.confirmationUpdates !== undefined || body.hostUpdates !== undefined ||
+      !(await roomOptInEligible(env.DB, identity.attendeeId, body.roomOptInEvent)) ||
+      await env.DB.prepare('SELECT 1 FROM push_subscriptions WHERE endpoint=? AND (attendee_id<>? OR revoked_at IS NOT NULL)').bind(endpoint, identity.attendeeId).first()) {
+      return Response.json({ error: 'Room alerts are not available for this ticket or device.' }, { status: 409 });
+    }
   }
   const legacyRoom = body.confirmationUpdates === undefined && body.hostUpdates === undefined && body.roomUpdates === undefined;
   const room = legacyRoom ? true : body.roomUpdates;

@@ -4,6 +4,7 @@ import InstallmentBalance from "./installment-balance";
 
 import SegmentedControl from "../../segmented-control";
 import ConfirmationNotifications from "../../confirmation-notifications";
+import RoomNotificationOptIn from "../room-notification-opt-in";
 import Link from "next/link";
 import EventPassIdentity from "../../event-pass-identity";
 import { guestListFeeLabel, guestListSlug } from "../../../lib/guest-list";
@@ -354,6 +355,7 @@ export default function NightHub({ event }: { event: EventSummary }) {
         <button type="button" aria-current={view === "details" ? "page" : undefined} onClick={() => chooseView("details")}><CalendarDays size={17} /> The Night</button>
         {orders.some((order) => order.roomAccess !== false) ? <Link href={`/room/${event.slug}`}><MessageCircle size={17} /> Room</Link> : null}
       </SegmentedControl>
+      {!guestListReceipt && offlineOwnerId && event.endsAt && Date.parse(event.endsAt) > now && orders.some(order => order.roomAccess === true && order.tickets.some(ticket => ticket.status === "issued" || ticket.status === "checked_in")) ? <RoomNotificationOptIn key={offlineOwnerId} attendeeId={offlineOwnerId} eventSlugs={[event.slug]} /> : null}
       <section className="night-hub__view">
         {notice ? <div className="night-hub__notice" role="status"><span>{notice}</span><button type="button" aria-label="Dismiss notice" onClick={() => setNotice("")}><X size={17} /></button></div> : null}
 
