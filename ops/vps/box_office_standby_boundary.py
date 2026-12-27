@@ -462,6 +462,12 @@ SHUKO_CHAT_SNAPSHOT = '717a85b3dac94510c8f6eeb28e3cdf30af328c85'
 SHUKO_CHAT_TREE = 'd51c16c8bbc572fee40c075bf717ac0abcc4dc64'
 SHUKO_CHAT_CONTROLS = RSVP_ROSTER_CONTROLS
 
+ROOM_OPTIN_BASE = '833b43e712ce31eef49d9abcad7e4160a978dbba'
+ROOM_OPTIN_BASE_TREE = '7c6e3cc052adb37dd8d9ba95653a6d3f030ee74e'
+ROOM_OPTIN_SNAPSHOT = '9012fe4bfdc4eb215ceb35890a84930fac41ca9e'
+ROOM_OPTIN_TREE = '1d3c44cdc50bbf6fdb6c2933a42a708cb71b2e50'
+ROOM_OPTIN_CONTROLS = RSVP_ROSTER_CONTROLS
+
 
 def main():
     try:
@@ -588,6 +594,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=SHUKO_CHAT_CONTROLS,
                 base=SHUKO_CHAT_BASE, base_tree=SHUKO_CHAT_BASE_TREE,
                 snapshot=SHUKO_CHAT_SNAPSHOT, snapshot_tree=SHUKO_CHAT_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', ROOM_OPTIN_BASE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), ROOM_OPTIN_BASE, context['before'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=ROOM_OPTIN_CONTROLS,
+                base=ROOM_OPTIN_BASE, base_tree=ROOM_OPTIN_BASE_TREE,
+                snapshot=ROOM_OPTIN_SNAPSHOT, snapshot_tree=ROOM_OPTIN_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact VPS-only release; Cloudflare untouched.')
