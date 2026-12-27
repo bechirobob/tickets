@@ -6000,6 +6000,40 @@ VERIFIED_ROOM_HOST_APP = frozenset({
 })
 VERIFIED_ROOM_HOST_PATHS = VERIFIED_ROOM_HOST_APP | VERIFIED_ROOM_HOST_CONTROLS
 
+ROOM_KEYBOARD_BASE = 'a45da5422168c7cdd6fb4022539729303d12a05b'
+ROOM_KEYBOARD_BASE_TREE = 'a180d5a76de411bc02936b60321ee63c8df4e795'
+ROOM_KEYBOARD_SNAPSHOT = '14fe2ae4262936864d90ba71ab2a75d109809905'
+ROOM_KEYBOARD_TREE = '31982ff38e1db0470d00ae3a9bf0e6e0387cf0d5'
+ROOM_KEYBOARD_CONTROLS = RSVP_ROSTER_CONTROLS
+ROOM_KEYBOARD_BRANCH = 'fix/room-keyboard-20261227'
+ROOM_KEYBOARD_APP = frozenset({
+    'app/room-admission.css',
+    'app/room/[slug]/message-tools.tsx',
+    'app/room/[slug]/room-client.tsx',
+    'lib/room-viewport.ts',
+    'tests/e2e/room-features.spec.ts',
+})
+ROOM_KEYBOARD_PATHS = ROOM_KEYBOARD_APP | ROOM_KEYBOARD_CONTROLS
+
+
+def verify_room_keyboard_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', ROOM_KEYBOARD_BASE + '^{tree}') == ROOM_KEYBOARD_BASE_TREE
+            and git('rev-parse', ROOM_KEYBOARD_SNAPSHOT + '^{tree}') == ROOM_KEYBOARD_TREE
+            and git('rev-list', '--parents', '-n', '1', ROOM_KEYBOARD_SNAPSHOT).split() ==
+                [ROOM_KEYBOARD_SNAPSHOT, ROOM_KEYBOARD_BASE],
+            'Room keyboard snapshot differs from exact review.')
+    for base, head, paths in ((ROOM_KEYBOARD_BASE, trusted, ROOM_KEYBOARD_CONTROLS),
+                              (ROOM_KEYBOARD_BASE, ROOM_KEYBOARD_SNAPSHOT, ROOM_KEYBOARD_APP),
+                              (ROOM_KEYBOARD_SNAPSHOT, source, ROOM_KEYBOARD_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'Room keyboard scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(ROOM_KEYBOARD_CONTROLS))
+            and sorted(changed) == sorted(ROOM_KEYBOARD_PATHS) and not migration_plan(changed),
+            'Room keyboard requires exactly the reviewed application and controls, without migrations.')
+
 
 def verify_verified_room_host_source(source, changed):
     verify_trusted_operator(source)
@@ -6187,6 +6221,10 @@ def verify_december_source(source, changed):
 
 
 def verify_december_browser(expected, lane, *, parallel):
+    if expected == ROOM_KEYBOARD_BASE or lane.get('head_branch') == ROOM_KEYBOARD_BRANCH:
+        require(expected == ROOM_KEYBOARD_BASE and lane.get('head_branch') == ROOM_KEYBOARD_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'Room keyboard requires its exact manual parallel verification.')
     if expected == VERIFIED_ROOM_HOST_BASE or lane.get('head_branch') == VERIFIED_ROOM_HOST_BRANCH:
         require(expected == VERIFIED_ROOM_HOST_BASE and lane.get('head_branch') == VERIFIED_ROOM_HOST_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -6270,7 +6308,10 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
                 and proof['dependencyAudit'].get('npmExitCode') == 0,
                 'Staff and hosts require exact source, ordered migrations, clean audit and unchanged configuration.')
         return
-    if expected == VERIFIED_ROOM_HOST_BASE:
+    if expected == ROOM_KEYBOARD_BASE:
+        require(sorted(proof['changedFiles']) == sorted(ROOM_KEYBOARD_PATHS)
+                and not migration_plan(proof['changedFiles']), 'Room keyboard file inventory differs.')
+    elif expected == VERIFIED_ROOM_HOST_BASE:
         require(sorted(proof['changedFiles']) == sorted(VERIFIED_ROOM_HOST_PATHS)
                 and not migration_plan(proof['changedFiles']), 'Verified Room Host file inventory differs.')
     elif expected == ROOM_GESTURES_BASE:
@@ -6337,6 +6378,9 @@ def vetted_changes(expected, source, *, guest_list=False):
             "Owner push migration requires its exact release family.")
     require(not INSTALLMENT_MIGRATIONS.intersection(changed) or expected == INSTALLMENT_LIVE,
             "Installment migrations require their exact release family.")
+    if expected == ROOM_KEYBOARD_BASE:
+        verify_room_keyboard_source(source, changed)
+        return changed
     if expected == VERIFIED_ROOM_HOST_BASE:
         verify_verified_room_host_source(source, changed)
         return changed
@@ -6724,7 +6768,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH, ROOM_OPTIN_BRANCH, REGISTRATION_REPEAT_BRANCH, ROOM_GESTURES_BRANCH, VERIFIED_ROOM_HOST_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH, ROOM_OPTIN_BRANCH, REGISTRATION_REPEAT_BRANCH, ROOM_GESTURES_BRANCH, VERIFIED_ROOM_HOST_BRANCH, ROOM_KEYBOARD_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
