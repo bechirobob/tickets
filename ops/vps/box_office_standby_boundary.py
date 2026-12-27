@@ -492,6 +492,12 @@ ROOM_KEYBOARD_SNAPSHOT = '14fe2ae4262936864d90ba71ab2a75d109809905'
 ROOM_KEYBOARD_TREE = '31982ff38e1db0470d00ae3a9bf0e6e0387cf0d5'
 ROOM_KEYBOARD_CONTROLS = RSVP_ROSTER_CONTROLS
 
+OWNER_HOST_LINK_BASE = '7228f93402a661db464d8670fda7889381243c4b'
+OWNER_HOST_LINK_BASE_TREE = '8cbe17d4a1f03726e94acc4fe589d48c6c8a1fcd'
+OWNER_HOST_LINK_SNAPSHOT = '16ad7cdf9937f4b20a3ce894919923141adf072e'
+OWNER_HOST_LINK_TREE = '9b9c995eb169389fd84e416128aedab21dc5db50'
+OWNER_HOST_LINK_CONTROLS = RSVP_ROSTER_CONTROLS
+
 
 def main():
     try:
@@ -648,6 +654,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=ROOM_KEYBOARD_CONTROLS,
                 base=ROOM_KEYBOARD_BASE, base_tree=ROOM_KEYBOARD_BASE_TREE,
                 snapshot=ROOM_KEYBOARD_SNAPSHOT, snapshot_tree=ROOM_KEYBOARD_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', OWNER_HOST_LINK_BASE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), OWNER_HOST_LINK_BASE, context['before'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=OWNER_HOST_LINK_CONTROLS,
+                base=OWNER_HOST_LINK_BASE, base_tree=OWNER_HOST_LINK_BASE_TREE,
+                snapshot=OWNER_HOST_LINK_SNAPSHOT, snapshot_tree=OWNER_HOST_LINK_TREE)
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'allow_cloudflare={str(allowed).lower()}\n')
         print('Existing Cloudflare path.' if allowed else 'Exact VPS-only release; Cloudflare untouched.')

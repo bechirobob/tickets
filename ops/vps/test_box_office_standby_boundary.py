@@ -283,6 +283,16 @@ class StandbyBoundaryTests(unittest.TestCase):
         with self.assertRaises(boundary.BoundaryError):
             self.outcome(**(options | dict(head=self.commit('extra RSVP roster changes'))))
 
+    def test_owner_host_link_defers_only_exact_snapshot(self):
+        trusted, snapshot, head = self.canvas_fixture(boundary.OWNER_HOST_LINK_CONTROLS)
+        options = dict(before=trusted, head=head, controls=boundary.OWNER_HOST_LINK_CONTROLS,
+                       base=self.head, base_tree=self.rev_tree(self.head),
+                       snapshot=snapshot, snapshot_tree=self.rev_tree(snapshot))
+        self.assertFalse(self.outcome(**options))
+        self.put('lib/room-host-links.ts', 'unreviewed code')
+        with self.assertRaises(boundary.BoundaryError):
+            self.outcome(**(options | dict(head=self.commit('extra Owner host link changes'))))
+
     def test_room_keyboard_defers_only_exact_snapshot(self):
         trusted, snapshot, head = self.canvas_fixture(boundary.ROOM_KEYBOARD_CONTROLS)
         options = dict(before=trusted, head=head, controls=boundary.ROOM_KEYBOARD_CONTROLS,
