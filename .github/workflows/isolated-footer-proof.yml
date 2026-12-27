@@ -1,4 +1,4 @@
-name: Isolated WebKit footer comparison on two immutable browser archives
+name: Isolated WebKit footer device verification on immutable candidate build
 on:
   push:
     branches: [proof/footer-webkit-3d93cdb]
@@ -16,14 +16,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - sha: 0ac5042d82f0e8d49bcc48e905f1a6934c52dc82
-            tree: 34d1cf20cb1f9e44dcc09cbb8840e85918a227c2
-            base: 0d9d7a48794642b0951c40deb6e59eaef762a38b
-            run: '52034951637'
-            attempt: '1'
-            artifact: '17945278442'
-            archive: c63a05f8710170964bedf35c52b1b4bbd51fb0c831cd467709e945969bd615e8
-            manifest: e0dc52b5113fc454f09485d1457391da5dd4dab7660697e1c441c3becb4d5b23
           - sha: 3d93cdb4edd8b22c8e8fa98974dc40f237545162
             tree: 032069b160aafd0830569222497de4f854da1f98
             base: 12a81fa7432365c9ad8d767c8c8e49004fda286e
@@ -67,33 +59,12 @@ jobs:
           b.restore(Path(os.environ['RUNNER_TEMP'])/'candidate-build',identity,'${{ matrix.archive }}','${{ matrix.manifest }}')
           PY
       - run: npx wrangler d1 migrations apply DB --local --persist-to .wrangler/state
-      - name: Compare real focus and navigation behavior at rest in both archives
+      - name: Check the exact reviewed test blobs against the unchanged application
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          for file,selector in [('room-demo','.home-to-top'),('guest-clarity','a[href="/help#recover-access"]')]:
-            p=Path('tests/e2e/'+file+'.spec.ts')
-            src=p.read_text()
-            start=src.index('  await page.goto',src.index('test("The compact footer') if file=='room-demo' else 0)
-            observe="""
-            page.on('console',msg=>{if(msg.text().startsWith('TARGET'))console.log(msg.text())})
-            await page.addInitScript((selector)=>{
-              function log(e:any){
-                const a=document.querySelector(selector),r=a?.getBoundingClientRect();
-                console.log('TARGET',e.type,Math.round(performance.now()),scrollY,document.activeElement?.tagName,document.activeElement?.id,e.target?.tagName,e.clientY,r?.top,r?.bottom)
-              }
-              for(const type of ['pointerdown','pointerup','click','focusin','pagehide'])document.addEventListener(type,log,true)
-            },'"""+selector+"""')
-          """
-            src=src[:start]+observe+src[start:]
-            target='  await page.getByRole("link", { name: "Back to top" }).click();' if file=='room-demo' else "  await page.getByRole('link', { name: 'No link, wrong email or locked out?' }).click();"
-            assert src.count(target)==1
-            p.with_name(file+'-touch.spec.ts').write_text(src.replace(target,target.replace('.click();','.tap();')))
-            if file=='room-demo':
-              src=src.replace('await page.locator(".payment-footer").scrollIntoViewIfNeeded();','await page.locator(".payment-footer").evaluate(el=>el.scrollIntoView({behavior:"instant",block:"center"}));')
-              p.with_name('payment-instant.spec.ts').write_text(src)
-          PY
-          npx playwright test tests/e2e/room-demo-touch.spec.ts tests/e2e/guest-clarity-touch.spec.ts tests/e2e/payment-instant.spec.ts --grep 'compact footer keeps|recovery help opens' --project mobile-webkit --workers=1 --retries=0 --repeat-each=4 --trace=on --reporter=list
+          set -eu
+          git diff --exit-code HEAD 1fb53dc4d47630d0d0e31aecb5a2f9aed063f3bf -- . ':!tests/e2e/guest-clarity.spec.ts' ':!tests/e2e/room-demo.spec.ts'
+          git restore --source=1fb53dc4d47630d0d0e31aecb5a2f9aed063f3bf -- tests/e2e/room-demo.spec.ts tests/e2e/guest-clarity.spec.ts
+          npx playwright test tests/e2e/room-demo.spec.ts tests/e2e/guest-clarity.spec.ts --grep 'compact footer keeps|recovery help opens' --project mobile-webkit --workers=1 --retries=0 --repeat-each=3 --trace=on --reporter=list
       - name: Inspect original trace click targets and scroll positions
         if: always()
         run: |
