@@ -1,0 +1,110 @@
+name: Focused WebKit evidence for active Tickets revision 5e54e1d
+on:
+  push:
+    branches: [proof/my-nights-optin-5e54e1d]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'bechirobob/tickets'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPECTED: 5e54e1dbb5911d16b9170de0d7c0a0326faaf41f
+      E2E_BASE_URL: https://tickets.becoreops.com
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 5e54e1dbb5911d16b9170de0d7c0a0326faaf41f
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+      - name: Bind exact clean source and active revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          test "$(git rev-parse HEAD^{tree})" = 34d1cf20cb1f9e44dcc09cbb8840e85918a227c2
+          git merge-base --is-ancestor HEAD origin/main
+          cat > "$RUNNER_TEMP/check.mjs" <<'JS'
+          import assert from 'node:assert/strict';
+          for(const route of ['/healthz','/api/version']){
+            const r=await fetch(process.env.E2E_BASE_URL+route,{redirect:'error',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(20000)});
+            assert.equal(r.status,200);
+            const v=await r.json();
+            assert.equal(v.service,'becore-tickets');
+            assert.equal(v.revision,process.env.EXPECTED);
+            if(route==='/healthz'){assert.equal(v.runtime,'vps');assert.equal(v.active,true)}
+            console.log(route,v.revision);
+          }
+          JS
+          node "$RUNNER_TEMP/check.mjs"
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - name: Verify opt-in on deployed My Nights with synthetic responses only
+        run: |
+          set -euo pipefail
+          git diff --exit-code HEAD
+          node "$RUNNER_TEMP/check.mjs"
+          cat > isolated.cjs <<'JS'
+          const {webkit,chromium,devices}=require('playwright'),assert=require('node:assert/strict');
+          const base=process.env.E2E_BASE_URL||'http://127.0.0.1:3272';
+          assert(['http://127.0.0.1:3272','https://tickets.becoreops.com'].includes(base));
+          const local=base.startsWith('http:');
+          const fixture={attendee:{attendeeId:'offer-proof',displayName:'Example guest'},nights:[{roomAccess:true,registrationMode:'rsvp',eventSlug:'offer-proof',title:'Fixture night',admissionActive:true,eventState:'on_sale',ticketCount:1,purchased:true,imageUrl:'/apple-touch-icon.png',startsAt:new Date().toISOString(),endsAt:new Date(Date.now()+86400000).toISOString(),venue:'Example venue',area:'',updateCount:0,questionCount:0}]};
+          (async()=>{
+          const browser=await (local?chromium:webkit).launch(local?{executablePath:'/usr/bin/chromium'}:{});
+          try{
+          for(const mode of ['guidance','accept','dismiss']){
+           const context=await browser.newContext({...devices['iPhone 13'],serviceWorkers:'block',reducedMotion:'reduce'});
+           const p=await context.newPage();p.setDefaultTimeout(15000);
+           let posts=0,reads=0;
+           await p.route('**/*',async route=>{
+            const req=route.request(),u=new URL(req.url());
+            if(u.origin!==base)return route.abort();
+            const json=value=>route.fulfill({json:value});
+            if(u.pathname==='/api/customer/notifications/subscription'){
+             if(req.method()==='POST'){
+              const data=req.postDataJSON();posts++;
+              assert.equal(data.roomOptInEvent,'offer-proof');assert.equal(data.roomOptInAttendeeId,'offer-proof');
+              assert.equal(data.roomUpdates,true);assert(!('hostUpdates' in data||'confirmationUpdates' in data));
+              return json({subscribed:true});
+             }
+             if(u.searchParams.has('roomOptInEvent'))reads++;
+             return json({available:true,publicKey:'AQID',roomOptInEligible:true,deviceRevoked:false,deviceSubscribed:false,roomUpdates:false});
+            }
+            if(req.method()!=='GET')return route.abort();
+            if(u.pathname==='/api/customer/my-nights')return json(fixture);
+            if(u.pathname==='/api/customer/registrations')return json({registrations:[]});
+            if(u.pathname==='/api/customer/notifications')return json({notifications:[],unread:0});
+            if(u.pathname.startsWith('/api/'))return route.fulfill({status:401,json:{error:'fixture'}});
+            if(u.pathname==='/my-nights'||['stylesheet','script','image','font'].includes(req.resourceType()))return route.continue();
+            return route.abort();
+           });
+           await p.addInitScript(mode=>{
+            window.calls=0;
+            Object.defineProperty(navigator,'standalone',{value:mode!=='guidance',configurable:true});
+            Object.defineProperty(window,'Notification',{configurable:true,value:{permission:'default',requestPermission:async()=>{window.calls++;return 'granted'}}});
+            Object.defineProperty(window,'PushManager',{configurable:true,value:class{}});
+            const registration={pushManager:{getSubscription:async()=>null,subscribe:async()=>({toJSON:()=>({endpoint:'https://example.invalid/mock'})})}};
+            Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{ready:Promise.resolve(registration),register:async()=>registration,addEventListener(){},removeEventListener(){}}});
+           },mode);
+           await p.goto(base+'/my-nights');const card=p.locator('.room-notification-opt-in');
+           await card.waitFor();assert.match(await card.innerText(),/The Room is warming up/);
+           assert.equal(await p.evaluate(()=>window.calls),0);assert.equal(posts,0);
+           if(mode==='guidance'){assert.match(await card.innerText(),/Home Screen/);assert.equal(await card.locator('button').count(),1)}
+           assert(await card.locator('button').evaluateAll(a=>a.every(b=>b.offsetHeight>=44)));
+           await card.getByRole('button',{name:mode==='accept'?/Stay tuned/:/Not now/}).tap();
+           await card.waitFor({state:'hidden'});assert.equal(await p.evaluate(()=>window.calls),+(mode==='accept'));assert.equal(posts,+(mode==='accept'));
+           const count=reads;await p.reload();await p.getByRole('heading',{name:/Fixture night/}).waitFor();
+           await p.waitForTimeout(500);assert.equal(await card.count(),0);assert.equal(reads,count);assert.equal(await p.evaluate(()=>window.calls),0);
+           console.log(mode,'passed; simulated subscription posts',posts,'durable choice verified');await context.close()
+          }
+          }finally{await browser.close()}
+          })().catch(e=>{console.error(e.message);process.exitCode=1})
+          JS
+          node isolated.cjs
+      - name: Confirm active source after isolated verification
+        if: always()
+        run: node "$RUNNER_TEMP/check.mjs"
