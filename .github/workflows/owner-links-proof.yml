@@ -1,0 +1,37 @@
+name: Focused WebKit evidence for isolated owner link fixture
+on:
+  push:
+    branches: [proof/owner-room-links-20261227]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'bechirobob/tickets'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPECTED: 16ad7cdf9937f4b20a3ce894919923141adf072e
+      BECORE_RELEASE_SHA: 16ad7cdf9937f4b20a3ce894919923141adf072e
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 16ad7cdf9937f4b20a3ce894919923141adf072e
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+
+      - run: test "$(git rev-parse HEAD)" = "$EXPECTED"
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - run: npm run build && node scripts/prepare-deploy.mjs
+      - run: npx wrangler d1 migrations apply DB --local --persist-to .wrangler/state
+      - run: node scripts/prepare-operations-browser-fixture.mjs
+      - name: Verify synthetic owner link and revoke in WebKit
+        run: npx playwright test -c playwright.operations.config.ts -g 'owner confirms and revokes|owner can open /admin/hosts|owner approval email links' --project mobile-webkit --workers=1 --retries=0 --trace=on --reporter=list
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: owner-links-webkit
+          path: test-results
