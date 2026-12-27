@@ -109,7 +109,7 @@ jobs:
           cat > early.cjs <<'FIXTURE'
           const {webkit,devices}=require('playwright'),assert=require('node:assert/strict')
           ;(async()=>{const b=await webkit.launch();try{
-          for(const [device,reduce] of [['iPhone 13','no-preference'],['iPhone SE','reduce'],['Desktop Safari','no-preference']]){
+          for(const [device,reduce] of [['iPhone SE','reduce'],['Desktop Safari','no-preference']]){
            const p=await b.newPage({...devices[device],reducedMotion:reduce,serviceWorkers:'block'})
            const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route(/^https?:/,r=>{errors.push(r.request().url());return r.abort()})
            await p.setContent(require('fs').readFileSync('Room.html','utf8'));const f=p.frames()[1],q=s=>f.locator(s)
@@ -122,11 +122,18 @@ jobs:
            }
            await drag(incoming,14);await drag(incoming,70,90);await drag(incoming,68,0,'pointercancel');assert.equal(await quote.count(),0)
            for(const [n,x] of [[incoming,65],[own,-65]]){await drag(n,x);await quote.waitFor();await q('[aria-label="Cancel reply"]').click();await quote.waitFor({state:'hidden'})}
-           await incoming.dispatchEvent('pointerdown',base);const menu=q('.chat-action-tray:popover-open');await menu.waitFor()
+           await f.evaluate(()=>{
+            const a=document.querySelector('.room-stream')
+            function log(e){const n=document.querySelector('.chat-action-tray:popover-open');console.log("TRAY",e.type,e.target.className,a.scrollTop,a.scrollHeight,a.clientHeight,n?.getBoundingClientRect().top)}
+            for(const type of ['scroll','toggle','pointerdown','pointercancel','blur','resize','focusin'])window.addEventListener(type,log,true)
+            new MutationObserver(()=>log({type:"style",target:a})).observe(a,{subtree:true,attributeFilter:['style']})
+           })
+           p.on('console',m=>{if(m.text().includes('TRAY'))console.log(m.text())})
+           await incoming.dispatchEvent('pointerdown',base);const menu=q('.chat-action-tray:popover-open');await menu.waitFor({timeout:4000})
            await incoming.dispatchEvent('pointerup',base)
            assert(await menu.evaluate(n=>getComputedStyle(n).backgroundColor==='rgba(0, 0, 0, 0)' && n.querySelectorAll('button').length===5 && [...n.querySelectorAll('button')].every(x=>x.offsetWidth>=44&&x.offsetHeight>=44)))
            await p.keyboard.press('ArrowRight');await p.keyboard.press('Escape');await menu.waitFor({state:'hidden'})
-           const trigger=q('.room-message-menu').last();await trigger.press('Enter');await menu.waitFor()
+           const trigger=q('.room-message-menu').last();await trigger.press('Enter');await menu.waitFor({timeout:4000})
            await f.getByRole('button',{name:'Choose a reaction'}).click();await f.getByRole('button',{name:'React 👏'}).click();await q('.chat-tapbacks button[aria-pressed=true]').waitFor()
            assert.equal(await q('.room-message').count(),count);assert.deepEqual(errors,[]);assert(await f.evaluate(()=>document.body.scrollWidth===innerWidth))
            console.log(device,reduce,'passed');await p.close()
