@@ -4488,6 +4488,14 @@ ROOM_KEYBOARD_TEST_PINS = {name: ('100644', blob) for name, blob in {
 }.items()}
 ROOM_KEYBOARD_OPERATOR_BLOB = ROOM_KEYBOARD_TEST_PINS['ops/vps/code-release.py'][1]
 
+OWNER_HOST_LINK_TEST_PINS = {name: ('100644', blob) for name, blob in {
+    'ops/vps/code-release.py': '3d8e4e70ed7671b4cf94643f4dfdce1221a14e5e',
+    'ops/vps/box_office_standby_boundary.py': 'b45a326ba170a072554854308e2667cb3e61200a',
+    'ops/vps/test_box_office_standby_boundary.py': '34a5b339b541148d08ed8a6cb0e6af5659da346c',
+    'ops/vps/test_yorkeway_release.py': '0bfe13eb2d031e555aaa8001aeafcef1768fac56',
+}.items()}
+OWNER_HOST_LINK_OPERATOR_BLOB = OWNER_HOST_LINK_TEST_PINS['ops/vps/code-release.py'][1]
+
 SEEV_STAGE_TEST_PINS = {'.github/seev-hermes/recipient-20261202.pem': ('100644', '446d62412be4fc754c3ef66315e4d443e3dd312d'),
  '.github/seev-hermes/rollback-rehearsal.patch': ('100644', '213a84bd97275655c6003c67317df4abd54b1c6d'),
  '.github/seev-hermes/stage_evidence.py': ('100644', 'cb642c44e58d34bc26908632fea3604af5ed5bb6'),
@@ -4522,7 +4530,7 @@ def flyer_fixture_tree(root, revision, tree):
 
 def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_controls=False,
                             webhook_controls=False, visual_controls=False, table_payment_controls=False,
-                            vip_presentation_controls=False, december_controls=False, calendar_controls=False, room_drop_controls=False, rsvp_roster_controls=False, provider_dashboard_controls=False, shuko_chat_controls=False, room_optin_controls=False, registration_repeat_controls=False, room_gestures_controls=False, verified_room_host_controls=False, room_keyboard_controls=False):
+                            vip_presentation_controls=False, december_controls=False, calendar_controls=False, room_drop_controls=False, rsvp_roster_controls=False, provider_dashboard_controls=False, shuko_chat_controls=False, room_optin_controls=False, registration_repeat_controls=False, room_gestures_controls=False, verified_room_host_controls=False, room_keyboard_controls=False, owner_host_link_controls=False):
     pin = ('100644', digest(BOX_OFFICE_TEST_FILE.read_bytes()))
     test_path = 'ops/vps/test_code_release.py'
     controlled = {**SHUKO_FLYER_TEST_PINS, test_path: pin}
@@ -4551,7 +4559,14 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
                 expected += ({**app, **SEEV_STAGE_TEST_PINS},)
         else:
             expected = (control, app, tooling)
-        if room_keyboard_controls:
+        if owner_host_link_controls:
+            prior = flyer_fixture_tree(root, release.OWNER_HOST_LINK_BASE, release.OWNER_HOST_LINK_BASE_TREE)
+            controls = {**OWNER_HOST_LINK_TEST_PINS, test_path: pin}
+            expected = ({**prior, **controls},)
+            if manifest not in expected:
+                snapshot = flyer_fixture_tree(root, release.OWNER_HOST_LINK_SNAPSHOT, release.OWNER_HOST_LINK_TREE)
+                expected += ({**snapshot, **controls},)
+        elif room_keyboard_controls:
             prior = flyer_fixture_tree(root, release.ROOM_KEYBOARD_BASE, release.ROOM_KEYBOARD_BASE_TREE)
             controls = {**ROOM_KEYBOARD_TEST_PINS, test_path: pin}
             expected = ({**prior, **controls},)
@@ -4700,6 +4715,8 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
             manifest.update(VERIFIED_ROOM_HOST_TEST_PINS)
         if room_keyboard_controls:
             manifest.update(ROOM_KEYBOARD_TEST_PINS)
+        if owner_host_link_controls:
+            manifest.update(OWNER_HOST_LINK_TEST_PINS)
         validate_staged_inventory(root, manifest)
     for name, (mode, blob) in manifest.items():
         path = root/name
@@ -4719,7 +4736,7 @@ def box_office_source_family(root):
     operator = root/'ops/vps/code-release.py'
     selected = (root/'ops/vps/test_code_release.py').resolve() == BOX_OFFICE_TEST_FILE
     operator_blob = digest(operator.read_bytes()) if operator.is_file() and not operator.is_symlink() else None
-    if operator_blob in (VIP_PRESENTATION_OPERATOR_BLOB, DECEMBER_OPERATOR_BLOB, CALENDAR_OPERATOR_BLOB, ROOM_DROP_OPERATOR_BLOB, RSVP_ROSTER_OPERATOR_BLOB, PROVIDER_DASHBOARD_OPERATOR_BLOB, SHUKO_CHAT_OPERATOR_BLOB, ROOM_OPTIN_OPERATOR_BLOB, REGISTRATION_REPEAT_OPERATOR_BLOB, ROOM_GESTURES_OPERATOR_BLOB, VERIFIED_ROOM_HOST_OPERATOR_BLOB, ROOM_KEYBOARD_OPERATOR_BLOB):
+    if operator_blob in (VIP_PRESENTATION_OPERATOR_BLOB, DECEMBER_OPERATOR_BLOB, CALENDAR_OPERATOR_BLOB, ROOM_DROP_OPERATOR_BLOB, RSVP_ROSTER_OPERATOR_BLOB, PROVIDER_DASHBOARD_OPERATOR_BLOB, SHUKO_CHAT_OPERATOR_BLOB, ROOM_OPTIN_OPERATOR_BLOB, REGISTRATION_REPEAT_OPERATOR_BLOB, ROOM_GESTURES_OPERATOR_BLOB, VERIFIED_ROOM_HOST_OPERATOR_BLOB, ROOM_KEYBOARD_OPERATOR_BLOB, OWNER_HOST_LINK_OPERATOR_BLOB):
         return shuko_flyer_test_family(root, digest, seev_controls=SEEV_CATALOGUE_FIXTURE_CONTROLS,
                                       webhook_controls=True, visual_controls=True, table_payment_controls=True,
                                       vip_presentation_controls=True, december_controls=operator_blob == DECEMBER_OPERATOR_BLOB,
@@ -4732,7 +4749,8 @@ def box_office_source_family(root):
                                       registration_repeat_controls=operator_blob == REGISTRATION_REPEAT_OPERATOR_BLOB,
                                       room_gestures_controls=operator_blob == ROOM_GESTURES_OPERATOR_BLOB,
                                       verified_room_host_controls=operator_blob == VERIFIED_ROOM_HOST_OPERATOR_BLOB,
-                                      room_keyboard_controls=operator_blob == ROOM_KEYBOARD_OPERATOR_BLOB)
+                                      room_keyboard_controls=operator_blob == ROOM_KEYBOARD_OPERATOR_BLOB,
+                                      owner_host_link_controls=operator_blob == OWNER_HOST_LINK_OPERATOR_BLOB)
     if operator_blob == TABLE_PAYMENT_OPERATOR_BLOB:
         return shuko_flyer_test_family(root, digest, seev_controls=SEEV_CATALOGUE_FIXTURE_CONTROLS,
                                       webhook_controls=True, visual_controls=True, table_payment_controls=True)
@@ -7659,7 +7677,7 @@ class RuntimeTransportWorkflowTests(unittest.TestCase):
         # checked application tree may advance both files to the reviewed preview.
         if (self.root / "app").exists():
             family = box_office_source_family(self.root)
-            if family and family.get("ops/vps/code-release.py") in (ROOM_DROP_OPERATOR_BLOB, RSVP_ROSTER_OPERATOR_BLOB, PROVIDER_DASHBOARD_OPERATOR_BLOB, SHUKO_CHAT_OPERATOR_BLOB, ROOM_OPTIN_OPERATOR_BLOB, REGISTRATION_REPEAT_OPERATOR_BLOB, ROOM_GESTURES_OPERATOR_BLOB, VERIFIED_ROOM_HOST_OPERATOR_BLOB, ROOM_KEYBOARD_OPERATOR_BLOB):
+            if family and family.get("ops/vps/code-release.py") in (ROOM_DROP_OPERATOR_BLOB, RSVP_ROSTER_OPERATOR_BLOB, PROVIDER_DASHBOARD_OPERATOR_BLOB, SHUKO_CHAT_OPERATOR_BLOB, ROOM_OPTIN_OPERATOR_BLOB, REGISTRATION_REPEAT_OPERATOR_BLOB, ROOM_GESTURES_OPERATOR_BLOB, VERIFIED_ROOM_HOST_OPERATOR_BLOB, ROOM_KEYBOARD_OPERATOR_BLOB, OWNER_HOST_LINK_OPERATOR_BLOB):
                 preview = {
                     "app/room-demo.css": "742d2eec020377cf87994ef4dbeb9146a94dc0ad",
                     "app/room-preview-carousel.tsx": "0757ffe101a05ab184d5c7f9d2cb5345f3aef882",
@@ -15304,7 +15322,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (ROOM_KEYBOARD_OPERATOR_BLOB, VERIFIED_ROOM_HOST_OPERATOR_BLOB, ROOM_GESTURES_OPERATOR_BLOB, REGISTRATION_REPEAT_OPERATOR_BLOB, ROOM_OPTIN_OPERATOR_BLOB, SHUKO_CHAT_OPERATOR_BLOB, PROVIDER_DASHBOARD_OPERATOR_BLOB, RSVP_ROSTER_OPERATOR_BLOB, ROOM_DROP_OPERATOR_BLOB, CALENDAR_OPERATOR_BLOB, DECEMBER_OPERATOR_BLOB, VIP_PRESENTATION_OPERATOR_BLOB, TABLE_PAYMENT_OPERATOR_BLOB, GUEST_LIST_VISUAL_OPERATOR_BLOB, SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (OWNER_HOST_LINK_OPERATOR_BLOB, ROOM_KEYBOARD_OPERATOR_BLOB, VERIFIED_ROOM_HOST_OPERATOR_BLOB, ROOM_GESTURES_OPERATOR_BLOB, REGISTRATION_REPEAT_OPERATOR_BLOB, ROOM_OPTIN_OPERATOR_BLOB, SHUKO_CHAT_OPERATOR_BLOB, PROVIDER_DASHBOARD_OPERATOR_BLOB, RSVP_ROSTER_OPERATOR_BLOB, ROOM_DROP_OPERATOR_BLOB, CALENDAR_OPERATOR_BLOB, DECEMBER_OPERATOR_BLOB, VIP_PRESENTATION_OPERATOR_BLOB, TABLE_PAYMENT_OPERATOR_BLOB, GUEST_LIST_VISUAL_OPERATOR_BLOB, SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'
@@ -19460,6 +19478,104 @@ class RsvpRosterReleaseTests(unittest.TestCase):
                 release.verify_december_host(base, proof, **(flags | {flag: True}))
         with self.assertRaises(release.ReleaseError):
             release.verify_december_browser(release.HOST_SUITE_BASE, lane, parallel=True)
+
+
+class OwnerHostLinkReleaseTests(unittest.TestCase):
+    def test_exact_source_and_controls(self):
+        base, snapshot = release.OWNER_HOST_LINK_BASE, release.OWNER_HOST_LINK_SNAPSHOT
+        controls = '\n'.join(sorted(release.OWNER_HOST_LINK_CONTROLS))
+        verified = [release.OWNER_HOST_LINK_BASE_TREE, release.OWNER_HOST_LINK_TREE, snapshot + ' ' + base,
+                    base, controls, base, '\n'.join(sorted(release.OWNER_HOST_LINK_APP)), snapshot, controls, '']
+        paths = sorted(release.OWNER_HOST_LINK_PATHS)
+        with patch.dict(os.environ, BECORE_TRUSTED_BASE='a' * 40), patch.object(release, 'verify_trusted_operator'):
+            with patch.object(release, 'git', side_effect=verified):
+                release.verify_owner_host_link_source('c' * 40, paths)
+            for index in range(len(verified)):
+                with self.subTest(index=index), self.assertRaises(release.ReleaseError), \
+                        patch.object(release, 'git', side_effect=verified[:index] + ['drift'] + verified[index+1:]):
+                    release.verify_owner_host_link_source('c' * 40, paths)
+
+    def test_manual_exact_host_lane(self):
+        base = release.OWNER_HOST_LINK_BASE
+        lane = dict(head_branch=release.OWNER_HOST_LINK_BRANCH, event='workflow_dispatch',
+                    schema='tickets-parallel-candidate/v2', workflow_blob=release.SEEV_RELEASE_BROWSER_WORKFLOW)
+        paths = sorted(release.OWNER_HOST_LINK_PATHS)
+        proof = dict(candidateVerification=lane, migrations=release.migration_plan(release.OWNER_HOST_LINK_MIGRATIONS),
+                     changedFiles=paths, dependencyAudit=dict(status='clean', npmExitCode=0))
+        flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared='')
+        self.assertTrue(release.admitted_parallel_ref(lane['event'], lane['head_branch']))
+        self.assertFalse(release.admitted_parallel_ref('push', lane['head_branch']))
+        release.verify_december_host(base, proof, **flags)
+        for change in (dict(migrations=[]), dict(changedFiles=paths[:-1]), dict(changedFiles=paths+['drizzle/0079_extra.sql']),
+                       dict(migrations=[{'path':'unexpected'}]), dict(candidateVerification=dict(lane, event='push')),
+                       dict(candidateVerification=dict(lane, head_branch=release.HOST_SUITE_BRANCH)),
+                       dict(candidateVerification=dict(lane, workflow_blob='a'*40)),
+                       dict(dependencyAudit=dict(status='known-advisory-exception', npmExitCode=1))):
+            with self.subTest(change=change), self.assertRaises(release.ReleaseError):
+                release.verify_december_host(base, proof | change, **flags)
+        for flag in flags:
+            with self.subTest(flag=flag), self.assertRaises(release.ReleaseError):
+                release.verify_december_host(base, proof, **(flags | {flag: True}))
+        with self.assertRaises(release.ReleaseError):
+            release.verify_december_browser(release.HOST_SUITE_BASE, lane, parallel=True)
+
+
+    def test_guarded_owner_migration(self):
+        import sqlite3
+        raw = b'-- Owner-attested display identity only. No invitations, permissions or backfill.\nCREATE TABLE room_host_links (\n  id TEXT PRIMARY KEY NOT NULL,\n  account_id TEXT NOT NULL,\n  host_id TEXT NOT NULL,\n  attendee_id TEXT NOT NULL,\n  created_by TEXT NOT NULL,\n  created_at TEXT NOT NULL,\n  revoked_by TEXT,\n  revoked_at TEXT,\n  CHECK ((revoked_at IS NULL) = (revoked_by IS NULL))\n);\nCREATE UNIQUE INDEX room_host_current_account ON room_host_links(account_id) WHERE revoked_at IS NULL;\nCREATE UNIQUE INDEX room_host_current_profile ON room_host_links(host_id) WHERE revoked_at IS NULL;\nCREATE UNIQUE INDEX room_host_current_attendee ON room_host_links(attendee_id) WHERE revoked_at IS NULL;\n'
+        plan = release.migration_plan(release.OWNER_HOST_LINK_MIGRATIONS)
+        migrations = [(plan[0], raw)]
+        with self.assertRaises(release.ReleaseError):
+            release.reviewed_migration(raw + b" ", plan[0])
+        with self.assertRaises(release.ReleaseError):
+            release.reviewed_migration(raw, dict(plan[0], tables=["hosts"]))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            db = root / "live.sqlite"
+            with sqlite3.connect(db) as conn:
+                conn.execute("CREATE TABLE hosts(id TEXT)")
+                conn.execute("INSERT INTO hosts VALUES('preserved')")
+                for statement in HostVerificationMigrationTests.WRITER_GUARD_STATEMENTS:
+                    conn.execute(statement)
+                conn.execute("UPDATE _bct_handover_state SET frozen=1")
+            db.chmod(0o600)
+            def apply(stage):
+                return release.migrate_database(db, root / stage, migrations)
+            with self.assertRaises(release.ReleaseError):
+                apply("paused")
+            with conn:
+                conn.execute("UPDATE _bct_handover_state SET frozen=0")
+                conn.execute("DROP TRIGGER _bct_guard_hosts_delete")
+            with self.assertRaises(release.ReleaseError):
+                apply("missing")
+            with conn:
+                conn.execute(HostVerificationMigrationTests.WRITER_GUARD_STATEMENTS[-1])
+            self.assertTrue(apply("first")["created"])
+            backup = root / "first" / "before.sqlite"
+            self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+            with sqlite3.connect(backup) as saved:
+                self.assertEqual(saved.execute("SELECT * FROM hosts").fetchall(), [("preserved",)])
+                self.assertFalse(saved.execute("SELECT 1 FROM sqlite_schema WHERE name='room_host_links'").fetchall())
+            self.assertEqual(conn.execute("SELECT * FROM hosts").fetchall(), [("preserved",)])
+            self.assertFalse(conn.execute("SELECT * FROM room_host_links").fetchall())
+            with conn:
+                conn.execute("INSERT INTO room_host_links VALUES('a','s','h','p','o','t',NULL,NULL)")
+            self.assertFalse(apply("again")["created"])
+            self.assertEqual(conn.execute("SELECT id FROM room_host_links").fetchall(), [("a",)])
+            with conn:
+                conn.execute("UPDATE _bct_handover_state SET frozen=1")
+                with self.assertRaises(sqlite3.IntegrityError):
+                    conn.execute("DELETE FROM room_host_links")
+                conn.execute("UPDATE _bct_handover_state SET frozen=0")
+                conn.execute("CREATE TRIGGER extra BEFORE UPDATE ON room_host_links BEGIN SELECT 1; END")
+            with self.assertRaises(release.ReleaseError):
+                apply("unexpected")
+            with conn:
+                conn.execute("DROP TRIGGER extra")
+                conn.execute("DROP TRIGGER _bct_guard_room_host_links_update")
+            with self.assertRaises(release.ReleaseError):
+                apply("partial")
+            conn.close()
 
 
 class RoomKeyboardReleaseTests(unittest.TestCase):
