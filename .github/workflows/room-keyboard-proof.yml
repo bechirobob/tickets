@@ -11,6 +11,7 @@ jobs:
     timeout-minutes: 15
     env:
       EXPECTED: 14fe2ae4262936864d90ba71ab2a75d109809905
+      BECORE_RELEASE_SHA: 14fe2ae4262936864d90ba71ab2a75d109809905
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
