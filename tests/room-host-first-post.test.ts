@@ -1,3 +1,4 @@
+import { submitHostApplication, validateHostInput, confirmHostApplication, reviewHostApplication, processPendingHostAccess } from '../lib/host-applications';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hashToken } from '../lib/attendee-auth';
@@ -298,6 +299,79 @@ async function connectHost(f:Awaited<ReturnType<typeof fixture>>,active=true,att
 }
 
 describe('normal chat first-host trigger',()=>{
+ it('shows the Shuko Host badge only for a currently verified primary organizer without first-post privileges',async()=>{
+  const f=await fixture('shuko-clubhouse-2000s-night','13d44109-d524-4c3f-8a24-e4b3224a3b12');
+  const chat=await connectHost(f,false),guest=await connectHost(f,false,f.guest);
+  async function post(client:typeof chat,badged=false){
+   const index=client.messages.length;
+   client.socket.send(JSON.stringify({type:'message',content:'Synthetic fixture',roomBadge:'Host',role:'organizer'}));
+   await expect.poll(()=>client.messages.slice(index).find(row=>row.type==='message')?.message).toMatchObject({
+    role:'attendee',roomBadge:badged?'Host':null,displayName:badged?'Kofi Bills':'Untrusted display alias'
+   });
+  }
+  try {
+   const other=await fixture();
+   await env.DB.prepare("INSERT INTO event_hosts(event_slug,host_id,role,is_primary,created_at) VALUES(?,'host:kofi-bills','Host',0,?)").bind(f.slug,f.now).run();
+   await post(chat);
+   await env.DB.prepare("UPDATE event_hosts SET is_primary=1 WHERE event_slug=?").bind(f.slug).run();
+   await post(chat,true);
+   await post(guest);
+   await env.DB.prepare('UPDATE staff_accounts SET normalized_email=? WHERE id=?').bind(`${f.guest}@example.com`,other.account).run();
+   await env.DB.prepare('INSERT INTO staff_event_assignments(account_id,event_slug,assigned_by,assigned_at) VALUES(?,?,?,?)').bind(other.account,f.slug,other.account,f.now).run();
+   await post(guest);
+   await env.DB.prepare('UPDATE attendee_profiles SET email_verified_at=NULL WHERE id=?').bind(f.host).run();
+   await post(chat);
+   await env.DB.prepare('UPDATE attendee_profiles SET email_verified_at=? WHERE id=?').bind(f.now,f.host).run();
+   await env.DB.prepare("UPDATE staff_accounts SET status='disabled' WHERE id=?").bind(f.account).run();
+   await post(chat);
+   await env.DB.prepare("UPDATE staff_accounts SET status='active' WHERE id=?").bind(f.account).run();
+   await env.DB.prepare('DELETE FROM staff_event_assignments WHERE account_id=?').bind(f.account).run();
+   await env.DB.prepare('INSERT INTO staff_event_assignments(account_id,event_slug,assigned_by,assigned_at) VALUES(?,?,?,?)').bind(f.account,other.slug,f.account,f.now).run();
+   await post(chat);
+   // The five posts above consume the socket budget. Check the identity lookup directly.
+   await env.DB.prepare('INSERT INTO staff_event_assignments(account_id,event_slug,assigned_by,assigned_at) VALUES(?,?,?,?)').bind(f.account,f.slug,f.account,f.now).run();
+   const identity=()=>runInDurableObject(chat.room,async instance=>instance['currentRoomIdentity'](f.host));
+   expect(await identity()).toMatchObject({verifiedHostName:'Kofi Bills'});
+   // A conflicting account binding must never be masked by the legacy display.
+   await env.DB.prepare(`INSERT INTO host_applications(id,email,brand_name,contact_name,phone,social_url,status,email_verified_at,policy_versions,accepted_at,account_id,host_id,created_at,updated_at)
+    VALUES(?,?,'Fixture','Private','','','approved',?,'{}',?,?,'host:kofi-bills',?,?)`).bind(f.id,f.guest+'@example.com',f.now,f.now,other.account,f.now,f.now).run();
+   expect(await identity()).toMatchObject({verifiedHostName:null});
+   expect(await runInDurableObject(chat.room,async(_instance,state)=>state.storage.sql.exec('SELECT * FROM room_host_posts').toArray())).toEqual([]);
+   expect(await counts(f)).toEqual({notices:{n:0},emails:{n:0},pushes:{n:0}});
+  }finally{chat.socket.close(1000);guest.socket.close(1000);}
+ });
+ it('reuses the existing organizer and profile only after a verified application is approved and provisioned',async()=>{
+  const f=await fixture(),profile='profile-'+f.id,email=f.host+'@example.com';
+  await env.DB.prepare("INSERT INTO hosts(id,slug,name,bio,verification_status,created_at,updated_at) VALUES(?,?,'Existing host','','verified',?,?)").bind(profile,profile,f.now,f.now).run();
+  await env.DB.prepare("INSERT INTO event_hosts(event_slug,host_id,role,is_primary,created_at) VALUES(?,?,'Host',1,?)").bind(f.slug,profile,f.now).run();
+  const access=async()=>({
+   account:await env.DB.prepare('SELECT * FROM staff_accounts WHERE normalized_email=?').bind(email).first(),
+   events:(await env.DB.prepare('SELECT * FROM staff_event_assignments WHERE account_id=?').bind(f.account).all()).results,
+   invitation:await env.DB.prepare('SELECT 1 FROM organizer_invitations WHERE account_id=?').bind(f.account).first()
+  });
+  const before=await access(),chat=await connectHost(f,false);
+  async function post(badged=false){
+   const index=chat.messages.length;
+   chat.socket.send(JSON.stringify({type:'message',content:'Synthetic onboarding fixture'}));
+   await expect.poll(()=>chat.messages.slice(index).find(row=>row.type==='message')?.message).toMatchObject({
+    role:'attendee',roomBadge:badged?'Host':null,displayName:badged?'Existing host':'Untrusted display alias'
+   });
+  }
+  try{
+   await post();
+   await submitHostApplication(env.DB,validateHostInput({email,contactName:'Fixture',brandName:'Fixture brand',phone:'+233240000000',socialUrl:'https://example.com/host',acceptedPolicies:true}));
+   const row=await env.DB.prepare('SELECT a.id,d.payload_json AS payload FROM host_applications a JOIN delivery_events d ON d.recovery_grant_id=a.verification_hash WHERE a.email=?').bind(email).first<{id:string;payload:string}>();
+   const token=JSON.parse(row!.payload).text.match(/#token=([\w-]{43})/)[1];
+   await confirmHostApplication(env.DB,token);
+   await post();
+   await reviewHostApplication(env.DB,row!.id,'approve','fixture-owner','',profile);
+   await post();
+   await processPendingHostAccess(env.DB);
+   await post(true);
+   expect(await access()).toEqual(before);
+   expect(await counts(f)).toEqual({notices:{n:0},emails:{n:0},pushes:{n:0}});
+  }finally{chat.socket.close(1000);}
+ });
  it.each(['linked','cohost','unlinked','ambiguous','unassigned','unverified','disabled','locked','deleted','changed','unrelated','moderator','pending','unconfirmed','unreviewed','suspended','revoked','provisioning','multi-event','vip'])('ordinary Room display requires verified account ownership: %s',async scenario=>{
   const f=await fixture(), profile='profile-'+f.id;
   const sql=(statement:string,...values:string[])=>env.DB.prepare(statement).bind(...values).run();

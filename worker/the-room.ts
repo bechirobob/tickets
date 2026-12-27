@@ -786,14 +786,23 @@ export class TheRoom extends DurableObject<Cloudflare.Env> {
           (SELECT CASE WHEN COUNT(*)=1 THEN MAX(NULLIF(TRIM(h.name),'')) END
             FROM staff_accounts s
             JOIN staff_event_assignments a ON a.account_id=s.id AND a.event_slug=ticket.event_slug
-            JOIN host_applications application ON application.account_id=s.id AND application.email=s.normalized_email
-              AND application.status='approved' AND application.access_pending=0 AND application.email_verified_at IS NOT NULL
-            JOIN event_hosts link ON link.event_slug=a.event_slug AND link.host_id=application.host_id
+            JOIN event_hosts link ON link.event_slug=a.event_slug
             JOIN hosts h ON h.id=link.host_id AND h.deleted_at IS NULL AND h.verification_status='verified'
             WHERE s.normalized_email=profile.normalized_email AND s.status='active' AND s.role='organizer'
               AND s.must_change_password=0 AND (s.locked_until IS NULL OR s.locked_until<=?)
-              AND NOT EXISTS (SELECT 1 FROM host_applications other
-                WHERE other.account_id=s.id AND other.id<>application.id AND other.status='approved'))
+              AND (
+                EXISTS (SELECT 1 FROM host_applications application
+                  WHERE application.account_id=s.id AND application.host_id=h.id AND application.email=s.normalized_email
+                    AND application.status='approved' AND application.access_pending=0 AND application.email_verified_at IS NOT NULL
+                    AND NOT EXISTS (SELECT 1 FROM host_applications other
+                      WHERE other.account_id=s.id AND other.id<>application.id AND other.status='approved'))
+                -- Retain only the original legacy display while neither identity is linked.
+                OR (ticket.event_slug='shuko-clubhouse-2000s-night' AND link.is_primary=1
+                  AND s.id='13d44109-d524-4c3f-8a24-e4b3224a3b12' AND h.id='host:kofi-bills' AND h.slug='kofi-bills'
+                  AND NOT EXISTS (SELECT 1 FROM host_applications binding
+                    WHERE binding.account_id=s.id OR binding.host_id=h.id
+                      OR (binding.email=s.normalized_email AND binding.status='approved')))
+              ))
         END AS verifiedHostName,
         (SELECT json_object('accountId',staff.id,'displayName',${firstHostPublicName}) FROM staff_accounts staff JOIN staff_event_assignments host_assignment ON host_assignment.account_id=staff.id
           WHERE ?='1' AND ticket.event_slug=? AND staff.id=? AND profile.email_verified_at IS NOT NULL AND staff.normalized_email=profile.normalized_email
