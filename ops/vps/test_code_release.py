@@ -4465,8 +4465,8 @@ REGISTRATION_REPEAT_TEST_PINS = {name: ('100644', blob) for name, blob in {
 REGISTRATION_REPEAT_OPERATOR_BLOB = REGISTRATION_REPEAT_TEST_PINS['ops/vps/code-release.py'][1]
 
 ROOM_GESTURES_TEST_PINS = {name: ('100644', blob) for name, blob in {
-    'ops/vps/code-release.py': '214f50ee01f3dbd62707b0aa83d535d2976969a4',
-    'ops/vps/box_office_standby_boundary.py': '01e8871b0503e27d5588abc9cdd0712719c3129a',
+    'ops/vps/code-release.py': '7455eff300caf0a876ff99100211ea3122b80df8',
+    'ops/vps/box_office_standby_boundary.py': '00cc8d17a660a2cc18114b2e7937ad934e7eba64',
     'ops/vps/test_box_office_standby_boundary.py': '2cae7c065448f77bd43045a04495bf65d9f2a4db',
     'ops/vps/test_yorkeway_release.py': '808a0419fde125acd6f83510369bb6f37e2ebaf5',
 }.items()}
