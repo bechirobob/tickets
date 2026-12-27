@@ -345,7 +345,7 @@ test('resuming as a socket snapshot arrives cannot acknowledge an unrendered Roo
   await page.goto(`/room/${eventSlug}`);
   await expect(page.locator('[data-live="true"]')).toBeVisible();
   await page.evaluate(room => {
-    const socket = (window as Window & { fixtureSocket: WebSocket }).fixtureSocket;
+    const socket = (window as Window & { fixtureSocket?: WebSocket }).fixtureSocket!;
     const views: (string | null)[] = [];
     const fetch = window.fetch;
     window.fetch = function (...args) {

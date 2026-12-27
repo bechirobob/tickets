@@ -130,17 +130,31 @@ function mountAcknowledgement() {
   const effectStart = roomSource.indexOf('  useEffect(() => {\n    // Effects run after');
   const effect = roomSource.slice(effectStart, roomSource.indexOf('  useEffect(() => {', effectStart + 10));
   const socketRef = { current: { readyState: 1 } };
+  const refs = [];
+  let cursor = 0, renderedSocket = socketRef.current;
   const environment = {
     window, document, Event, AbortController, RequestError, WebSocket: { OPEN: 1 }, socketRef, leavingRef: { current: false },
-    slug: 'fixture', status: 'connected', messages: [], useRef: value => ({ current: value }), useCallback: fn => fn,
+    slug: 'fixture', status: 'connected', messages: [], useCallback: fn => fn,
+    useRef: value => refs[cursor++] ??= { current: value },
+    useState: () => [renderedSocket, next => { renderedSocket = next; }],
     useEffect: setup => { cleanups.push(setup()); }, setAccessAttempt: update => { accessAttempts = update(accessAttempts); },
     requestJson: (url, init) => new Promise((resolve, reject) => requests.push({ url, ...init, resolve, reject })),
   };
-  const api = runInNewContext(compile(declarations + '\nfunction renderEffect() {\n' + effect + '\n}\nrenderEffect();\n({ acknowledgeVisibleUpdates, updateSnapshotRef, roomSnapshotReadyRef, updateAcknowledgmentRetryRef, renderEffect });'), environment);
-  api.updateSnapshotRef.current = 'viewed-boundary'; api.roomSnapshotReadyRef.current = true;
+  const render = runInNewContext(compile('(() => {\n' + declarations + effect +
+    '\nreturn { acknowledgeVisibleUpdates, updateSnapshotRef, updateAcknowledgmentRetryRef }; })'), environment);
+  const commit = () => {
+    for (const cleanup of cleanups.splice(0)) cleanup?.();
+    cursor = 0;
+    return render();
+  };
+  let api = commit();
+  api.updateSnapshotRef.current = 'viewed-boundary';
   return { ...api, clock, requests, get accessAttempts() { return accessAttempts; }, get notifications() { return notifications; },
+    get acknowledgeVisibleUpdates() { return api.acknowledgeVisibleUpdates; },
+    get renderedSocket() { return renderedSocket; },
+    commitSnapshot() { renderedSocket = socketRef.current; api = commit(); },
     visibility(value) { document.visibilityState = value; document.dispatchEvent(new Event('visibilitychange')); },
-    connection(status, readyState) { cleanups.pop()?.(); environment.status = status; socketRef.current.readyState = readyState; api.renderEffect(); },
+    connection(status, readyState) { environment.status = status; socketRef.current = { readyState }; api = commit(); },
     unmount() { for (const cleanup of cleanups) cleanup?.(); },
   };
 }
@@ -180,8 +194,8 @@ test('fresh authorized snapshots receive a new retry budget after the previous o
 test('disconnect cancels retry and reconnect waits for a rendered snapshot without resetting its budget', async () => {
   const ack = mountAcknowledgement(); void ack.acknowledgeVisibleUpdates(); ack.requests[0].reject(new RequestError(503)); await flush();
   ack.connection('offline', 3); await ack.clock.advance(60_000); assert.equal(ack.requests.length, 1);
-  ack.roomSnapshotReadyRef.current = false; ack.connection('connecting', 0); ack.connection('connected', 1);
-  assert.equal(ack.requests.length, 1); ack.roomSnapshotReadyRef.current = true; void ack.acknowledgeVisibleUpdates();
+  ack.connection('connecting', 0); ack.connection('connected', 1);
+  assert.equal(ack.requests.length, 1); ack.commitSnapshot();
   assert.equal(ack.requests.length, 2); assert.equal(ack.updateAcknowledgmentRetryRef.current.attempts, 2); ack.unmount();
 });
 test('an obsolete failed acknowledgement cannot retry or replace a newer access boundary', async () => {
@@ -212,10 +226,10 @@ for (const action of ['hidden', 'unmount']) {
 }
 test('expired boundaries still require fresh access and a rendered snapshot, with only one recovery cycle', async () => {
   const ack = mountAcknowledgement(); void ack.acknowledgeVisibleUpdates(); ack.requests[0].reject(new RequestError(400)); await flush();
-  assert.equal(ack.accessAttempts, 1); assert.equal(ack.updateSnapshotRef.current, null); assert.equal(ack.roomSnapshotReadyRef.current, false);
+  assert.equal(ack.accessAttempts, 1); assert.equal(ack.updateSnapshotRef.current, null); assert.equal(ack.renderedSocket, null); ack.connection('connected', 1);
   await ack.clock.advance(60_000); assert.equal(ack.requests.length, 1);
   ack.updateSnapshotRef.current = 'fresh-boundary'; await ack.acknowledgeVisibleUpdates(); assert.equal(ack.requests.length, 1);
-  ack.roomSnapshotReadyRef.current = true; void ack.acknowledgeVisibleUpdates(); assert.equal(ack.requests.length, 2);
+  ack.commitSnapshot(); assert.equal(ack.requests.length, 2);
   assert.deepEqual(JSON.parse(ack.requests[1].body), { snapshot: 'fresh-boundary' });
   ack.requests[1].reject(new RequestError(400)); await flush(); await ack.acknowledgeVisibleUpdates(); ack.visibility('visible');
   assert.equal(ack.requests.length, 2); assert.equal(ack.accessAttempts, 1); assert.equal(ack.clock.pending.size, 0); ack.unmount();
