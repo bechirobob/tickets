@@ -233,7 +233,7 @@ test("Room scene choices follow the record, rail and keyboard", async ({ page })
   await expect(room.locator(".room-product-phone--arrival")).toBeInViewport({ ratio: .55 });
 });
 
-test("The compact footer keeps guest shortcuts and payment marks usable", async ({ page }) => {
+test("The compact footer keeps guest shortcuts and payment marks usable", async ({ page, hasTouch }) => {
   await page.goto("/");
   await expect(page.getByTestId("brand-arrival")).toBeHidden();
   const guestLinks = page.getByRole("region", { name: "Good to go." });
@@ -252,7 +252,10 @@ test("The compact footer keeps guest shortcuts and payment marks usable", async 
     (image as HTMLImageElement).naturalWidth > 0 && image.getBoundingClientRect().width >= 20
   ))).toBe(true);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
-  await page.getByRole("link", { name: "Back to top" }).click();
+  const backToTop = page.getByRole("link", { name: "Back to top" });
+  // Use the device input. A simulated mouse can release outside the link during WebKit scrolling.
+  if (hasTouch) await backToTop.tap();
+  else await backToTop.click();
   await expect(page.locator("#main-content")).toBeFocused();
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
 });

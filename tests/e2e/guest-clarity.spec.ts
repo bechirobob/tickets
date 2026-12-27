@@ -4,11 +4,14 @@ import { test, expect, retiredOctober } from './catalogue';
 // Every simulated mutation is intercepted; these journeys never send guest data.
 test.use({ serviceWorkers: 'block' });
 
-test('recovery help opens the relevant guide directly, including from My Nights', async ({ page }) => {
+test('recovery help opens the relevant guide directly, including from My Nights', async ({ page, hasTouch }) => {
   await page.route('**/api/customer/my-nights', route => route.fulfill({ status: 401, json: { error: 'Sign in' } }));
   await page.route('**/api/customer/registrations', route => route.fulfill({ status: 401, json: { error: 'Sign in' } }));
   await page.goto('/my-nights');
-  await page.getByRole('link', { name: 'No link, wrong email or locked out?' }).click();
+  const recovery = page.getByRole('link', { name: 'No link, wrong email or locked out?' });
+  // Use the device input. A simulated mouse can release outside the link during WebKit scrolling.
+  if (hasTouch) await recovery.tap();
+  else await recovery.click();
   await expect(page).toHaveURL(/\/help#recover-access$/);
   const guide = page.locator('#recover-access');
   await expect(guide).toHaveAttribute('open', '');
