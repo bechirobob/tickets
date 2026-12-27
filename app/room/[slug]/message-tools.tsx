@@ -58,7 +58,7 @@ export default function MessageTools({ children, content, name, own, disabled, r
     tray.current.style.top = Math.max(top + 8, Math.min(bubble.bottom + 5, bottom - shelf.height - 3)) + "px";
   }, [own]);
 
-  const close = useCallback((restore = false, after?: () => void) => {
+  const close = useCallback((restore = false, after?: () => void, immediate = false) => {
     if (closingRef.current) return;
     cancelHold();
     closingRef.current = true;
@@ -68,7 +68,7 @@ export default function MessageTools({ children, content, name, own, disabled, r
       if (restore || after) (invoker.current ?? trigger.current)?.focus({ preventScroll: true });
       after?.();
     };
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
+    if (immediate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
     else exitTimer.current = setTimeout(finish, 140);
   }, []);
 
@@ -108,7 +108,11 @@ export default function MessageTools({ children, content, name, own, disabled, r
     }
     function key(event: KeyboardEvent) {
       if (event.key === "Escape") { event.preventDefault(); close(true); }
-      if (event.key === "Tab") { trigger.current?.focus({ preventScroll: true }); close(); }
+      if (event.key === "Tab") {
+        // Hide before the browser computes its next tab stop.
+        close(false, undefined, true);
+        trigger.current?.focus({ preventScroll: true });
+      }
       if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) && tray.current?.contains(document.activeElement)) {
         event.preventDefault();
         const buttons = Array.from(tray.current.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));

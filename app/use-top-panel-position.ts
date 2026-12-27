@@ -17,7 +17,9 @@ export function useTopPanelPosition(mounted: boolean, anchor: RefObject<HTMLButt
     const place = () => {
       const viewport = window.visualViewport;
       const view = { top: viewport?.offsetTop ?? 0, left: viewport?.offsetLeft ?? 0, width: viewport?.width ?? window.innerWidth, height: viewport?.height ?? window.innerHeight };
-      const headers = [...document.querySelectorAll<HTMLElement>(pageHeaders)].map(header => header.getBoundingClientRect()).filter(rect => rect.width > 0 && rect.bottom > view.top && rect.top < view.top + 120);
+      // At desktop widths the Room header is a full-height side rail.
+      const selector = window.matchMedia('(min-width: 900px)').matches ? pageHeaders : pageHeaders + ', .night-door';
+      const headers = [...document.querySelectorAll<HTMLElement>(selector)].map(header => header.getBoundingClientRect()).filter(rect => rect.width > 0 && rect.bottom > view.top && rect.top < view.top + 120);
       const headerBottom = Math.max(view.top, ...headers.map(rect => rect.bottom));
       const dock = document.querySelector<HTMLElement>('.customer-dock')?.getBoundingClientRect();
       const insets = getComputedStyle(safeArea);

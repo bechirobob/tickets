@@ -283,6 +283,10 @@ test("the Room keeps reactions on their messages and matches the homepage conver
   await expect(page.getByRole("switch", { name: "Room messages", exact: true })).toBeEnabled();
   const settings = page.getByRole("dialog", { name: "Room notifications" });
   const settingsBounds = await settings.locator(".notification-panel").boundingBox();
+  if (await page.evaluate(() => innerWidth < 900)) {
+    const header = (await page.locator(".night-door").boundingBox())!;
+    expect(settingsBounds!.y).toBeGreaterThanOrEqual(header.y + header.height);
+  }
   expect(settingsBounds!.height).toBeLessThan(340);
   expect(settingsBounds!.width).toBeLessThanOrEqual(410);
   expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations).toEqual([]);

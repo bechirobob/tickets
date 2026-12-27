@@ -232,4 +232,12 @@ test("message actions use an anchored toolbar and preserve keyboard focus", asyn
   await trigger.click();
   await page.getByRole("textbox", { name: "Message The Room" }).click();
   await expect(actions).not.toBeVisible();
+  await trigger.press("Enter");
+  await expect(actions).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(actions).toBeHidden();
+  await expect(trigger).not.toBeFocused();
+  expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 550 });
+  await expect(page.locator(".night-stub h1")).toBeVisible();
 });

@@ -84,10 +84,12 @@
  .night-room .room-composer {padding-bottom:22px}
  .night-room .room-latest {left:calc(50% + var(--rail)/2)}
 }
-@container room (max-width:899px) and (max-height:570px){
+@media (width < 900px) {
+@container room (max-height:570px){
  .night-stub {display:none}
  .night-door {padding-bottom:0}
  .room-pinned:not([open]) {max-height:44px}
+}
 }
 @media(max-width:370px){
  .night-tools button {padding:0 6px}
