@@ -86,14 +86,14 @@ jobs:
             },'"""+selector+"""')
           """
             src=src[:start]+observe+src[start:]
-            if file=='guest-clarity':
-              p.with_name('moving.spec.ts').write_text(src)
             target='  await page.getByRole("link", { name: "Back to top" }).click();' if file=='room-demo' else "  await page.getByRole('link', { name: 'No link, wrong email or locked out?' }).click();"
             assert src.count(target)==1
-            src=src.replace(target,target.replace('.click();',".evaluate(el => el.scrollIntoView({ behavior: 'instant', block: 'center' }));")+'\n'+target)
-            p.with_name(file+'-rest.spec.ts').write_text(src)
+            p.with_name(file+'-touch.spec.ts').write_text(src.replace(target,target.replace('.click();','.tap();')))
+            if file=='room-demo':
+              src=src.replace('await page.locator(".payment-footer").scrollIntoViewIfNeeded();','await page.locator(".payment-footer").evaluate(el=>el.scrollIntoView({behavior:"instant",block:"center"}));')
+              p.with_name('payment-instant.spec.ts').write_text(src)
           PY
-          npx playwright test tests/e2e/room-demo-rest.spec.ts tests/e2e/guest-clarity-rest.spec.ts tests/e2e/moving.spec.ts --grep 'compact footer keeps|recovery help opens' --project mobile-webkit --workers=1 --retries=0 --repeat-each=4 --trace=on --reporter=list
+          npx playwright test tests/e2e/room-demo-touch.spec.ts tests/e2e/guest-clarity-touch.spec.ts tests/e2e/payment-instant.spec.ts --grep 'compact footer keeps|recovery help opens' --project mobile-webkit --workers=1 --retries=0 --repeat-each=4 --trace=on --reporter=list
       - name: Inspect original trace click targets and scroll positions
         if: always()
         run: |
