@@ -28,6 +28,7 @@ function RegistrationFormState({ eventSlug, mode, maxPartySize, approvalRequired
   const [open, setOpen] = useState(initiallyOpen), [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [sent, setSent] = useState(false);
   const inFlight = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const openingPointer = useRef<{ x: number; y: number; at: number } | null>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const draft = typeof window === 'undefined' ? undefined : registrationDrafts.read(eventSlug, mode);
   const [platformOptIn, setPlatformOptIn] = useState(false);
@@ -70,7 +71,22 @@ function RegistrationFormState({ eventSlug, mode, maxPartySize, approvalRequired
       <p>{guidance.beforeRequest}</p>
       {guidance.schedule ? <p>{guidance.schedule}</p> : null}
     </div> : null}
-    {!open ? <ActionButton ref={trigger} disabled={!ready || runtime.stale} aria-busy={!ready} onClick={() => { if (runtime.openSecurePage) void runtime.openSecurePage(`/rsvp/${eventSlug}${window.location.search}`); else { setOpen(true); requestAnimationFrame(() => nameInput.current?.focus()); } }}>{mode === 'interest' ? 'Keep me posted' : approvalRequired ? 'Request an RSVP' : 'RSVP'}</ActionButton> : <form onSubmit={submit} onChange={rememberDraft}>
+    {!open ? <ActionButton ref={trigger} disabled={!ready || runtime.stale} aria-busy={!ready} onClick={(event) => {
+      if (runtime.openSecurePage) { void runtime.openSecurePage(`/rsvp/${eventSlug}${window.location.search}`); return; }
+      openingPointer.current = event.detail ? { x: event.clientX, y: event.clientY, at: event.timeStamp } : null;
+      setOpen(true);
+      requestAnimationFrame(() => nameInput.current?.focus());
+    }}>{mode === 'interest' ? 'Keep me posted' : approvalRequired ? 'Request an RSVP' : 'RSVP'}</ActionButton> : <form onSubmit={submit} onChange={rememberDraft} onClickCapture={(event) => {
+      // Expansion can move Close or a consent control under the second tap.
+      // Ignore only the immediate repeat at the opener's original screen position.
+      const first = openingPointer.current;
+      openingPointer.current = null;
+      if (first && event.detail > 0 && event.timeStamp - first.at < 400 &&
+          Math.hypot(event.clientX - first.x, event.clientY - first.y) <= 6) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }}>
       {!sent ? <>{mode==='interest'?<p>Date drops & updates</p>:null}<h2>{mode === 'interest' ? 'Be first to hear' : 'Your RSVP'}</h2>
       <p>{mode === 'interest' ? 'Get the next date drop in your inbox. You’ll still need to book your spot.' : `${guidance.form}${guidance.room ? ` ${guidance.room}` : ''}`}</p>
       {mode === 'rsvp' && !guidance.room ? <p><Link href="/help#room-private">About The Room</Link></p> : null}
