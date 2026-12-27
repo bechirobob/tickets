@@ -84,6 +84,11 @@
  .night-room .room-composer {padding-bottom:22px}
  .night-room .room-latest {left:calc(50% + var(--rail)/2)}
 }
+/* The keyboard can shift the visual viewport inside the layout viewport. */
+@media (width < 900px), (pointer: coarse) {
+ .room-page.night-room {position:fixed;inset:var(--room-top,0px) 0 auto}
+ .night-room .room-stream {overscroll-behavior-y:contain}
+}
 @media (width < 900px) {
 @container room (max-height:570px){
  .night-stub {display:none}

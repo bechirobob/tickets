@@ -337,8 +337,12 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
     if (input) { input.style.height = "auto"; input.style.height = `${Math.min(input.scrollHeight, 112)}px`; }
   }, [draft]);
 
-  useEffect(() => mountRoomViewport((height) => {
-    roomRef.current?.style.setProperty("--room-height", `${height}px`);
+  useEffect(() => mountRoomViewport((height, top) => {
+    const room = roomRef.current;
+    if (!room) return;
+    room.style.setProperty("--room-top", `${top}px`);
+    if (room.style.getPropertyValue("--room-height") === `${height}px`) return;
+    room.style.setProperty("--room-height", `${height}px`);
     if (nearBottomRef.current && streamRef.current) streamRef.current.scrollTop = streamRef.current.scrollHeight;
   }), [status]);
 
@@ -499,7 +503,7 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
                 {parent && <div className="room-reply-preview"><Reply aria-hidden="true" size={12} /><b>{parent.attendeeId === selfId ? "You" : parent.displayName}</b><span>{parent.content.slice(0, 90)}</span></div>}
               {announcement ? <div className="room-bubble"><p className={message.deletedAt ? "removed" : ""}>{message.content}</p></div> : <MessageTools content={message.content} name={message.displayName} own={own} disabled={Boolean(policy?.readOnly) || status !== "connected"} removed={Boolean(message.deletedAt)} reactions={message.reactions}
                 onReact={(emoji) => react(message.id, emoji)}
-                onReply={() => { setReplyingTo(message); composerRef.current?.focus(); }}
+                onReply={() => { setReplyingTo(message); composerRef.current?.focus({ preventScroll: true }); }}
                 onReport={!own && message.role === "attendee" ? () => { setFormError(""); setReporting(message); } : undefined}
                 onBlock={!own && message.role === "attendee" ? () => { setFormError(""); setBlocking({ id: message.attendeeId, name: message.displayName }); } : undefined}>
                 <p className={message.deletedAt ? "removed" : ""}>{message.content}</p>
@@ -513,7 +517,7 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
       <p className="sr-only" role="status">{messages.length > 0 ? `${messages[messages.length - 1].displayName}: ${messages[messages.length - 1].content}` : ""}</p>
       {hasUnread && <button type="button" className="room-latest" onClick={jumpToLatest}><ArrowDown aria-hidden="true" size={15} /> New messages</button>}
       <section className="room-composer">
-        {replyingTo && <div className="chat-compose-reply"><Reply aria-hidden="true" size={15} /><span><b>Replying to {replyingTo.displayName}</b><small>{replyingTo.content}</small></span><button type="button" aria-label="Cancel reply" onClick={() => { setReplyingTo(null); composerRef.current?.focus(); }}><X aria-hidden="true" size={17} /></button></div>}
+        {replyingTo && <div className="chat-compose-reply"><Reply aria-hidden="true" size={15} /><span><b>Replying to {replyingTo.displayName}</b><small>{replyingTo.content}</small></span><button type="button" aria-label="Cancel reply" onClick={() => { setReplyingTo(null); composerRef.current?.focus({ preventScroll: true }); }}><X aria-hidden="true" size={17} /></button></div>}
         {policy?.readOnly ? <p><ShieldCheck aria-hidden="true" size={15} /> {policy.emergencyReadOnly ? "The Host paused messages. Updates still land here." : "The Room is read-only now. Even the best afterparty eventually gets lights-on."}</p> : <form className="chat-compose-bar" onSubmit={(event) => { event.preventDefault(); sendMessage(); }}>
           <RoomComposeContent accessory={<>
             {selfRoomBadge === "VIP" && vipSettings ? <button type="button" className="room-concierge" onClick={() => { setFormError(""); setVipSent(""); setVipOpen(true); }} aria-label="Open VIP services" title="VIP services"><ConciergeBell aria-hidden="true" size={19} /></button> : null}
