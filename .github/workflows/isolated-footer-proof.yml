@@ -1,0 +1,88 @@
+name: Isolated WebKit footer comparison on two immutable browser archives
+on:
+  push:
+    branches: [proof/footer-webkit-3d93cdb]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      options: --user 1001 --shm-size=1g
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sha: 0ac5042d82f0e8d49bcc48e905f1a6934c52dc82
+            tree: 34d1cf20cb1f9e44dcc09cbb8840e85918a227c2
+            base: 0d9d7a48794642b0951c40deb6e59eaef762a38b
+            run: '52034951637'
+            artifact: '17945278442'
+            archive: c63a05f8710170964bedf35c52b1b4bbd51fb0c831cd467709e945969bd615e8
+            manifest: e0dc52b5113fc454f09485d1457391da5dd4dab7660697e1c441c3becb4d5b23
+          - sha: 3d93cdb4edd8b22c8e8fa98974dc40f237545162
+            tree: 032069b160aafd0830569222497de4f854da1f98
+            base: 12a81fa7432365c9ad8d767c8c8e49004fda286e
+            run: '52044311475'
+            artifact: '17949628708'
+            archive: 956b52c47e9b63f8a7455738f87ed653db3a07dc0ff65515f2ccbc415d20bbbe
+            manifest: f40f1205b80130641714df0b88e7939bff98d1b23dbea449fb4ed0422a2910a3
+    steps:
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+      - run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "${{ matrix.sha }}"
+          test "$(git rev-parse HEAD^{tree})" = "${{ matrix.tree }}"
+          git merge-base --is-ancestor "${{ matrix.base }}" HEAD
+          git merge-base --is-ancestor "${{ matrix.base }}" origin/main
+          npm ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ matrix.artifact }}
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/candidate-build
+          merge-multiple: true
+      - name: Validate diagnostic archive against original producer and job digests
+        run: |
+          PYTHONPATH=ops/vps python3 - <<'PY'
+          import candidate_build as b, os
+          from pathlib import Path
+          identity=b.validate_identity(dict(repository='bechirobob/tickets',source_sha='${{ matrix.sha }}',workflow_sha='${{ matrix.sha }}',source_tree='${{ matrix.tree }}',audit_trusted_base='${{ matrix.base }}',run_id='${{ matrix.run }}',run_attempt='1',lock_sha256=b.digest('package-lock.json'),node='v22.23.4',browsers=list(b.BROWSERS)))
+          b.restore(Path(os.environ['RUNNER_TEMP'])/'candidate-build',identity,'${{ matrix.archive }}','${{ matrix.manifest }}')
+          PY
+      - run: npx wrangler d1 migrations apply DB --local --persist-to .wrangler/state
+      - name: Unchanged footer case with no retries
+        run: npx playwright test tests/e2e/room-demo.spec.ts:236 --project mobile-webkit --workers=1 --retries=0 --repeat-each=3 --trace=on --reporter=list
+      - name: Inspect original trace click targets and scroll positions
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json,zipfile,pathlib
+          for p in pathlib.Path('test-results').glob('*/trace.zip'):
+            with zipfile.ZipFile(p) as z:
+              for n in z.namelist():
+                if not n.endswith('.trace'):continue
+                for l in z.read(n).splitlines():
+                  e=json.loads(l)
+                  if e['type']=='input' or (e['type']=='log' and 'pointer events' in e['message']): print(p.parent.name,e.get('point'),e.get('message','')[:120])
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: footer-${{ matrix.run }}
+          path: test-results
+          retention-days: 14
