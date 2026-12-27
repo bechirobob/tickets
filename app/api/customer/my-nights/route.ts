@@ -99,10 +99,10 @@ export async function GET(request: Request) {
     ORDER BY event.starts_at
     LIMIT 100
     )
-    SELECT identity.attendeeDisplayName, identity.sessionLastSeenAt, nights.*
+    SELECT identity.attendeeId, identity.attendeeDisplayName, identity.sessionLastSeenAt, nights.*
     FROM identity LEFT JOIN nights ON 1 = 1
     ORDER BY nights.sortStartsAt
-  `).bind(tokenHash, now, siteHostSlug, siteHostId).all<NightRecord & { attendeeDisplayName: string; sessionLastSeenAt: string; sortStartsAt: string }>();
+  `).bind(tokenHash, now, siteHostSlug, siteHostId).all<NightRecord & { attendeeId: string; attendeeDisplayName: string; sessionLastSeenAt: string; sortStartsAt: string }>();
   const identity = rows.results[0];
   if (!identity) {
     return Response.json({ error: "Your first verified ticket unlocks My Nights." }, { status: 401, headers: { "cache-control": "no-store" } });
@@ -110,9 +110,9 @@ export async function GET(request: Request) {
   await touchAttendeeSession(env.DB, tokenHash, identity.sessionLastSeenAt, now);
 
   return Response.json({
-    attendee: { displayName: identity.attendeeDisplayName },
-    nights: rows.results.filter(row => row.eventSlug).map(({ attendeeDisplayName: _displayName, sessionLastSeenAt: _lastSeenAt, sortStartsAt: _sortStartsAt, ...row }) => {
-      void _displayName; void _lastSeenAt; void _sortStartsAt;
+    attendee: { attendeeId: identity.attendeeId, displayName: identity.attendeeDisplayName },
+    nights: rows.results.filter(row => row.eventSlug).map(({ attendeeId: _attendeeId, attendeeDisplayName: _displayName, sessionLastSeenAt: _lastSeenAt, sortStartsAt: _sortStartsAt, ...row }) => {
+      void _attendeeId; void _displayName; void _lastSeenAt; void _sortStartsAt;
       const ticketCount = Number(row.ticketCount);
       const purchased = ticketCount > 0;
       return {

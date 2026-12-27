@@ -3,6 +3,7 @@
 
 import SegmentedControl from "../segmented-control";
 import ConfirmationNotifications from "../confirmation-notifications";
+import RoomNotificationOptIn from "./room-notification-opt-in";
 import MyRegistrations from "../my-registrations";
 import BrandLogo from "../brand-logo";
 import PublicNavigation from "../mobile-navigation";
@@ -26,7 +27,7 @@ type Night = {
   eventState: string; isTestEvent: boolean; ticketCount: number; purchased: boolean; keepPosted: boolean;
   attendeeVisible: boolean; hostSlug: string | null; hostName: string | null; updateCount: number; questionCount: number;
 };
-type Payload = { attendee: { displayName: string }; nights: Night[] };
+type Payload = { attendee: { attendeeId?: string; displayName: string }; nights: Night[] };
 const views = ["upcoming", "past", "following", "rsvps"] as const;
 type View = typeof views[number];
 function resolveView(value: string | null): View { return views.includes(value as View) ? value as View : "upcoming"; }
@@ -138,10 +139,12 @@ export default function MyNightsClient() {
 
   if (loading && !recovering) return <LoadingSkeleton kind="wallet" label="Lining up your nights" />;
   const member = Boolean(payload) || registrationCount > 0;
+  const roomEvents = (payload?.nights ?? []).filter(night => night.purchased && night.admissionActive === true && night.roomAccess === true && !ended(night, now) && !night.tableBalanceDue).map(night => night.eventSlug);
   return <main className="my-nights-page my-nights-page--studio supporting-box-office">
     <header className="directory-header"><Link href="/events" aria-label="Back to The Drop"><ArrowLeft size={16} /><span className="directory-header__back-label">The Drop</span></Link><Link href="/" className="brand-mark"><BrandLogo /></Link><span className="my-nights-header-actions"><PublicNavigation /><NotificationBell /></span></header>
     <section className="my-nights-shell">
       <header className="nights-heading"><div><p className="eyebrow">{payload ? `For ${payload.attendee.displayName}` : "BeCore Tickets"}</p><h1>My Nights<span aria-hidden="true">.</span></h1></div><Link className="nights-privacy" href="/account/privacy"><ShieldCheck size={17} /><span>Privacy</span></Link></header>
+      {!recovering && !loadError && payload?.attendee.attendeeId && roomEvents.length ? <RoomNotificationOptIn key={payload.attendee.attendeeId} attendeeId={payload.attendee.attendeeId} eventSlugs={roomEvents} /> : null}
       {member ? <ConfirmationNotifications /> : null}
       {recovered && payload ? <div className="my-nights-recovered" role="status"><CheckCircle2 size={18} /><span>Your nights are back.</span></div> : null}
       {member && !recovering ? <div className="nights-toolbar"><SegmentedControl as="nav" className="my-nights-tabs" aria-label="My Nights views">{views.map(item => <button key={item} type="button" aria-current={activeView === item ? "page" : undefined} onClick={() => chooseView(item)}>{item === "upcoming" ? "Upcoming" : item === "past" ? "Past" : item === "following" ? "Following" : "RSVPs"}<span aria-label={`${counts[item]} ${item === "rsvps" ? "registrations" : "nights"}`}>{counts[item]}</span></button>)}</SegmentedControl>{(payload?.nights.length ?? 0) > 3 && activeView !== "rsvps" ? <label className="nights-search"><Search size={17} aria-hidden="true" /><input type="search" aria-label="Find a night" placeholder="Find a night" value={query} onChange={e => setQuery(e.target.value)} />{query ? <button type="button" aria-label="Clear search" onClick={() => setQuery("")}><X size={16} /></button> : null}</label> : null}</div> : null}

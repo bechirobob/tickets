@@ -44,14 +44,14 @@ describe("ticket-earned member experience", () => {
     await env.DB.prepare("UPDATE attendee_sessions SET last_seen_at='2000-01-01T00:00:00.000Z' WHERE token_hash=?").bind(tokenHash).run();
     const empty = await getMyNights(request('/api/customer/my-nights', emptyCookie));
     expect(empty.status).toBe(200);
-    expect(await empty.json()).toEqual({ attendee: { displayName: 'Test Member' }, nights: [] });
+    expect(await empty.json()).toEqual({ attendee: { attendeeId: session!.attendeeId, displayName: 'Test Member' }, nights: [] });
     const touched = await env.DB.prepare('SELECT last_seen_at AS seen FROM attendee_sessions WHERE token_hash=?').bind(tokenHash).first<{ seen: string }>();
     expect(Date.parse(touched!.seen)).toBeGreaterThan(Date.now()-60000);
     const other = await getMyNights(request('/api/customer/my-nights', otherCookie));
     const body = await other.json() as { nights: Array<Record<string, unknown>> };
     expect(body.nights).toHaveLength(1);
     expect(body.nights[0].ticketCount).toBe(1);
-    for (const key of ['attendeeDisplayName','sessionLastSeenAt','sortStartsAt','normalizedEmail','tokenHash']) expect(body.nights[0]).not.toHaveProperty(key);
+    for (const key of ['attendeeId','attendeeDisplayName','sessionLastSeenAt','sortStartsAt','normalizedEmail','tokenHash']) expect(body.nights[0]).not.toHaveProperty(key);
     expect(other.headers.get('cache-control')).toBe('no-store, private');
   });
 
