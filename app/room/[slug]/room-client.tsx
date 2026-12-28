@@ -103,7 +103,9 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
   const lastSocketActivityRef = useRef(0);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const updateSnapshotRef = useRef<string | null>(null);
-  const roomSnapshotReadyRef = useRef(false);
+  // Commit readiness with the messages and policy. An earlier render's effect
+  // or visibility listener must never acknowledge a queued socket snapshot.
+  const [renderedSocket, setRenderedSocket] = useState<WebSocket | null>(null);
   const updateAcknowledgmentRequestRef = useRef<AbortController | null>(null);
   const updateAcknowledgmentRetryRef = useRef<{ snapshot: string | null; attempts: number; timer: number | null }>({ snapshot: null, attempts: 0, timer: null });
   const updateSnapshotRecoveryRef = useRef(false);
@@ -118,7 +120,7 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
 
   const acknowledgeVisibleUpdates = useCallback(async function acknowledge() {
     const snapshot = updateSnapshotRef.current;
-    if (!snapshot || !roomSnapshotReadyRef.current || updateAcknowledgmentRequestRef.current || leavingRef.current
+    if (!snapshot || renderedSocket !== socketRef.current || updateAcknowledgmentRequestRef.current || leavingRef.current
       || socketRef.current?.readyState !== WebSocket.OPEN || document.visibilityState !== 'visible') return;
     const retry = updateAcknowledgmentRetryRef.current;
     if (retry.snapshot !== snapshot) {
@@ -144,7 +146,7 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
       // new boundary. Only one automatic recovery is allowed per failed cycle.
       if (error instanceof RequestError && error.status === 400 && !updateSnapshotRecoveryRef.current && updateSnapshotRef.current === snapshot) {
         updateSnapshotRecoveryRef.current = true;
-        roomSnapshotReadyRef.current = false;
+        setRenderedSocket(null);
         updateSnapshotRef.current = null;
         setAccessAttempt(value => value + 1);
       }
@@ -152,13 +154,13 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
       // boundary. Never capture newer arrivals merely to clear the old badge.
       const transient = error instanceof RequestError && (error.status === null || error.status === 408 || error.status === 429 || error.status >= 500);
       if (!transient) retry.attempts = 4;
-      if (transient && retry.attempts < 4 && document.visibilityState === 'visible' && roomSnapshotReadyRef.current) {
+      if (transient && retry.attempts < 4 && document.visibilityState === 'visible' && renderedSocket === socketRef.current) {
         const delay = 1_000 * 2 ** (retry.attempts - 1);
         retry.timer = window.setTimeout(() => { retry.timer = null; void acknowledge(); }, delay);
       }
     }
     finally { if (updateAcknowledgmentRequestRef.current === controller) updateAcknowledgmentRequestRef.current = null; }
-  }, [slug]);
+  }, [renderedSocket, slug]);
 
   useEffect(() => cancelUpdateAcknowledgment, [cancelUpdateAcknowledgment, slug]);
 
@@ -183,7 +185,7 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
       window.clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = null;
     }
-    roomSnapshotReadyRef.current = false;
+    setRenderedSocket(null);
     setStatus("connecting");
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const announcement = new URLSearchParams(window.location.search).get('announcement') ?? new URLSearchParams(window.location.search).get('message') ?? '';
@@ -206,7 +208,7 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
         setHosts(payload.hosts as HostOption[]);
         setActive(0);
       } else if (payload.type === "snapshot") {
-        roomSnapshotReadyRef.current = true;
+        setRenderedSocket(socket);
         setMessages(payload.messages as Message[]);
         setPolicy(payload.room as Policy);
       } else if (payload.type === "message") {
@@ -265,7 +267,7 @@ export default function RoomClient({ slug, fallbackTitle, fallbackDate, eventIma
     let cancelled = false;
     leavingRef.current = false;
     const controller = new AbortController();
-    roomSnapshotReadyRef.current = false;
+    setRenderedSocket(null);
     updateSnapshotRef.current = null;
     requestJson<{ allowed?: boolean; attendee?: { id: string; roomBadge?: "VIP" | null }; room?: Policy; updateSnapshot?: string | null; error?: string }>(`/api/rooms/${encodeURIComponent(slug)}/access`, { signal: controller.signal })
       .then((data) => {

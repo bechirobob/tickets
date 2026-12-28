@@ -312,3 +312,54 @@ test('top-only Room and notification panels stay clear of the header and dock an
   await page.evaluate(() => { Object.defineProperty(window.visualViewport!, 'height', { value: 140 }); window.dispatchEvent(new Event('resize')); });
   await expect(chooser).toHaveCount(0); // Too little room closes safely; never moves over the header.
 });
+
+test('resuming as a socket snapshot arrives cannot acknowledge an unrendered Room', async ({ page, eventSlug }) => {
+  const room = { eventSlug, eventTitle: 'Access only', readOnly: false, readOnlyAt: expiry() };
+  await page.addInitScript(() => {
+    class FixtureSocket {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      readyState = FixtureSocket.OPEN;
+      onopen?: () => void;
+      onmessage?: (event: MessageEvent) => void;
+      constructor() {
+        Object.assign(window, { fixtureSocket: this });
+        queueMicrotask(() => this.onopen?.());
+      }
+      send() {}
+      close() { this.readyState = 3; }
+    }
+    Object.assign(window, { WebSocket: FixtureSocket });
+  });
+  const reads: unknown[] = [];
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/access')) return route.fulfill({ json: { allowed: true, attendee: { id: 'self' }, room, updateSnapshot: 'visible-boundary' } });
+    if (path.endsWith('/updates/read')) {
+      reads.push(route.request().postDataJSON());
+      return route.fulfill({ json: { updated: true } });
+    }
+    if (path.endsWith('/flashes')) return route.fulfill({ json: { flashes: [] } });
+    return route.fulfill({ status: 401, json: { error: 'Isolated fixture' } });
+  });
+  await page.goto(`/room/${eventSlug}`);
+  await expect(page.locator('[data-live="true"]')).toBeVisible();
+  await page.evaluate(room => {
+    const socket = (window as Window & { fixtureSocket?: WebSocket }).fixtureSocket!;
+    const views: (string | null)[] = [];
+    const fetch = window.fetch;
+    window.fetch = function (...args) {
+      const input = args[0] instanceof Request ? args[0].url : String(args[0]);
+      if (new URL(input, location.href).pathname.endsWith('/updates/read')) views.push(document.querySelector('.night-print h1')?.textContent ?? null);
+      return fetch.apply(this, args);
+    };
+    // Deliver both signals in one task so a slow commit cannot hide the race.
+    const data = JSON.stringify({ type: 'snapshot', room: { ...room, eventTitle: 'Rendered night' }, messages: [], online: 1 });
+    Object.assign(window, { views });
+    socket.onmessage!(new MessageEvent('message', { data }));
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, room);
+  await expect(page.locator('.night-print h1')).toHaveText('Rendered night');
+  await expect.poll(() => reads).toEqual([{ snapshot: 'visible-boundary' }]);
+  expect(await page.evaluate(() => (window as Window & { views?: string[] }).views)).toEqual(['Rendered night']);
+});
