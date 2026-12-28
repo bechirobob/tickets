@@ -6000,6 +6000,20 @@ VERIFIED_ROOM_HOST_APP = frozenset({
 })
 VERIFIED_ROOM_HOST_PATHS = VERIFIED_ROOM_HOST_APP | VERIFIED_ROOM_HOST_CONTROLS
 
+ROOM_READ_BASE = 'df200c618826eba89cd4d380af48f37e01efae60'
+ROOM_READ_BASE_TREE = '40e1734c8834a9454ea9dbbe20c0e634726bb2ee'
+ROOM_READ_SNAPSHOT = '8b17de2f63093e710121b700354b08363c582843'
+ROOM_READ_TREE = '114cd9b532950845c5ea89e828f9abe867c45dec'
+ROOM_READ_CONTROLS = RSVP_ROSTER_CONTROLS
+
+ROOM_READ_BRANCH = 'fix/room-read-after-render'
+ROOM_READ_APP = frozenset({
+    'app/room/[slug]/room-client.tsx',
+    'tests/e2e/room-shortcut.spec.ts',
+    'tests/room-lifecycle.test.mjs',
+})
+ROOM_READ_PATHS = ROOM_READ_APP | ROOM_READ_CONTROLS
+
 ROOM_MENTIONS_BASE = 'd7e9364d7fb43237d7f17101e5f0404ac10d808a'
 ROOM_MENTIONS_BASE_TREE = 'b47f895cb9facb792261ff2ca6cf52ca6ecac609'
 ROOM_MENTIONS_SNAPSHOT = 'b53f211e01a0f52db6bec65ed903fecd8e7c7079'
@@ -6082,6 +6096,24 @@ def verify_owner_host_link_source(source, changed):
             and sorted(changed) == sorted(OWNER_HOST_LINK_PATHS)
             and migration_plan(changed) == migration_plan(OWNER_HOST_LINK_MIGRATIONS),
             'Owner host link requires exactly the reviewed application and controls, without migrations.')
+
+
+def verify_room_read_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', ROOM_READ_BASE + '^{tree}') == ROOM_READ_BASE_TREE
+            and git('rev-parse', ROOM_READ_SNAPSHOT + '^{tree}') == ROOM_READ_TREE
+            and git('merge-base', ROOM_READ_BASE, ROOM_READ_SNAPSHOT) == ROOM_READ_BASE,
+            'Room read snapshot differs from exact review.')
+    for base, head, paths in ((ROOM_READ_BASE, trusted, ROOM_READ_CONTROLS),
+                              (ROOM_READ_BASE, ROOM_READ_SNAPSHOT, ROOM_READ_APP),
+                              (ROOM_READ_SNAPSHOT, source, ROOM_READ_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'Room read scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(ROOM_READ_CONTROLS))
+            and sorted(changed) == sorted(ROOM_READ_PATHS) and not migration_plan(changed),
+            'Room read requires exactly the reviewed application and controls, without migrations.')
 
 
 def verify_room_mentions_source(source, changed):
@@ -6311,6 +6343,10 @@ def verify_december_browser(expected, lane, *, parallel):
         require(expected == OWNER_HOST_LINK_BASE and lane.get('head_branch') == OWNER_HOST_LINK_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
                 'Owner host link requires its exact manual parallel verification.')
+    if expected == ROOM_READ_BASE or lane.get('head_branch') == ROOM_READ_BRANCH:
+        require(expected == ROOM_READ_BASE and lane.get('head_branch') == ROOM_READ_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'Room read requires its exact manual parallel verification.')
     if expected == ROOM_MENTIONS_BASE or lane.get('head_branch') == ROOM_MENTIONS_BRANCH:
         require(expected == ROOM_MENTIONS_BASE and lane.get('head_branch') == ROOM_MENTIONS_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -6410,7 +6446,10 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
                 and proof['dependencyAudit'].get('npmExitCode') == 0,
                 'Owner host link requires exact source, migration, clean audit and unchanged configuration.')
         return
-    if expected == ROOM_MENTIONS_BASE:
+    if expected == ROOM_READ_BASE:
+        require(sorted(proof['changedFiles']) == sorted(ROOM_READ_PATHS)
+                and not migration_plan(proof['changedFiles']), 'Room read file inventory differs.')
+    elif expected == ROOM_MENTIONS_BASE:
         require(sorted(proof['changedFiles']) == sorted(ROOM_MENTIONS_PATHS)
                 and not migration_plan(proof['changedFiles']), 'Room mentions file inventory differs.')
     elif expected == ROOM_KEYBOARD_BASE:
@@ -6488,6 +6527,9 @@ def vetted_changes(expected, source, *, guest_list=False):
         return changed
     require(not OWNER_HOST_LINK_MIGRATIONS.keys() & set(changed),
             'Owner host links require the exact reviewed release.')
+    if expected == ROOM_READ_BASE:
+        verify_room_read_source(source, changed)
+        return changed
     if expected == ROOM_MENTIONS_BASE:
         verify_room_mentions_source(source, changed)
         return changed
@@ -6881,7 +6923,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH, ROOM_OPTIN_BRANCH, REGISTRATION_REPEAT_BRANCH, ROOM_GESTURES_BRANCH, VERIFIED_ROOM_HOST_BRANCH, ROOM_KEYBOARD_BRANCH, OWNER_HOST_LINK_BRANCH, ROOM_MENTIONS_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH, ROOM_OPTIN_BRANCH, REGISTRATION_REPEAT_BRANCH, ROOM_GESTURES_BRANCH, VERIFIED_ROOM_HOST_BRANCH, ROOM_KEYBOARD_BRANCH, OWNER_HOST_LINK_BRANCH, ROOM_MENTIONS_BRANCH, ROOM_READ_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
