@@ -486,6 +486,12 @@ VERIFIED_ROOM_HOST_SNAPSHOT = '2840a9bc15a8955b7c10e3024ae713ccbe15c370'
 VERIFIED_ROOM_HOST_TREE = 'b835b38656795e22b02eb7b192df503d45cc0f5e'
 VERIFIED_ROOM_HOST_CONTROLS = RSVP_ROSTER_CONTROLS
 
+ROOM_READ_BASE = 'df200c618826eba89cd4d380af48f37e01efae60'
+ROOM_READ_BASE_TREE = '40e1734c8834a9454ea9dbbe20c0e634726bb2ee'
+ROOM_READ_SNAPSHOT = '8b17de2f63093e710121b700354b08363c582843'
+ROOM_READ_TREE = '114cd9b532950845c5ea89e828f9abe867c45dec'
+ROOM_READ_CONTROLS = RSVP_ROSTER_CONTROLS
+
 ROOM_MENTIONS_BASE = 'd7e9364d7fb43237d7f17101e5f0404ac10d808a'
 ROOM_MENTIONS_BASE_TREE = 'b47f895cb9facb792261ff2ca6cf52ca6ecac609'
 ROOM_MENTIONS_SNAPSHOT = 'b53f211e01a0f52db6bec65ed903fecd8e7c7079'
@@ -654,6 +660,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=VERIFIED_ROOM_HOST_CONTROLS,
                 base=VERIFIED_ROOM_HOST_BASE, base_tree=VERIFIED_ROOM_HOST_BASE_TREE,
                 snapshot=VERIFIED_ROOM_HOST_SNAPSHOT, snapshot_tree=VERIFIED_ROOM_HOST_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', ROOM_READ_BASE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), ROOM_READ_BASE, context['before'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=ROOM_READ_CONTROLS,
+                base=ROOM_READ_BASE, base_tree=ROOM_READ_BASE_TREE,
+                snapshot=ROOM_READ_SNAPSHOT, snapshot_tree=ROOM_READ_TREE)
         if (allowed and git(Path.cwd(), 'cat-file', '-e', ROOM_MENTIONS_BASE + '^{commit}',
                             statuses=(0, 128)).returncode == 0
                 and ancestor(Path.cwd(), ROOM_MENTIONS_BASE, context['before'])):
