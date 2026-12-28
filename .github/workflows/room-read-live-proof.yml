@@ -1,0 +1,85 @@
+name: Focused WebKit evidence for active Tickets revision b9d1bec
+on:
+  push:
+    branches: [proof/room-read-live-b9d1bec]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'bechirobob/tickets'
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      EXPECTED: b9d1bec34189e00e0eee4b1c15c4a91a8cafddd4
+      E2E_BASE_URL: https://tickets.becoreops.com
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: b9d1bec34189e00e0eee4b1c15c4a91a8cafddd4
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+      - name: Bind exact clean source and active revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          test "$(git rev-parse HEAD^{tree})" = 0e06228ca012063bcf77468ff16b316577eef890
+          git merge-base --is-ancestor HEAD origin/main
+          cat > "$RUNNER_TEMP/check.mjs" <<'JS'
+          import assert from 'node:assert/strict';
+          for(const route of ['/healthz','/api/version']){
+            const r=await fetch(process.env.E2E_BASE_URL+route,{redirect:'error',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(20000)});
+            assert.equal(r.status,200);
+            const v=await r.json();
+            assert.equal(v.service,'becore-tickets');
+            assert.equal(v.revision,process.env.EXPECTED);
+            if(route==='/healthz'){assert.equal(v.runtime,'vps');assert.equal(v.active,true)}
+            console.log(route,v.revision);
+          }
+          JS
+          node "$RUNNER_TEMP/check.mjs"
+      - run: npm ci
+      - run: npx playwright install webkit
+      - name: Check exact room-read-live case with no retry
+        run: |
+          set -euo pipefail
+          git diff --exit-code HEAD
+          node "$RUNNER_TEMP/check.mjs"
+          cat > room-layout.config.ts <<'TS'
+          import config from './playwright.config';
+          export default { ...config, use: { ...config.use, screenshot: 'on' } };
+          TS
+          npx playwright test -c room-layout.config.ts tests/e2e/room-shortcut.spec.ts:197 tests/e2e/room-shortcut.spec.ts:316 tests/e2e/room-features.spec.ts:316 --project mobile-webkit --workers=1 --retries=0 --trace=on --reporter=list
+      - name: Record signed-in-free public image response metadata and same-origin decode
+        run: |
+          node --input-type=module <<'JS'
+          import {webkit,devices} from 'playwright';
+          import assert from 'node:assert/strict';
+          const browser=await webkit.launch();
+          try {
+            const page=await browser.newPage(devices['iPhone 13']);
+            const base=process.env.E2E_BASE_URL;
+            await page.goto(base+'/api/version');
+            for(const path of ['/announcements/shuko-clubhouse.webp','/hosts/the-yorke-way.svg']){
+              const r=await fetch(base+path);
+              console.log(path,r.status,r.headers.get('content-type'),r.headers.get('cross-origin-resource-policy'));
+              assert.equal(r.status,200);
+              const size=await page.evaluate(async path=>{const i=new Image();i.src=path;await i.decode();return [i.naturalWidth,i.naturalHeight]},base+path);
+              console.log(path,size);
+              assert.ok(size.every(x=>x>0));
+            }
+          } finally {await browser.close()}
+          JS
+      - name: Check final active source
+        if: always()
+        run: node "$RUNNER_TEMP/check.mjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: room-read-live-b9d1bec-focused
+          path: |
+            test-results
+          retention-days: 14
+          if-no-files-found: error
