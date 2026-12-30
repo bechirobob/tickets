@@ -6000,6 +6000,22 @@ VERIFIED_ROOM_HOST_APP = frozenset({
 })
 VERIFIED_ROOM_HOST_PATHS = VERIFIED_ROOM_HOST_APP | VERIFIED_ROOM_HOST_CONTROLS
 
+MOMO_FALLBACK_BASE = 'b9d1bec34189e00e0eee4b1c15c4a91a8cafddd4'
+MOMO_FALLBACK_BASE_TREE = '0e06228ca012063bcf77468ff16b316577eef890'
+MOMO_FALLBACK_SNAPSHOT = 'dc211683278b31e4bbcbae4a4e65fdf7c7af4dce'
+MOMO_FALLBACK_TREE = 'e77ea150401ba9893c17a45a0cb87d77f22f2108'
+MOMO_FALLBACK_CONTROLS = RSVP_ROSTER_CONTROLS
+
+MOMO_FALLBACK_BRANCH = 'fix/new-momo-paystack'
+MOMO_FALLBACK_APP = frozenset({
+    'app/api/payments/initialize/route.ts',
+    'app/checkout/[slug]/checkout-form.tsx',
+    'app/checkout/[slug]/page.tsx',
+    'lib/paystack-environment.ts',
+    'tests/payment-selection.test.ts',
+})
+MOMO_FALLBACK_PATHS = MOMO_FALLBACK_APP | MOMO_FALLBACK_CONTROLS
+
 ROOM_READ_BASE = 'df200c618826eba89cd4d380af48f37e01efae60'
 ROOM_READ_BASE_TREE = '40e1734c8834a9454ea9dbbe20c0e634726bb2ee'
 ROOM_READ_SNAPSHOT = '8b17de2f63093e710121b700354b08363c582843'
@@ -6096,6 +6112,24 @@ def verify_owner_host_link_source(source, changed):
             and sorted(changed) == sorted(OWNER_HOST_LINK_PATHS)
             and migration_plan(changed) == migration_plan(OWNER_HOST_LINK_MIGRATIONS),
             'Owner host link requires exactly the reviewed application and controls, without migrations.')
+
+
+def verify_momo_fallback_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    require(git('rev-parse', MOMO_FALLBACK_BASE + '^{tree}') == MOMO_FALLBACK_BASE_TREE
+            and git('rev-parse', MOMO_FALLBACK_SNAPSHOT + '^{tree}') == MOMO_FALLBACK_TREE
+            and git('merge-base', MOMO_FALLBACK_BASE, MOMO_FALLBACK_SNAPSHOT) == MOMO_FALLBACK_BASE,
+            'MoMo fallback snapshot differs from exact review.')
+    for base, head, paths in ((MOMO_FALLBACK_BASE, trusted, MOMO_FALLBACK_CONTROLS),
+                              (MOMO_FALLBACK_BASE, MOMO_FALLBACK_SNAPSHOT, MOMO_FALLBACK_APP),
+                              (MOMO_FALLBACK_SNAPSHOT, source, MOMO_FALLBACK_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'MoMo fallback scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(MOMO_FALLBACK_CONTROLS))
+            and sorted(changed) == sorted(MOMO_FALLBACK_PATHS) and not migration_plan(changed),
+            'MoMo fallback requires exactly the reviewed application and controls, without migrations.')
 
 
 def verify_room_read_source(source, changed):
@@ -6343,6 +6377,10 @@ def verify_december_browser(expected, lane, *, parallel):
         require(expected == OWNER_HOST_LINK_BASE and lane.get('head_branch') == OWNER_HOST_LINK_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
                 'Owner host link requires its exact manual parallel verification.')
+    if expected == MOMO_FALLBACK_BASE or lane.get('head_branch') == MOMO_FALLBACK_BRANCH:
+        require(expected == MOMO_FALLBACK_BASE and lane.get('head_branch') == MOMO_FALLBACK_BRANCH
+                and lane.get('event') == 'workflow_dispatch' and parallel,
+                'MoMo fallback requires its exact manual parallel verification.')
     if expected == ROOM_READ_BASE or lane.get('head_branch') == ROOM_READ_BRANCH:
         require(expected == ROOM_READ_BASE and lane.get('head_branch') == ROOM_READ_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
@@ -6446,7 +6484,10 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
                 and proof['dependencyAudit'].get('npmExitCode') == 0,
                 'Owner host link requires exact source, migration, clean audit and unchanged configuration.')
         return
-    if expected == ROOM_READ_BASE:
+    if expected == MOMO_FALLBACK_BASE:
+        require(sorted(proof['changedFiles']) == sorted(MOMO_FALLBACK_PATHS)
+                and not migration_plan(proof['changedFiles']), 'MoMo fallback file inventory differs.')
+    elif expected == ROOM_READ_BASE:
         require(sorted(proof['changedFiles']) == sorted(ROOM_READ_PATHS)
                 and not migration_plan(proof['changedFiles']), 'Room read file inventory differs.')
     elif expected == ROOM_MENTIONS_BASE:
@@ -6527,6 +6568,9 @@ def vetted_changes(expected, source, *, guest_list=False):
         return changed
     require(not OWNER_HOST_LINK_MIGRATIONS.keys() & set(changed),
             'Owner host links require the exact reviewed release.')
+    if expected == MOMO_FALLBACK_BASE:
+        verify_momo_fallback_source(source, changed)
+        return changed
     if expected == ROOM_READ_BASE:
         verify_room_read_source(source, changed)
         return changed
@@ -6923,7 +6967,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH, ROOM_OPTIN_BRANCH, REGISTRATION_REPEAT_BRANCH, ROOM_GESTURES_BRANCH, VERIFIED_ROOM_HOST_BRANCH, ROOM_KEYBOARD_BRANCH, OWNER_HOST_LINK_BRANCH, ROOM_MENTIONS_BRANCH, ROOM_READ_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH, ROOM_OPTIN_BRANCH, REGISTRATION_REPEAT_BRANCH, ROOM_GESTURES_BRANCH, VERIFIED_ROOM_HOST_BRANCH, ROOM_KEYBOARD_BRANCH, OWNER_HOST_LINK_BRANCH, ROOM_MENTIONS_BRANCH, ROOM_READ_BRANCH, MOMO_FALLBACK_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
