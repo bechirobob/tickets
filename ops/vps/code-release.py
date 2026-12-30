@@ -6002,12 +6002,15 @@ VERIFIED_ROOM_HOST_PATHS = VERIFIED_ROOM_HOST_APP | VERIFIED_ROOM_HOST_CONTROLS
 
 MOMO_FALLBACK_BASE = 'b9d1bec34189e00e0eee4b1c15c4a91a8cafddd4'
 MOMO_FALLBACK_BASE_TREE = '0e06228ca012063bcf77468ff16b316577eef890'
-MOMO_FALLBACK_SNAPSHOT = 'dc211683278b31e4bbcbae4a4e65fdf7c7af4dce'
-MOMO_FALLBACK_TREE = 'e77ea150401ba9893c17a45a0cb87d77f22f2108'
+MOMO_FALLBACK_SNAPSHOT = '213e00337c8daddced9b9b9a4709171eff1c2a96'
+MOMO_FALLBACK_TREE = '91f8b5ad49394ff727eb7619f77239c42d52f868'
 MOMO_FALLBACK_CONTROLS = RSVP_ROSTER_CONTROLS
 
 MOMO_FALLBACK_BRANCH = 'fix/new-momo-paystack'
 MOMO_FALLBACK_APP = frozenset({
+    'package-lock.json',
+    'tests/tooling-glob.test.mjs',
+    'vendor/minimatch-compat/package.json',
     'app/api/payments/initialize/route.ts',
     'app/checkout/[slug]/checkout-form.tsx',
     'app/checkout/[slug]/page.tsx',

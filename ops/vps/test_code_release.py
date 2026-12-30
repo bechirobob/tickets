@@ -4481,8 +4481,8 @@ VERIFIED_ROOM_HOST_TEST_PINS = {name: ('100644', blob) for name, blob in {
 VERIFIED_ROOM_HOST_OPERATOR_BLOB = VERIFIED_ROOM_HOST_TEST_PINS['ops/vps/code-release.py'][1]
 
 MOMO_FALLBACK_TEST_PINS = {name: ('100644', blob) for name, blob in {
-    'ops/vps/code-release.py': 'bee7df52f39a5b8dc5403b48e6780721adfec5ed',
-    'ops/vps/box_office_standby_boundary.py': '2512997b5b933fc9b1fc23c0fa814bb2a750fb86',
+    'ops/vps/code-release.py': '7a7af8017096fb6111eb767d98eb23793dba77c4',
+    'ops/vps/box_office_standby_boundary.py': '7d507244b24e72f8c78e65fc4b202d4ebffae568',
     'ops/vps/test_box_office_standby_boundary.py': 'f8ed28b343cb65404a4cbe78f17dc25d6db25857',
     'ops/vps/test_yorkeway_release.py': 'b94d59a8def75ec48bfa0d6efc1f2354b86da863',
 }.items()}
