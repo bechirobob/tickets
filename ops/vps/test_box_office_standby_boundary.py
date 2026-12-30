@@ -293,6 +293,16 @@ class StandbyBoundaryTests(unittest.TestCase):
         with self.assertRaises(boundary.BoundaryError):
             self.outcome(**(options | dict(head=self.commit('extra Owner host link changes'))))
 
+    def test_momo_fallback_defers_only_exact_snapshot(self):
+        trusted, snapshot, head = self.canvas_fixture(boundary.MOMO_FALLBACK_CONTROLS)
+        options = dict(before=trusted, head=head, controls=boundary.MOMO_FALLBACK_CONTROLS,
+                       base=self.head, base_tree=self.rev_tree(self.head),
+                       snapshot=snapshot, snapshot_tree=self.rev_tree(snapshot))
+        self.assertFalse(self.outcome(**options))
+        self.put('tests/room-lifecycle.test.mjs', 'unreviewed code')
+        with self.assertRaises(boundary.BoundaryError):
+            self.outcome(**(options | dict(head=self.commit('extra MoMo fallback changes'))))
+
     def test_room_read_defers_only_exact_snapshot(self):
         trusted, snapshot, head = self.canvas_fixture(boundary.ROOM_READ_CONTROLS)
         options = dict(before=trusted, head=head, controls=boundary.ROOM_READ_CONTROLS,

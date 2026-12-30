@@ -486,6 +486,12 @@ VERIFIED_ROOM_HOST_SNAPSHOT = '2840a9bc15a8955b7c10e3024ae713ccbe15c370'
 VERIFIED_ROOM_HOST_TREE = 'b835b38656795e22b02eb7b192df503d45cc0f5e'
 VERIFIED_ROOM_HOST_CONTROLS = RSVP_ROSTER_CONTROLS
 
+MOMO_FALLBACK_BASE = 'b9d1bec34189e00e0eee4b1c15c4a91a8cafddd4'
+MOMO_FALLBACK_BASE_TREE = '0e06228ca012063bcf77468ff16b316577eef890'
+MOMO_FALLBACK_SNAPSHOT = 'dc211683278b31e4bbcbae4a4e65fdf7c7af4dce'
+MOMO_FALLBACK_TREE = 'e77ea150401ba9893c17a45a0cb87d77f22f2108'
+MOMO_FALLBACK_CONTROLS = RSVP_ROSTER_CONTROLS
+
 ROOM_READ_BASE = 'df200c618826eba89cd4d380af48f37e01efae60'
 ROOM_READ_BASE_TREE = '40e1734c8834a9454ea9dbbe20c0e634726bb2ee'
 ROOM_READ_SNAPSHOT = '8b17de2f63093e710121b700354b08363c582843'
@@ -660,6 +666,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=VERIFIED_ROOM_HOST_CONTROLS,
                 base=VERIFIED_ROOM_HOST_BASE, base_tree=VERIFIED_ROOM_HOST_BASE_TREE,
                 snapshot=VERIFIED_ROOM_HOST_SNAPSHOT, snapshot_tree=VERIFIED_ROOM_HOST_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', MOMO_FALLBACK_BASE + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), MOMO_FALLBACK_BASE, context['before'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=MOMO_FALLBACK_CONTROLS,
+                base=MOMO_FALLBACK_BASE, base_tree=MOMO_FALLBACK_BASE_TREE,
+                snapshot=MOMO_FALLBACK_SNAPSHOT, snapshot_tree=MOMO_FALLBACK_TREE)
         if (allowed and git(Path.cwd(), 'cat-file', '-e', ROOM_READ_BASE + '^{commit}',
                             statuses=(0, 128)).returncode == 0
                 and ancestor(Path.cwd(), ROOM_READ_BASE, context['before'])):
