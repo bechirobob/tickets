@@ -1,0 +1,53 @@
+name: Isolated Shuko gate WebKit and Chrome
+on:
+  push:
+    branches: [proof/gate-b9d1bec]
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      options: --user 1001 --shm-size=1g
+    timeout-minutes: 22
+    env:
+      BECORE_RELEASE_SHA: b9d1bec34189e00e0eee4b1c15c4a91a8cafddd4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+      - name: Pin application, build and prepare isolated database
+        run: |
+          cp gate-run.cjs gate-seed.mjs "$RUNNER_TEMP/"
+          git checkout --detach "$BECORE_RELEASE_SHA"
+          test "$(git rev-parse HEAD)" = "$BECORE_RELEASE_SHA"
+          npm ci
+          npm run build
+          node scripts/prepare-deploy.mjs
+          npx wrangler d1 migrations apply DB --local --persist-to .wrangler/state > /tmp/migrations.log
+          node scripts/prepare-operations-browser-fixture.mjs
+          node "$RUNNER_TEMP/gate-seed.mjs"
+      - name: Camera QR to authorized check-in, offline then sync, manual search
+        shell: bash
+        run: |
+          set -eu
+          node scripts/browser-worker.mjs operations >/tmp/door.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for n in {1..45}; do curl -ksS https://127.0.0.1:8791/healthz && break; sleep 1; done
+          node "$RUNNER_TEMP/gate-run.cjs" wk proof AB
+          node "$RUNNER_TEMP/gate-run.cjs" chrome proof FG
+      - name: Camera interruption, repeated scan, supervisor review and stale session
+        if: always()
+        run: npx playwright test -c playwright.operations.config.ts --project mobile-webkit --project mobile-chromium --grep 'gate camera survives|scanner rejects old|scanner preserves mixed|scanner install opens' --workers=1 --retries=0 --reporter=list
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: gate-images
+          path: /tmp/proof-*/*.png
+          retention-days: 7
