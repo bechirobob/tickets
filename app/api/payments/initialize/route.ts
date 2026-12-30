@@ -6,7 +6,7 @@ import { createInstallmentCheckout } from "../../../../lib/seev-installments";
 import { preparePlatformAnnouncementChoice } from "../../../../lib/platform-announcements";
 import { limitRequestBody } from '../../../../lib/request-body';
 import { couponQuote, couponUsage } from '../../../../lib/organizer-promotions';
-import { paystackAvailable, paystackEnvironment, paystackMobileMoneyAllowed } from "../../../../lib/paystack-environment";
+import { paystackAvailable, paystackEnvironment, paystackForFullMobileMoney } from "../../../../lib/paystack-environment";
 import { registrationSettings, registrationsOpen } from "../../../../lib/registrations";
 import { createSeevCheckout, seevAvailable, seevCryptoAvailable, seevEnvironment } from "../../../../lib/seevplus";
 import { createSecureToken, hashToken, readAttendeeIdentity } from "../../../../lib/attendee-auth";
@@ -124,9 +124,16 @@ export async function POST(request: Request) {
   const unresolvedMessage = tableDeposit ? "This table already has an unresolved payment. Check My Nights or contact support before paying again."
     : "Your payment with another method or provider is still pending. Check that payment before switching.";
   if (await hasUnresolvedPayment()) return Response.json({ error: unresolvedMessage }, { status: 409 });
-  if (!shukoPaystackLaunch && paymentProvider === "paystack" && paymentMethod === "mobile_money"
-    && (seevAvailable(env, event.isTestEvent) || !paystackMobileMoneyAllowed(env, event.isTestEvent))) {
-    return Response.json({ error: "Use SeevCash for mobile money." }, { status: 400 });
+  const fullMoMo = paymentMethod === "mobile_money" && !wantsDeposit && (tableDeposit || !installment);
+  if (!shukoPaystackLaunch && fullMoMo) {
+    const usePaystack = paystackForFullMobileMoney(env, event.isTestEvent);
+    if (usePaystack && paymentProvider !== "paystack") {
+      // Stale hosted checkouts have no network selection. Never silently charge a different provider.
+      return Response.json({ error: "Refresh checkout and select your mobile money network for Paystack." }, { status: 409 });
+    }
+    if (!usePaystack && seevAvailable(env, event.isTestEvent) && paymentProvider === "paystack") {
+      return Response.json({ error: "Use SeevCash for mobile money." }, { status: 400 });
+    }
   }
 
   const requestedPromoterCode = body.promoterCode?.trim().toUpperCase().replace(/[^A-Z0-9_-]/gu, "").slice(0, 32) ?? "";

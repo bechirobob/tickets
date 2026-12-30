@@ -391,3 +391,65 @@ describe("Shuko Clubhouse 2000s Night", () => {
     expect((await findCuratedEvent(slug))!.ticketTiers[0].remainingAdmissions).toBe(0);
   },30000);
 });
+
+describe("new production full-payment MoMo", () => {
+  const runtime = env as unknown as Cloudflare.Env;
+  beforeEach(() => {
+    const config = {
+      ENVIRONMENT: "production", PAYSTACK_SECRET_KEY: "sk_live_fixture_only",
+      SEEV_ENABLED: "true", SEEV_ENVIRONMENT: "production",
+      SEEV_CHECKOUT_API_KEY: "fixture", SEEV_WEBHOOK_SECRET: "fixture",
+    };
+    const original = Object.fromEntries(Object.keys(config).map(key => [key, Reflect.get(runtime, key)]));
+    Object.assign(runtime, config);
+    return () => { Object.assign(runtime, original); };
+  });
+
+  it.each([["mtn","mtn"],["telecel","vod"],["at","atl"]])("routes %s through Paystack once and preserves the quoted amount", async (network, provider) => {
+    const req = paymentRequest(eventSlug, "general", 2, network);
+    const body = { ...await req.json() as object, paymentProvider: "paystack" };
+    req.headers.set("idempotency-key", crypto.randomUUID());
+    const send = () => initializePayment(new Request(req.url, { method: "POST", headers: req.headers, body: JSON.stringify(body) }));
+    const response = await send();
+    expect(response.status).toBe(200);
+    const { reference, nextUrl } = await response.json() as { reference: string; nextUrl: string };
+    expect(nextUrl).toContain(`reference=${reference}`);
+    expect((await send()).status).toBe(200);
+    const calls = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith("https://api.paystack.co/"));
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toBe("https://api.paystack.co/charge");
+    const payload = JSON.parse(String(calls[0][1]?.body));
+    const order = await env.DB.prepare("SELECT * FROM orders WHERE reference=?").bind(reference).first();
+    expect(order).toMatchObject({payment_provider:"paystack", payment_channel:`mobile_money:${network}`, paystack_reference:reference, payment_environment:"live", status:"payment_pending", face_amount_minor:24000});
+    expect(payload).toMatchObject({reference, amount:24000 + Number(order?.booking_fee_minor), currency:"GHS", mobile_money:{provider}, metadata:{eventSlug,network,orderId:order?.id}});
+    expect(payload.amount).toBe(order?.total_amount_minor);
+    expect(await env.DB.prepare("SELECT 1 FROM seev_checkout_sessions WHERE order_id=?").bind(order?.id).first()).toBeNull();
+  });
+
+  it.each(["expired", "payment_pending"])("preserves a %s Seev order and blocks cross-provider payment", async status => {
+    const email = `unresolved-${status}@example.com`;
+    const id = crypto.randomUUID();
+    await env.DB.prepare(`INSERT INTO orders (id, reference, event_slug, ticket_type, quantity, face_amount_minor,
+      booking_fee_minor, total_amount_minor, currency, customer_email, customer_phone, payment_channel,
+      payment_provider, status, created_at) VALUES (?,?,?,'general',1,12000,900,12900,'GHS',?,'233000000000',
+      'mobile_money','seevplus',?,?)`).bind(id,id,eventSlug,email,status,new Date().toISOString()).run();
+    const req = paymentRequest(eventSlug, "general");
+    const body = { ...await req.json() as object, paymentProvider:"paystack", email };
+    const response = await initializePayment(new Request(req.url,{method:"POST",headers:req.headers,body:JSON.stringify(body)}));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({error:expect.stringContaining("still pending")});
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await env.DB.prepare("SELECT payment_provider, status FROM orders WHERE customer_email=?").bind(email).all()).results)
+      .toEqual([{payment_provider:"seevplus",status}]);
+  });
+
+  it("rejects a stale Seev form without reserving or sending a charge", async () => {
+    const req = paymentRequest(eventSlug, "general");
+    const body = { ...await req.json() as object, paymentProvider:"seevplus", network:undefined, email:"stale@example.com" };
+    const response = await initializePayment(new Request(req.url,{method:"POST",headers:req.headers,body:JSON.stringify(body)}));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({error:expect.stringContaining("Refresh checkout")});
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await env.DB.prepare("SELECT 1 FROM orders WHERE event_slug=? AND customer_email=?").bind(eventSlug,body.email).first()).toBeNull();
+  });
+});
