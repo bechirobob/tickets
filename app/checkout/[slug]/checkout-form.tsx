@@ -84,9 +84,10 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
   const feeMinor = useMemo(() => Math.round((ticketTotalMinor-discountMinor) * feePercent / 100), [ticketTotalMinor,discountMinor,feePercent]);
   const totalMinor = ticketTotalMinor-discountMinor+feeMinor;
   const selectedIsTable = isTableTier(selectedTier);
-  const legacyPlan = !selectedIsTable && seevEnabled && Boolean(installmentStepMinor);
+  const legacyPlan = !selectedIsTable && Boolean(installmentStepMinor);
   const depositMinor = selectedIsTable ? (tableDepositsEnabled ? tableDepositMinor(totalMinor) : 0)
     : legacyPlan ? Math.min(totalMinor, installmentStepMinor!) : 0;
+  const checkoutUnavailable = !paystackEnabled && !seevEnabled && !depositMinor;
   const payingDeposit = paymentChoice === "installment" && depositMinor > 0;
   const dueMinor = payingDeposit ? depositMinor : totalMinor;
   const paymentMethod = payingDeposit || legacyPlan ? "mobile_money" : selectedMethod;
@@ -144,7 +145,7 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
   }, [slug]);
 
   async function continueToPay() {
-    if (choosingTickets || !ready || quoting || paying.current || (!paystackEnabled && !seevEnabled)) return;
+    if (choosingTickets || !ready || quoting || paying.current || (checkoutUnavailable)) return;
     if (!paymentMethod) {
       setMessage("Choose a payment method before continuing.");
       setInvalidField("payment");
@@ -314,7 +315,7 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
             </section>)}
           </div> : null}
 
-          {!choosingTickets && (!paystackEnabled && !seevEnabled ? <div className="checkout-unavailable" role="status"><h2>Tickets are taking a breather.</h2><p>Checkout will be back soon. Your next move? Keep this night on your radar.</p><Link href={`/event/${slug}`}>Back to the event</Link></div> : <>
+          {!choosingTickets && (checkoutUnavailable ? <div className="checkout-unavailable" role="status"><h2>Tickets are taking a breather.</h2><p>Checkout will be back soon. Your next move? Keep this night on your radar.</p><Link href={`/event/${slug}`}>Back to the event</Link></div> : <>
           <section className="checkout-box-panel" aria-labelledby="delivery-title">
           <div className="checkout-step">
             <h2 id="delivery-title">Contact details</h2>
@@ -332,7 +333,7 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
           <fieldset className="payment-methods" disabled={!ready || isPaying}>
             <legend className="sr-only">Choose payment method</legend>
             {isGuestList ? cardPaymentOption : null}
-            {seevEnabled || paystackMobileMoneyEnabled ? <section className={`payment-option${paymentMethod === "mobile_money" ? " selected" : ""}`}>
+            {seevEnabled || paystackMobileMoneyEnabled || payingDeposit || legacyPlan ? <section className={`payment-option${paymentMethod === "mobile_money" ? " selected" : ""}`}>
               <label className="payment-method-choice">
                 <input ref={paymentMethodChoice} aria-invalid={invalidField === "payment" || undefined} aria-describedby={invalidField === "payment" ? "checkout-payment-message" : undefined} type="radio" name="paymentMethod" value="mobile_money" checked={paymentMethod === "mobile_money"} onChange={() => { setPaymentMethod("mobile_money"); setMessage(""); setInvalidField(null); }} />
                 <Smartphone size={20} aria-hidden="true" /><span>Mobile Money<small>MTN MoMo, Telecel Cash or AT Money</small></span>
@@ -399,7 +400,7 @@ export default function CheckoutForm({ installmentStepMinor, tableDepositsEnable
           </div>
           <div className="checkout-summary-action">
           <div className="checkout-dock-price"><small>{depositMinor ? "Due today" : "Total"}</small><strong>{formatGhanaCedis(dueMinor)}</strong></div>
-          <ActionButton type="button" className="pay-button" aria-busy={!ready || isPaying} aria-describedby={message ? "checkout-payment-message" : undefined} icon={<LockKeyhole size={17} />} onClick={continueToPay} disabled={!ready || quoting || isPaying || (!paystackEnabled && !seevEnabled)}>{!paystackEnabled && !seevEnabled ? "Checkout opens soon" : !ready ? "Preparing checkout…" : isPaying ? "Preparing payment…" : paymentMethod === "card" ? "Continue to Paystack" : paymentMethod === "mobile_money" ? "Pay with MoMo" : paymentMethod === "crypto" ? "Continue to USDC payment" : "Choose a payment method"}</ActionButton>
+          <ActionButton type="button" className="pay-button" aria-busy={!ready || isPaying} aria-describedby={message ? "checkout-payment-message" : undefined} icon={<LockKeyhole size={17} />} onClick={continueToPay} disabled={!ready || quoting || isPaying || (checkoutUnavailable)}>{checkoutUnavailable ? "Checkout opens soon" : !ready ? "Preparing checkout…" : isPaying ? "Preparing payment…" : paymentMethod === "card" ? "Continue to Paystack" : paymentMethod === "mobile_money" ? "Pay with MoMo" : paymentMethod === "crypto" ? "Continue to USDC payment" : "Choose a payment method"}</ActionButton>
           </div>
           <p id="checkout-payment-message" className="payment-message" role="status" aria-atomic="true">{message}</p>
           {paymentMethod ? <p className="secure-note"><ShieldCheck size={15} /> {providerName} handles your payment.</p> : null}
