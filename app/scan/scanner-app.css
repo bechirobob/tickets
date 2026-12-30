@@ -41,3 +41,66 @@ html[data-scanner-app="true"] main:has(>.workspace-topbar) { display: block; }
   .scanner-app .scan-surface { min-height: 0; }
   .scanner-app .scan-surface > svg { width: 72px; height: 72px; }
 }
+
+/* Dedicated gate lane. Leave the full staff workspace and sign-in untouched. */
+.scanner-app .workspace-scanner {
+  padding: 0 12px max(16px, env(safe-area-inset-bottom));
+}
+.scanner-app .scanner-header {
+  height: auto;
+  min-height: 44px;
+  padding: 8px 0;
+  gap: 4px 12px;
+}
+.scanner-app .scanner-event {
+  margin: 10px 0 0;
+  padding: 12px 16px;
+  gap: 8px;
+}
+.scanner-app .scanner-event h1 {
+  margin: 4px 0;
+  font-size: clamp(20px, 5.5vw, 24px);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.scanner-app .scanner-event > div > span { margin-top: 4px; }
+.scanner-app .scanner-event label:has(option:only-child) { display: none; }
+.scanner-app .scan-surface {
+  min-height: 0;
+  padding: 18px 12px;
+  margin: 10px 0;
+}
+.scanner-app .scan-surface > div { width: 100%; }
+.scanner-app .scan-surface--ready .scan-frame { display: none; }
+.scanner-app .scan-surface--ready > div > button {
+  order: 1;
+  width: 100%;
+  margin: 14px 0 0;
+}
+.scanner-app .scan-surface--ready h2 { margin: 0; }
+.scanner-app .scan-surface p { margin: 6px 0 0; }
+.scanner-app .scan-surface button {
+  min-height: 52px;
+  font-weight: 650;
+}
+.scanner-app .scan-frame {
+  width: min(64vw, 32svh, 280px);
+  height: min(64vw, 32svh, 280px);
+}
+.scanner-app .scan-surface:has(> svg) h2 {
+  font-size: clamp(25px, 7vw, 32px);
+  font-weight: 750;
+  line-height: 1.1;
+  margin: 10px 0;
+}
+.scanner-app .scan-surface > svg { width: 64px; height: 64px; }
+.scanner-app .scan-surface--valid > button,
+.scanner-app .scanner-result-actions > button:only-child,
+.scanner-app .scan-surface--offline_saved > button { width: 100%; }
+.scanner-app .manual-entry {
+  margin: 0;
+  border-radius: 8px;
+  padding: 12px 16px;
+}
+.scanner-app .manual-entry input { min-width: 0; font-size: 16px; }
+.scanner-app .scanner-stats { margin-top: 12px; padding-top: 12px; }
