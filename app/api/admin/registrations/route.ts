@@ -1,5 +1,5 @@
 import { limitRequestBody } from '../../../../lib/request-body';
-import { hasEventAssignment, hasPermission, mutationHasValidOrigin, readAdminSession, recordAudit, requestMetadata } from '../../../../lib/admin-session';
+import { hasEventAssignment, hasPermission, mutationHasValidOrigin, prepareAudit, readAdminSession, recordAudit, requestMetadata } from '../../../../lib/admin-session';
 import { cancelRegistration, promoteRegistrations, readRegistration, registrationSettings, registrationShareState, registrationStartConfirmed, registrationScheduleReady } from '../../../../lib/registrations';
 async function access(request: Request, eventSlug: string) {
   const { env } = await import('cloudflare:workers');
@@ -39,13 +39,46 @@ export async function POST(request: Request) {
   request = bounded;
 
   if (!mutationHasValidOrigin(request)) return Response.json({ error: 'This event action was not accepted.' }, { status: 403 });
-  const body = await request.json().catch(() => null) as { eventSlug?: string; action?: string; id?: string; mode?: string; capacity?: number; priceMinor?: number; maxPartySize?: number; approvalRequired?: boolean; roomAccess?: boolean; accepting?: boolean; closesAt?: string | null; notifyHost?: boolean; freeThenPaidLimit?: number } | null;
+  const body = await request.json().catch(() => null) as { eventSlug?: string; action?: string; id?: string; mode?: string; capacity?: number; priceMinor?: number; maxPartySize?: number; approvalRequired?: boolean; roomAccess?: boolean; accepting?: boolean; closesAt?: string | null; notifyHost?: boolean; freeThenPaidLimit?: number; expectedConfirmed?: number } | null;
   if (typeof body?.eventSlug !== 'string') return Response.json({ error: 'Choose an event.' }, { status: 400 });
   const { env, session } = await access(request, body.eventSlug);
   if (!session) return Response.json({ error: 'This event is not assigned to your account.' }, { status: 403 });
   let auditDetail = "";
   try {
-    if (body.action === 'settings') {
+    if (body.action === 'close_free_opening') {
+      const s = await registrationSettings(env.DB, body.eventSlug);
+      const quota = s?.freeThenPaidLimit ?? 0, confirmed = body.expectedConfirmed;
+      if (!s || s.mode !== 'rsvp' || !Number.isInteger(confirmed) || confirmed === undefined || confirmed < 1 || confirmed >= quota || s.capacity !== quota || s.maxPartySize !== 1 || s.approvalRequired !== 0) throw new Error('Refresh the free opening guest count before switching to paid tickets.');
+      if (!registrationShareState({ ...s, mode: 'paid', accepting: 1 }).ready || s.scheduleStatus !== 'confirmed' || !['on_sale','rescheduled'].includes(s.eventState)) throw new Error('Confirm the event schedule and registration deadline before opening paid tickets.');
+      const stamp = new Date().toISOString();
+      const tier = await env.DB.prepare(`SELECT id,price_minor AS priceMinor,capacity_admissions AS capacity FROM event_ticket_tiers
+        WHERE event_slug=? AND id=(SELECT id FROM event_ticket_tiers WHERE event_slug=? AND status<>'hidden' ORDER BY sort_order,id LIMIT 1)
+        AND status='available' AND admissions_per_unit=1 AND price_minor>=100 AND capacity_admissions>0
+        AND (sales_open_at IS NULL OR sales_open_at<=?) AND (sales_close_at IS NULL OR sales_close_at>?)`).bind(body.eventSlug,body.eventSlug,stamp,stamp).first<{id:string;priceMinor:number;capacity:number}>();
+      if (!tier) throw new Error('Keep an available paid general admission tier before closing RSVPs.');
+      // Closing early retains every issued RSVP and all existing paid tier allocations; unused free places stay unallocated.
+      // Guard the expected count and schedule inside the same serialized write as the audit and catalogue update.
+      const [changed] = await env.DB.batch([
+        env.DB.prepare(`UPDATE event_registration_settings SET mode='paid', accepting=1, capacity=?, free_then_paid_limit=?, updated_at=?
+          WHERE event_slug=? AND mode='rsvp' AND capacity=? AND free_then_paid_limit=? AND max_party_size=1 AND approval_required=0
+          AND COALESCE((SELECT SUM(party_size) FROM event_registrations WHERE event_slug=? AND status='confirmed'),0)=?
+          AND NOT EXISTS(SELECT 1 FROM event_registrations WHERE event_slug=? AND status IN ('requested','waitlisted','unverified'))
+          AND NOT EXISTS(SELECT 1 FROM orders WHERE event_slug=? AND payment_provider<>'rsvp' AND status IN ('paid','payment_pending'))
+          AND NOT EXISTS(SELECT 1 FROM inventory_reservations WHERE event_slug=? AND (status='consumed' OR (status='held' AND expires_at>?)))
+          AND EXISTS(SELECT 1 FROM curated_event_records WHERE slug=? AND status='published' AND archived_at IS NULL AND removed_at IS NULL
+            AND schedule_status='confirmed' AND event_state IN ('on_sale','rescheduled') AND starts_at>? AND ends_at>?
+            AND (sales_open_at IS NULL OR sales_open_at<=?) AND (sales_close_at IS NULL OR sales_close_at>?))
+          AND (closes_at IS NULL OR closes_at>?)
+          AND EXISTS(SELECT 1 FROM event_ticket_tiers WHERE id=? AND event_slug=? AND status='available' AND admissions_per_unit=1
+            AND price_minor=? AND capacity_admissions=? AND (sales_open_at IS NULL OR sales_open_at<=?) AND (sales_close_at IS NULL OR sales_close_at>?))`)
+          .bind(tier.capacity,confirmed,stamp,body.eventSlug,quota,quota,body.eventSlug,confirmed,body.eventSlug,body.eventSlug,body.eventSlug,stamp,body.eventSlug,stamp,stamp,stamp,stamp,stamp,tier.id,body.eventSlug,tier.priceMinor,tier.capacity,stamp,stamp),
+        prepareAudit(env.DB, { session, action: 'registrations.close_free_opening', targetType: 'event', targetId: body.eventSlug, outcome: 'success', detail: `Free RSVP closed at ${confirmed} of ${quota}; existing confirmed guests and all paid tier allocations preserved. Paid sales opened.`, requestId: requestMetadata(request).requestId, onlyAfterChange: true }),
+        env.DB.prepare(`UPDATE curated_event_records SET price_from_minor=COALESCE((SELECT MIN(price_minor) FROM event_ticket_tiers WHERE event_slug=curated_event_records.slug AND status<>'hidden'),price_from_minor),updated_at=?
+          WHERE slug=? AND changes()=1`).bind(stamp,body.eventSlug),
+      ]);
+      if (changed.meta.changes !== 1) throw new Error('Guest count or event settings changed. Refresh before opening paid tickets.');
+      return Response.json({ saved: true });
+    } else if (body.action === 'settings') {
       const s = await registrationSettings(env.DB, body.eventSlug);
       if (!s || typeof body.mode !== 'string' || !['paid', 'rsvp', 'interest'].includes(body.mode) || typeof body.capacity !== 'number' || !Number.isInteger(body.capacity) || body.capacity < 0 || body.capacity > 50000 || typeof body.maxPartySize !== 'number' || !Number.isInteger(body.maxPartySize) || body.maxPartySize < 1 || body.maxPartySize > 10 || typeof body.approvalRequired !== 'boolean' || typeof body.roomAccess !== 'boolean') throw new Error('Check the registration settings.');
       if (body.mode === 'rsvp' && (!registrationScheduleReady(s) || body.capacity < 1)) throw new Error('Confirm the event date, start time and admission capacity before opening RSVP.');
