@@ -492,6 +492,12 @@ MOMO_FALLBACK_SNAPSHOT = 'dc211683278b31e4bbcbae4a4e65fdf7c7af4dce'
 MOMO_FALLBACK_TREE = 'e77ea150401ba9893c17a45a0cb87d77f22f2108'
 MOMO_FALLBACK_CONTROLS = RSVP_ROSTER_CONTROLS
 
+OYARA_MAIN = '98def08cd3db3dafc96a22cc4d6ecb92bd6a5eab'
+OYARA_MAIN_TREE = 'bec5c81b320885644a0ad79c832038276aa94bfc'
+OYARA_SNAPSHOT = 'bb05efd4f11f751aa93fc0a1befcb801333e2410'
+OYARA_TREE = '61b0a6f98b82d605c977c4b136836c95cb37feb0'
+OYARA_CONTROLS = RSVP_ROSTER_CONTROLS
+
 ROOM_READ_BASE = 'df200c618826eba89cd4d380af48f37e01efae60'
 ROOM_READ_BASE_TREE = '40e1734c8834a9454ea9dbbe20c0e634726bb2ee'
 ROOM_READ_SNAPSHOT = '8b17de2f63093e710121b700354b08363c582843'
@@ -666,6 +672,12 @@ def main():
             allowed = allow_cloudflare(Path.cwd(), **context, controls=VERIFIED_ROOM_HOST_CONTROLS,
                 base=VERIFIED_ROOM_HOST_BASE, base_tree=VERIFIED_ROOM_HOST_BASE_TREE,
                 snapshot=VERIFIED_ROOM_HOST_SNAPSHOT, snapshot_tree=VERIFIED_ROOM_HOST_TREE)
+        if (allowed and git(Path.cwd(), 'cat-file', '-e', OYARA_MAIN + '^{commit}',
+                            statuses=(0, 128)).returncode == 0
+                and ancestor(Path.cwd(), OYARA_MAIN, context['before'])):
+            allowed = allow_cloudflare(Path.cwd(), **context, controls=OYARA_CONTROLS,
+                base=OYARA_MAIN, base_tree=OYARA_MAIN_TREE,
+                snapshot=OYARA_SNAPSHOT, snapshot_tree=OYARA_TREE)
         if (allowed and git(Path.cwd(), 'cat-file', '-e', MOMO_FALLBACK_BASE + '^{commit}',
                             statuses=(0, 128)).returncode == 0
                 and ancestor(Path.cwd(), MOMO_FALLBACK_BASE, context['before'])):

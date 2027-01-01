@@ -4488,6 +4488,14 @@ MOMO_FALLBACK_TEST_PINS = {name: ('100644', blob) for name, blob in {
 }.items()}
 MOMO_FALLBACK_OPERATOR_BLOB = MOMO_FALLBACK_TEST_PINS['ops/vps/code-release.py'][1]
 
+OYARA_TEST_PINS = {name: ('100644', blob) for name, blob in {
+    'ops/vps/code-release.py': '2317f527af7e1a3833555241fd5d4c696ab180c6',
+    'ops/vps/box_office_standby_boundary.py': '6d2c14c295cf248fafc049578a660246aff1ee7e',
+    'ops/vps/test_box_office_standby_boundary.py': '02e7fb7e83a5edd771924a4632ee5faa0dda0f80',
+    'ops/vps/test_yorkeway_release.py': 'd86b0ac50d6860d86d1935e7c04d0dae7c00f0bf',
+}.items()}
+OYARA_OPERATOR_BLOB = OYARA_TEST_PINS['ops/vps/code-release.py'][1]
+
 ROOM_READ_TEST_PINS = {name: ('100644', blob) for name, blob in {
     'ops/vps/code-release.py': '432ff27b99e9ca9252e716b759dbbc56233929e4',
     'ops/vps/box_office_standby_boundary.py': 'f7cc89a048d9c85ca4dd29ac67c27d096c014ef7',
@@ -4554,7 +4562,7 @@ def flyer_fixture_tree(root, revision, tree):
 
 def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_controls=False,
                             webhook_controls=False, visual_controls=False, table_payment_controls=False,
-                            vip_presentation_controls=False, december_controls=False, calendar_controls=False, room_drop_controls=False, rsvp_roster_controls=False, provider_dashboard_controls=False, shuko_chat_controls=False, room_optin_controls=False, registration_repeat_controls=False, room_gestures_controls=False, verified_room_host_controls=False, room_keyboard_controls=False, momo_fallback_controls=False, room_read_controls=False, room_mentions_controls=False, owner_host_link_controls=False):
+                            vip_presentation_controls=False, december_controls=False, calendar_controls=False, room_drop_controls=False, rsvp_roster_controls=False, provider_dashboard_controls=False, shuko_chat_controls=False, room_optin_controls=False, registration_repeat_controls=False, room_gestures_controls=False, verified_room_host_controls=False, room_keyboard_controls=False, momo_fallback_controls=False, oyara_controls=False, room_read_controls=False, room_mentions_controls=False, owner_host_link_controls=False):
     pin = ('100644', digest(BOX_OFFICE_TEST_FILE.read_bytes()))
     test_path = 'ops/vps/test_code_release.py'
     controlled = {**SHUKO_FLYER_TEST_PINS, test_path: pin}
@@ -4583,7 +4591,14 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
                 expected += ({**app, **SEEV_STAGE_TEST_PINS},)
         else:
             expected = (control, app, tooling)
-        if momo_fallback_controls:
+        if oyara_controls:
+            prior = flyer_fixture_tree(root, release.OYARA_MAIN, release.OYARA_MAIN_TREE)
+            controls = {**OYARA_TEST_PINS, test_path: pin}
+            expected = ({**prior, **controls},)
+            if manifest not in expected:
+                snapshot = flyer_fixture_tree(root, release.OYARA_SNAPSHOT, release.OYARA_TREE)
+                expected += ({**snapshot, **controls},)
+        elif momo_fallback_controls:
             prior = flyer_fixture_tree(root, release.MOMO_FALLBACK_BASE, release.MOMO_FALLBACK_BASE_TREE)
             controls = {**MOMO_FALLBACK_TEST_PINS, test_path: pin}
             expected = ({**prior, **controls},)
@@ -4762,6 +4777,8 @@ def shuko_flyer_test_family(root, digest, *, seev_controls=None, guest_list_cont
             manifest.update(ROOM_KEYBOARD_TEST_PINS)
         if momo_fallback_controls:
             manifest.update(MOMO_FALLBACK_TEST_PINS)
+        if oyara_controls:
+            manifest.update(OYARA_TEST_PINS)
         if room_read_controls:
             manifest.update(ROOM_READ_TEST_PINS)
         if room_mentions_controls:
@@ -4787,7 +4804,7 @@ def box_office_source_family(root):
     operator = root/'ops/vps/code-release.py'
     selected = (root/'ops/vps/test_code_release.py').resolve() == BOX_OFFICE_TEST_FILE
     operator_blob = digest(operator.read_bytes()) if operator.is_file() and not operator.is_symlink() else None
-    if operator_blob in (VIP_PRESENTATION_OPERATOR_BLOB, DECEMBER_OPERATOR_BLOB, CALENDAR_OPERATOR_BLOB, ROOM_DROP_OPERATOR_BLOB, RSVP_ROSTER_OPERATOR_BLOB, PROVIDER_DASHBOARD_OPERATOR_BLOB, SHUKO_CHAT_OPERATOR_BLOB, ROOM_OPTIN_OPERATOR_BLOB, REGISTRATION_REPEAT_OPERATOR_BLOB, ROOM_GESTURES_OPERATOR_BLOB, VERIFIED_ROOM_HOST_OPERATOR_BLOB, ROOM_KEYBOARD_OPERATOR_BLOB, MOMO_FALLBACK_OPERATOR_BLOB, ROOM_READ_OPERATOR_BLOB, ROOM_MENTIONS_OPERATOR_BLOB, OWNER_HOST_LINK_OPERATOR_BLOB):
+    if operator_blob in (VIP_PRESENTATION_OPERATOR_BLOB, DECEMBER_OPERATOR_BLOB, CALENDAR_OPERATOR_BLOB, ROOM_DROP_OPERATOR_BLOB, RSVP_ROSTER_OPERATOR_BLOB, PROVIDER_DASHBOARD_OPERATOR_BLOB, SHUKO_CHAT_OPERATOR_BLOB, ROOM_OPTIN_OPERATOR_BLOB, REGISTRATION_REPEAT_OPERATOR_BLOB, ROOM_GESTURES_OPERATOR_BLOB, VERIFIED_ROOM_HOST_OPERATOR_BLOB, ROOM_KEYBOARD_OPERATOR_BLOB, MOMO_FALLBACK_OPERATOR_BLOB, OYARA_OPERATOR_BLOB, ROOM_READ_OPERATOR_BLOB, ROOM_MENTIONS_OPERATOR_BLOB, OWNER_HOST_LINK_OPERATOR_BLOB):
         return shuko_flyer_test_family(root, digest, seev_controls=SEEV_CATALOGUE_FIXTURE_CONTROLS,
                                       webhook_controls=True, visual_controls=True, table_payment_controls=True,
                                       vip_presentation_controls=True, december_controls=operator_blob == DECEMBER_OPERATOR_BLOB,
@@ -4804,7 +4821,8 @@ def box_office_source_family(root):
                                       owner_host_link_controls=operator_blob == OWNER_HOST_LINK_OPERATOR_BLOB,
                                       room_mentions_controls=operator_blob == ROOM_MENTIONS_OPERATOR_BLOB,
                                       room_read_controls=operator_blob == ROOM_READ_OPERATOR_BLOB,
-                                      momo_fallback_controls=operator_blob == MOMO_FALLBACK_OPERATOR_BLOB)
+                                      momo_fallback_controls=operator_blob == MOMO_FALLBACK_OPERATOR_BLOB,
+                                      oyara_controls=operator_blob == OYARA_OPERATOR_BLOB)
     if operator_blob == TABLE_PAYMENT_OPERATOR_BLOB:
         return shuko_flyer_test_family(root, digest, seev_controls=SEEV_CATALOGUE_FIXTURE_CONTROLS,
                                       webhook_controls=True, visual_controls=True, table_payment_controls=True)
@@ -7731,7 +7749,7 @@ class RuntimeTransportWorkflowTests(unittest.TestCase):
         # checked application tree may advance both files to the reviewed preview.
         if (self.root / "app").exists():
             family = box_office_source_family(self.root)
-            if family and family.get("ops/vps/code-release.py") in (ROOM_DROP_OPERATOR_BLOB, RSVP_ROSTER_OPERATOR_BLOB, PROVIDER_DASHBOARD_OPERATOR_BLOB, SHUKO_CHAT_OPERATOR_BLOB, ROOM_OPTIN_OPERATOR_BLOB, REGISTRATION_REPEAT_OPERATOR_BLOB, ROOM_GESTURES_OPERATOR_BLOB, VERIFIED_ROOM_HOST_OPERATOR_BLOB, ROOM_KEYBOARD_OPERATOR_BLOB, MOMO_FALLBACK_OPERATOR_BLOB, ROOM_READ_OPERATOR_BLOB, ROOM_MENTIONS_OPERATOR_BLOB, OWNER_HOST_LINK_OPERATOR_BLOB):
+            if family and family.get("ops/vps/code-release.py") in (ROOM_DROP_OPERATOR_BLOB, RSVP_ROSTER_OPERATOR_BLOB, PROVIDER_DASHBOARD_OPERATOR_BLOB, SHUKO_CHAT_OPERATOR_BLOB, ROOM_OPTIN_OPERATOR_BLOB, REGISTRATION_REPEAT_OPERATOR_BLOB, ROOM_GESTURES_OPERATOR_BLOB, VERIFIED_ROOM_HOST_OPERATOR_BLOB, ROOM_KEYBOARD_OPERATOR_BLOB, MOMO_FALLBACK_OPERATOR_BLOB, OYARA_OPERATOR_BLOB, ROOM_READ_OPERATOR_BLOB, ROOM_MENTIONS_OPERATOR_BLOB, OWNER_HOST_LINK_OPERATOR_BLOB):
                 preview = {
                     "app/room-demo.css": "742d2eec020377cf87994ef4dbeb9146a94dc0ad",
                     "app/room-preview-carousel.tsx": "0757ffe101a05ab184d5c7f9d2cb5345f3aef882",
@@ -15376,7 +15394,7 @@ class FirstHostConfigurationTests(unittest.TestCase):
 
     def test_workflow_activation_is_default_off_step_local_stdin_only(self):
         family = checkout_source_family(Path(__file__).resolve().parents[2])
-        if family.get('ops/vps/code-release.py') in (MOMO_FALLBACK_OPERATOR_BLOB, ROOM_READ_OPERATOR_BLOB, ROOM_MENTIONS_OPERATOR_BLOB, OWNER_HOST_LINK_OPERATOR_BLOB, ROOM_KEYBOARD_OPERATOR_BLOB, VERIFIED_ROOM_HOST_OPERATOR_BLOB, ROOM_GESTURES_OPERATOR_BLOB, REGISTRATION_REPEAT_OPERATOR_BLOB, ROOM_OPTIN_OPERATOR_BLOB, SHUKO_CHAT_OPERATOR_BLOB, PROVIDER_DASHBOARD_OPERATOR_BLOB, RSVP_ROSTER_OPERATOR_BLOB, ROOM_DROP_OPERATOR_BLOB, CALENDAR_OPERATOR_BLOB, DECEMBER_OPERATOR_BLOB, VIP_PRESENTATION_OPERATOR_BLOB, TABLE_PAYMENT_OPERATOR_BLOB, GUEST_LIST_VISUAL_OPERATOR_BLOB, SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
+        if family.get('ops/vps/code-release.py') in (MOMO_FALLBACK_OPERATOR_BLOB, OYARA_OPERATOR_BLOB, ROOM_READ_OPERATOR_BLOB, ROOM_MENTIONS_OPERATOR_BLOB, OWNER_HOST_LINK_OPERATOR_BLOB, ROOM_KEYBOARD_OPERATOR_BLOB, VERIFIED_ROOM_HOST_OPERATOR_BLOB, ROOM_GESTURES_OPERATOR_BLOB, REGISTRATION_REPEAT_OPERATOR_BLOB, ROOM_OPTIN_OPERATOR_BLOB, SHUKO_CHAT_OPERATOR_BLOB, PROVIDER_DASHBOARD_OPERATOR_BLOB, RSVP_ROSTER_OPERATOR_BLOB, ROOM_DROP_OPERATOR_BLOB, CALENDAR_OPERATOR_BLOB, DECEMBER_OPERATOR_BLOB, VIP_PRESENTATION_OPERATOR_BLOB, TABLE_PAYMENT_OPERATOR_BLOB, GUEST_LIST_VISUAL_OPERATOR_BLOB, SEEV_WEBHOOK_OPERATOR_BLOB, GUEST_LIST_OPERATOR_BLOB, *SEEV_FIXTURE_BY_OPERATOR, SHUKO_FLYER_OPERATOR_BLOB, SHUKO_DISCOVERY_OPERATOR_BLOB, SHUKO_VISUAL_OPERATOR_BLOB, SHUKO_PAID_OPERATOR_BLOB, SHUKO_OPERATOR_BLOB, DROP_HOME_OPERATOR_BLOB, DROP_ART_OPERATOR_BLOB, BOX_UNIFIED_OPERATOR_BLOB, BOX_IPHONE_OPERATOR_BLOB, BOX_OFFICE_OPERATOR_BLOB, INSTALLMENT_OPERATOR_BLOB, RSC_PATCH_OPERATOR_BLOB, ROOM_REFRESH_OPERATOR_BLOB, CUSTOMER_OPERATOR_BLOB, COMBINED_OPERATOR_BLOB, SCANNER_DEPS_CONTROL_PINS['ops/vps/code-release.py'][1], SCANNER_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_APP_CONTROL_PINS['ops/vps/code-release.py'][1], AUDIT_CONTROL_PINS['ops/vps/code-release.py'][1], STAFF_CONTROL_PINS['ops/vps/code-release.py'][1], ROOM_MAIL_VPS_OPERATOR_BLOB, YORKEWAY_OPERATOR_BLOB, OWNER_PUSH_OPERATOR_BLOB, SECURITY_OPERATOR_BLOB, PARALLEL_GATE_OUTPUTS['ops/vps/code-release.py'][1], DOWNLOAD_RETRY_OUTPUTS['ops/vps/code-release.py'][1]):
             # Only the exact new family may add this public archive dependency.
             # Reconstruct the original bytes before keeping its historical pin.
             name = '.github/workflows/tickets-code-release.yml'
@@ -19652,6 +19670,48 @@ class MomoFallbackReleaseTests(unittest.TestCase):
         lane = dict(head_branch=release.MOMO_FALLBACK_BRANCH, event='workflow_dispatch',
                     schema='tickets-parallel-candidate/v2', workflow_blob=release.SEEV_RELEASE_BROWSER_WORKFLOW)
         paths = sorted(release.MOMO_FALLBACK_PATHS)
+        proof = dict(candidateVerification=lane, migrations=[],
+                     changedFiles=paths, dependencyAudit=dict(status='clean', npmExitCode=0))
+        flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared='')
+        self.assertTrue(release.admitted_parallel_ref(lane['event'], lane['head_branch']))
+        self.assertFalse(release.admitted_parallel_ref('push', lane['head_branch']))
+        release.verify_december_host(base, proof, **flags)
+        for change in (dict(changedFiles=paths[:-1]), dict(changedFiles=paths+['drizzle/0079_extra.sql']),
+                       dict(migrations=[{'path':'unexpected'}]), dict(candidateVerification=dict(lane, event='push')),
+                       dict(candidateVerification=dict(lane, head_branch=release.HOST_SUITE_BRANCH)),
+                       dict(candidateVerification=dict(lane, workflow_blob='a'*40)),
+                       dict(dependencyAudit=dict(status='known-advisory-exception', npmExitCode=1))):
+            with self.subTest(change=change), self.assertRaises(release.ReleaseError):
+                release.verify_december_host(base, proof | change, **flags)
+        for flag in flags:
+            with self.subTest(flag=flag), self.assertRaises(release.ReleaseError):
+                release.verify_december_host(base, proof, **(flags | {flag: True}))
+        with self.assertRaises(release.ReleaseError):
+            release.verify_december_browser(release.HOST_SUITE_BASE, lane, parallel=True)
+
+
+class OyaraReleaseTests(unittest.TestCase):
+    def test_exact_source_and_controls(self):
+        base, snapshot = release.OYARA_LIVE, release.OYARA_SNAPSHOT
+        controls = '\n'.join(sorted(release.OYARA_CONTROLS))
+        main = release.OYARA_MAIN
+        verified = [release.OYARA_LIVE_TREE, release.OYARA_MAIN_TREE, release.OYARA_TREE,
+                    base, controls, main, controls, main, '\n'.join(sorted(release.OYARA_APP)),
+                    snapshot, controls, '']
+        paths = sorted(release.OYARA_PATHS)
+        with patch.dict(os.environ, BECORE_TRUSTED_BASE='a' * 40), patch.object(release, 'verify_trusted_operator'):
+            with patch.object(release, 'git', side_effect=verified):
+                release.verify_oyara_source('c' * 40, paths)
+            for index in range(len(verified)):
+                with self.subTest(index=index), self.assertRaises(release.ReleaseError), \
+                        patch.object(release, 'git', side_effect=verified[:index] + ['drift'] + verified[index+1:]):
+                    release.verify_oyara_source('c' * 40, paths)
+
+    def test_manual_exact_host_lane(self):
+        base = release.OYARA_LIVE
+        lane = dict(head_branch=release.OYARA_BRANCH, event='workflow_dispatch',
+                    schema='tickets-parallel-candidate/v2', workflow_blob=release.SEEV_RELEASE_BROWSER_WORKFLOW)
+        paths = sorted(release.OYARA_PATHS)
         proof = dict(candidateVerification=lane, migrations=[],
                      changedFiles=paths, dependencyAudit=dict(status='clean', npmExitCode=0))
         flags = dict(enable_crypto=False, enable_first_host=False, recover_prepared='')
