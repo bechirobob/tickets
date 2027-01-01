@@ -45,7 +45,7 @@
     "sharp": "0.35.5",
     "vinext": "1.0.0-beta.9",
     "web-push-neo": "0.1.2",
-    "ws": "8.23.1",
+    "ws": "8.23.4",
     "react-aria-components": "1.17.0",
     "tailwind-merge": "3.6.0"
   },
@@ -74,12 +74,12 @@
     "@next/eslint-plugin-next": "file:vendor/eslint-plugin-next",
     "vite-plugin-dynamic-import": "file:vendor/vite-plugin-dynamic-import",
     "@becoreops/tooling-glob": "file:vendor/tooling-glob",
-    "glob": "14.0.7",
+    "glob": "15.0.14",
     "minimatch": "file:vendor/minimatch-compat"
   },
   "overrides": {
     "sharp": "0.35.5",
-    "js-yaml": "4.3.2",
+    "js-yaml": "4.3.3",
     "browserslist": "4.28.7",
     "fast-uri": "3.1.9",
     "undici": "7.30.1",
