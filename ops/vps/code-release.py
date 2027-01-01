@@ -6016,6 +6016,33 @@ MOMO_FALLBACK_APP = frozenset({
 })
 MOMO_FALLBACK_PATHS = MOMO_FALLBACK_APP | MOMO_FALLBACK_CONTROLS
 
+OYARA_LIVE = 'b9d1bec34189e00e0eee4b1c15c4a91a8cafddd4'
+OYARA_LIVE_TREE = '0e06228ca012063bcf77468ff16b316577eef890'
+OYARA_MAIN = '98def08cd3db3dafc96a22cc4d6ecb92bd6a5eab'
+OYARA_MAIN_TREE = 'bec5c81b320885644a0ad79c832038276aa94bfc'
+OYARA_SNAPSHOT = 'bb05efd4f11f751aa93fc0a1befcb801333e2410'
+OYARA_TREE = '61b0a6f98b82d605c977c4b136836c95cb37feb0'
+OYARA_CONTROLS = RSVP_ROSTER_CONTROLS
+
+OYARA_BRANCH = 'fix/oyara-paid-audited-candidate'
+OYARA_APP = frozenset({
+    'app/api/admin/registrations/route.ts',
+    'app/registration-manager.tsx',
+    'mobile/package-lock.json',
+    'mobile/package.json',
+    'package-lock.json',
+    'package.json',
+    'runtime/vps/package.json',
+    'scripts/prepare-operations-browser-fixture.mjs',
+    'tests/e2e/operations.spec.ts',
+    'tests/registrations.test.ts',
+    'tests/tooling-glob.test.mjs',
+    'tests/yorkeway-early-access.test.ts',
+    'vendor/minimatch-compat/package.json',
+    'vendor/tooling-glob/package.json',
+})
+OYARA_PATHS = OYARA_APP | OYARA_CONTROLS
+
 ROOM_READ_BASE = 'df200c618826eba89cd4d380af48f37e01efae60'
 ROOM_READ_BASE_TREE = '40e1734c8834a9454ea9dbbe20c0e634726bb2ee'
 ROOM_READ_SNAPSHOT = '8b17de2f63093e710121b700354b08363c582843'
@@ -6130,6 +6157,25 @@ def verify_momo_fallback_source(source, changed):
     require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(MOMO_FALLBACK_CONTROLS))
             and sorted(changed) == sorted(MOMO_FALLBACK_PATHS) and not migration_plan(changed),
             'MoMo fallback requires exactly the reviewed application and controls, without migrations.')
+
+
+def verify_oyara_source(source, changed):
+    verify_trusted_operator(source)
+    trusted = os.environ['BECORE_TRUSTED_BASE']
+    for revision, tree in ((OYARA_LIVE, OYARA_LIVE_TREE), (OYARA_MAIN, OYARA_MAIN_TREE),
+                           (OYARA_SNAPSHOT, OYARA_TREE)):
+        require(git('rev-parse', revision + '^{tree}') == tree,
+                'Oyara pinned source tree differs.')
+    for base, head, paths in ((OYARA_LIVE, OYARA_MAIN, OYARA_CONTROLS),
+                              (OYARA_MAIN, trusted, OYARA_CONTROLS),
+                              (OYARA_MAIN, OYARA_SNAPSHOT, OYARA_APP),
+                              (OYARA_SNAPSHOT, source, OYARA_CONTROLS)):
+        require(git('merge-base', base, head) == base
+                and set(git('diff', '--no-renames', '--name-only', base, head).splitlines()) == paths,
+                'Oyara source scope or ancestry differs.')
+    require(not git('diff', '--no-renames', '--name-only', trusted, source, '--', *sorted(OYARA_CONTROLS))
+            and sorted(changed) == sorted(OYARA_PATHS) and not migration_plan(changed),
+            'Oyara requires the independently reviewed source and controls, without migrations.')
 
 
 def verify_room_read_source(source, changed):
@@ -6377,7 +6423,10 @@ def verify_december_browser(expected, lane, *, parallel):
         require(expected == OWNER_HOST_LINK_BASE and lane.get('head_branch') == OWNER_HOST_LINK_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
                 'Owner host link requires its exact manual parallel verification.')
-    if expected == MOMO_FALLBACK_BASE or lane.get('head_branch') == MOMO_FALLBACK_BRANCH:
+    if lane.get('head_branch') == OYARA_BRANCH:
+        require(expected == OYARA_LIVE and lane.get('event') == 'workflow_dispatch' and parallel,
+                'Oyara requires its exact manual parallel verification.')
+    elif expected == MOMO_FALLBACK_BASE or lane.get('head_branch') == MOMO_FALLBACK_BRANCH:
         require(expected == MOMO_FALLBACK_BASE and lane.get('head_branch') == MOMO_FALLBACK_BRANCH
                 and lane.get('event') == 'workflow_dispatch' and parallel,
                 'MoMo fallback requires its exact manual parallel verification.')
@@ -6484,7 +6533,10 @@ def verify_december_host(expected, proof, *, enable_crypto, enable_first_host, r
                 and proof['dependencyAudit'].get('npmExitCode') == 0,
                 'Owner host link requires exact source, migration, clean audit and unchanged configuration.')
         return
-    if expected == MOMO_FALLBACK_BASE:
+    if expected == OYARA_LIVE and lane.get('head_branch') == OYARA_BRANCH:
+        require(sorted(proof['changedFiles']) == sorted(OYARA_PATHS)
+                and not migration_plan(proof['changedFiles']), 'Oyara file inventory differs.')
+    elif expected == MOMO_FALLBACK_BASE:
         require(sorted(proof['changedFiles']) == sorted(MOMO_FALLBACK_PATHS)
                 and not migration_plan(proof['changedFiles']), 'MoMo fallback file inventory differs.')
     elif expected == ROOM_READ_BASE:
@@ -6568,6 +6620,9 @@ def vetted_changes(expected, source, *, guest_list=False):
         return changed
     require(not OWNER_HOST_LINK_MIGRATIONS.keys() & set(changed),
             'Owner host links require the exact reviewed release.')
+    if expected == OYARA_LIVE and set(changed) == OYARA_PATHS:
+        verify_oyara_source(source, changed)
+        return changed
     if expected == MOMO_FALLBACK_BASE:
         verify_momo_fallback_source(source, changed)
         return changed
@@ -6967,7 +7022,7 @@ def verify_runtime_transport(archive, source, source_tree, runtime):
 
 def admitted_parallel_ref(event, branch):
     # Preserve historical admission; scoped release refs are manual only.
-    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH, ROOM_OPTIN_BRANCH, REGISTRATION_REPEAT_BRANCH, ROOM_GESTURES_BRANCH, VERIFIED_ROOM_HOST_BRANCH, ROOM_KEYBOARD_BRANCH, OWNER_HOST_LINK_BRANCH, ROOM_MENTIONS_BRANCH, ROOM_READ_BRANCH, MOMO_FALLBACK_BRANCH) and event == "workflow_dispatch") or (
+    return (branch in (GUEST_LIST_VISUAL_BRANCH, TABLE_PAYMENT_BRANCH, DECEMBER_BRANCH, CALENDAR_BRANCH, ROOM_DROP_BRANCH, SHUKO_EMAIL_BRANCH, HOME_PREVIEW_BRANCH, STAFF_HOST_BRANCH, HOST_SUITE_BRANCH, OPENING_RSVP_BRANCH, RSVP_ROSTER_BRANCH, PROVIDER_DASHBOARD_BRANCH, SHUKO_CHAT_BRANCH, ROOM_OPTIN_BRANCH, REGISTRATION_REPEAT_BRANCH, ROOM_GESTURES_BRANCH, VERIFIED_ROOM_HOST_BRANCH, ROOM_KEYBOARD_BRANCH, OWNER_HOST_LINK_BRANCH, ROOM_MENTIONS_BRANCH, ROOM_READ_BRANCH, MOMO_FALLBACK_BRANCH, OYARA_BRANCH) and event == "workflow_dispatch") or (
             branch == "improve/release-evidence-parallel-20261013"
             and event in ("push", "workflow_dispatch")) or (
                 branch in (GUEST_LIST_BRANCH, SEEV_RELEASE_BRANCH, SHUKO_BRANCH, SHUKO_PAID_BRANCH, SHUKO_VISUAL_BRANCH, SHUKO_DISCOVERY_BRANCH, SHUKO_FLYER_BRANCH, DROP_ART_CANDIDATE_BRANCH, BOX_UNIFIED_CANDIDATE_BRANCH, BOX_IPHONE_CANDIDATE_BRANCH, BOX_OFFICE_CANDIDATE_BRANCH, COMBINED_CANDIDATE_BRANCH, CUSTOMER_CANDIDATE_BRANCH, ROOM_REFRESH_CANDIDATE_BRANCH, RSC_PATCH_CANDIDATE_BRANCH, INSTALLMENT_CANDIDATE_BRANCH) and event == "workflow_dispatch")
