@@ -44,9 +44,15 @@ async function suppress(address: string, status: 'bounced' | 'complained' | 'sup
     VALUES (?,'support_update',?,?,1,?,?,?)`)
     .bind(crypto.randomUUID(), address, status, providerEvent ? stamp : null, stamp, stamp).run();
 }
-beforeEach(() => { vi.stubGlobal('fetch', vi.fn(async () => Response.json({ id: 'synthetic-message' }))); });
+// The production campaign intentionally closed on 1 January 2027; exercise its
+// open-period behavior at a fixed historical instant, not the runner's date.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-30T12:00:00.000Z'));
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ id: 'synthetic-message' })));
+});
 afterEach(async () => {
-  vi.restoreAllMocks(); vi.unstubAllGlobals();
+  vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
   const addresses = JSON.stringify([...fixtureEmails]);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM delivery_events WHERE recipient IN (SELECT value FROM json_each(?))').bind(addresses),
