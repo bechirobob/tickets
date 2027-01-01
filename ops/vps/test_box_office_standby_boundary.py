@@ -303,6 +303,16 @@ class StandbyBoundaryTests(unittest.TestCase):
         with self.assertRaises(boundary.BoundaryError):
             self.outcome(**(options | dict(head=self.commit('extra MoMo fallback changes'))))
 
+    def test_oyara_defers_only_exact_snapshot(self):
+        trusted, snapshot, head = self.canvas_fixture(boundary.OYARA_CONTROLS)
+        options = dict(before=trusted, head=head, controls=boundary.OYARA_CONTROLS,
+                       base=self.head, base_tree=self.rev_tree(self.head),
+                       snapshot=snapshot, snapshot_tree=self.rev_tree(snapshot))
+        self.assertFalse(self.outcome(**options))
+        self.put('tests/room-lifecycle.test.mjs', 'unreviewed code')
+        with self.assertRaises(boundary.BoundaryError):
+            self.outcome(**(options | dict(head=self.commit('extra Oyara changes'))))
+
     def test_room_read_defers_only_exact_snapshot(self):
         trusted, snapshot, head = self.canvas_fixture(boundary.ROOM_READ_CONTROLS)
         options = dict(before=trusted, head=head, controls=boundary.ROOM_READ_CONTROLS,
