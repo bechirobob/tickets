@@ -14,7 +14,16 @@ const email = 'operations-audit@example.com';
 const start = new Date(Date.now() + 7 * 86400000).toISOString();
 const end = new Date(Date.now() + 8 * 86400000).toISOString();
 const vipOrganizerToken = randomBytes(32).toString('base64url');
+const earlyRsvpFixtures = ['desktop-chromium','mobile-chromium','mobile-webkit'].map(project => {
+  const slug = `rsvp-early-browser-${project}`;
+  return `INSERT OR REPLACE INTO curated_event_records (id,submission_id,slug,title,venue,area,starts_at,ends_at,vibe,price_from_minor,capacity,image_url,curation_note,status,created_at,updated_at,is_test_event,schedule_status,event_state)
+    VALUES ('${slug}','${slug}','${slug}','Early RSVP fixture','Test Venue','Accra','${start}','${end}','Night',20000,7,'/events/the-weekend-braai.jpeg','Isolated early RSVP fixture.','published','${stamp}','${stamp}',0,'confirmed','on_sale');
+    INSERT OR REPLACE INTO event_registration_settings(event_slug,mode,capacity,max_party_size,approval_required,room_access,accepting,free_then_paid_limit,updated_at) VALUES ('${slug}','rsvp',3,1,0,1,1,3,'${stamp}');
+    INSERT OR REPLACE INTO event_ticket_tiers(id,event_slug,code,name,description,price_minor,admissions_per_unit,capacity_admissions,max_units_per_order,status,sort_order,created_at,updated_at)
+    VALUES ('${slug}-ga','${slug}','early-bird','Early Bird','One admission',20000,1,4,4,'available',0,'${stamp}','${stamp}');`;
+}).join('\n');
 const sql = `
+${earlyRsvpFixtures}
 ${vipTableBrowserFixture({ start, end, stamp })}
 INSERT OR REPLACE INTO staff_accounts(id,normalized_email,display_name,role,password_hash,password_salt,password_iterations,must_change_password,status,password_changed_at,created_at,created_by,updated_at)
 VALUES('vip-browser-host','vip-browser-host@example.com','VIP Fixture Host','organizer','test','test',1,0,'active','${stamp}','${stamp}','fixture','${stamp}');

@@ -1879,3 +1879,40 @@ test('owner confirms and revokes a Room identity using only the isolated organiz
  await expect(section.getByRole('status')).toHaveText('Room link revoked.');
  await choose('Available');
 });
+
+
+test('early free RSVP closure opens paid checkout from the original event link without losing confirmed guests', async ({ page, browser, baseURL }, info) => {
+  const eventSlug = `rsvp-early-browser-${info.project.name}`;
+  const buyer = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
+  try {
+    for (const suffix of ['first','second']) {
+      const res = await buyer.request.post('/api/registrations', { headers: { origin: baseURL! }, data: { eventSlug, email: `${suffix}-${info.project.name}@example.com`, guestName: 'Synthetic RSVP', phone: '', partySize: 1, acceptedTerms: true } });
+      expect(res.status(), await res.text()).toBe(202);
+    }
+    await page.goto(`/organizer/workspace?area=events&event=${eventSlug}&view=guests`);
+    await page.getByRole('button', { name: 'RSVP review & setup', exact: true }).click();
+    const manager = page.locator('.registration-manager');
+    await expect(manager.getByText('Keep all 2 confirmed guests', { exact: false })).toBeAttached();
+    await manager.getByRole('switch', { name: 'Accept new registrations' }).uncheck();
+    await manager.getByRole('button', { name: 'Save registration settings' }).click();
+    await expect(manager.locator('.ops-message')).toContainText('Registration settings saved');
+    await manager.getByText('End free RSVP early', { exact: true }).click();
+    await expect(manager.getByText('Keep all 2 confirmed guests', { exact: false })).toBeVisible();
+    const switched = page.waitForResponse(r=>r.url().endsWith('/api/admin/registrations') && r.request().method()==='POST' && r.request().postDataJSON().action==='close_free_opening');
+    await manager.getByRole('button', { name: 'Close free RSVP and open paid tickets' }).click();
+    expect((await switched).status()).toBe(200);
+    await expect(manager.locator('.ops-message')).toContainText('Paid tickets are open');
+    await expect(manager.getByLabel('Base tier capacity')).toHaveValue('4');
+    const counts=await (await page.request.get(`/api/admin/registrations?eventSlug=${eventSlug}&live=1`)).json();
+    expect(counts).toMatchObject({confirmed:2,waiting:0,requested:0,paid:0,sharing:{ready:true,mode:'paid'}});
+    await buyer.clearCookies();
+    const publicPage = await buyer.newPage();
+    await publicPage.goto(`/event/${eventSlug}#register`);
+    await expect(publicPage.locator('#register')).toContainText('Early Bird');
+    await expect(publicPage.getByLabel('Your name')).toHaveCount(0);
+    await expect(publicPage.locator('#register')).toContainText('200');
+    await publicPage.goto(`/checkout/${eventSlug}`);
+    await expect(publicPage).toHaveURL(new RegExp(`/checkout/${eventSlug}(?:\\?|$)`));
+    await expect(publicPage.getByText('Early Bird', { exact: true }).first()).toBeVisible();
+  } finally { await buyer.close(); }
+});

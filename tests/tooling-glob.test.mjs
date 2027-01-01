@@ -43,7 +43,7 @@ function link(t, target, filename, type) {
 test('installed packages have the owned identities and pinned provider', () => {
   assert.equal(require('@becoreops/tooling-glob/package.json').name, '@becoreops/tooling-glob');
   assert.equal(require('vite-plugin-dynamic-import/package.json').name, '@becoreops/vite-plugin-dynamic-import');
-  assert.equal(require('glob/package.json').version, '14.0.7');
+  assert.equal(require('glob/package.json').version, '15.0.14');
   assert.equal(glob.sync, glob.globSync);
 });
 
@@ -184,7 +184,7 @@ for (const [entrypoint, implementation] of [['CJS', pluginCjs], ['ESM', pluginEs
 test('legacy callable and modern minimatch imports share the patched matching behavior', async () => {
   const legacy = require('minimatch');
   const modern = await import('minimatch');
-  assert.equal(require('@becoreops/minimatch-engine/package.json').version, '11.0.10');
+  assert.equal(require('@becoreops/minimatch-engine/package.json').version, '11.0.26');
   for (const match of [legacy, legacy.minimatch, modern.default, modern.minimatch]) {
     for (const [file, pattern, expected] of [
       ['src/a.ts', 'src/*.{js,ts}', true], ['src/a.ts', '**/*.js', false],

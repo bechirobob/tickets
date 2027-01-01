@@ -402,3 +402,44 @@ it('preserves existing approved RSVP passes and Room access through cross-browse
   const historyClaim=await claimRecovery(req('/api/customer/recovery/claim',{token:historyToken,redirectTo:'https://example.invalid/'}));
   expect(await historyClaim.json()).toEqual({redirectTo:'/my-nights?recovered=1'});
 });
+
+it('closes an opening RSVP allocation early without changing issued passes or paid tier capacity', async () => {
+  const eventSlug = 'rsvp-early-close-' + crypto.randomUUID(), now = new Date().toISOString(), tierId = eventSlug + '-ga';
+  await env.DB.prepare(`INSERT INTO curated_event_records (id,submission_id,slug,title,venue,area,starts_at,ends_at,vibe,price_from_minor,capacity,event_state,image_url,curation_note,status,published_at,created_at,updated_at,schedule_status)
+    SELECT ?,?,?,title,venue,area,starts_at,ends_at,vibe,0,7,'on_sale',image_url,curation_note,'published',?,?,?,'confirmed' FROM curated_event_records WHERE slug=?`)
+    .bind(eventSlug,eventSlug,eventSlug,now,now,now,slug).run();
+  await env.DB.prepare("INSERT INTO event_registration_settings(event_slug,mode,capacity,max_party_size,approval_required,room_access,accepting,free_then_paid_limit,updated_at) VALUES (?,'rsvp',3,1,0,1,1,3,?)").bind(eventSlug,now).run();
+  await env.DB.prepare(`INSERT INTO event_ticket_tiers (id,event_slug,code,name,description,price_minor,admissions_per_unit,capacity_admissions,max_units_per_order,status,sort_order,created_at,updated_at)
+    VALUES (?,?,'early-bird','Early Bird','',20000,1,4,4,'available',0,?,?)`).bind(tierId,eventSlug,now,now).run();
+  const book = (email:string) => requestRegistration(env.DB,{eventSlug,email,guestName:'Early Guest',phone:'',partySize:1},origin,true);
+  const first = await book('early-close-first@example.com');
+  const second = await book('early-close-second@example.com');
+  expect(first.cookie).toBeTruthy(); expect(second.cookie).toBeTruthy();
+  const wallet = async (cookie:string) => (await (await passes(req('/api/customer/tickets',{},cookie))).json() as {orders:Array<{roomAccess:boolean; tickets:Array<{qrPayload:string}>}>}).orders;
+  const before = await wallet(first.cookie!);
+  expect(before[0].roomAccess).toBe(true); expect(before[0].tickets).toHaveLength(1);
+  const tier = () => env.DB.prepare('SELECT price_minor,capacity_admissions,status FROM event_ticket_tiers WHERE id=?').bind(tierId).first();
+  const oldTier = await tier();
+  const cookie = await owner();
+  const close = (expectedConfirmed:number, session=cookie) => hostAction(req('/api/admin/registrations',{eventSlug,action:'close_free_opening',expectedConfirmed},session));
+  // Scoped authentication and the exact count are mandatory.
+  expect((await close(2,'')).status).toBe(403);
+  expect((await close(1)).status).toBe(409);
+  expect((await registrationSettings(env.DB,eventSlug))?.mode).toBe('rsvp');
+  // Reproduce a deliberate pause before the early paid switch.
+  await env.DB.prepare('UPDATE event_registration_settings SET accepting=0 WHERE event_slug=?').bind(eventSlug).run();
+  expect((await close(2)).status).toBe(200);
+  const saved=(await registrationSettings(env.DB,eventSlug))!;
+  expect(saved).toMatchObject({mode:'paid',accepting:1,freeThenPaidLimit:2,capacity:4,roomAccess:1});
+  expect(registrationsOpen(saved)).toBe(true);
+  expect(await tier()).toEqual(oldTier);
+  expect(await env.DB.prepare('SELECT price_from_minor FROM curated_event_records WHERE slug=?').bind(eventSlug).first()).toEqual({price_from_minor:20000});
+  const after=await wallet(first.cookie!);
+  expect(after[0].tickets[0].qrPayload).toBe(before[0].tickets[0].qrPayload);
+  expect(after[0].roomAccess).toBe(true);
+  expect((await wallet(second.cookie!))[0].tickets).toHaveLength(1);
+  await expect(book('early-close-third@example.com')).rejects.toThrow();
+  expect(await env.DB.prepare("SELECT COUNT(*) AS count FROM event_registrations WHERE event_slug=? AND status='confirmed'").bind(eventSlug).first()).toEqual({count:2});
+  expect((await close(2)).status).toBe(409);
+  expect(await env.DB.prepare("SELECT COUNT(*) AS count FROM operational_audit_events WHERE target_id=? AND action='registrations.close_free_opening' AND outcome='success'").bind(eventSlug).first()).toEqual({count:1});
+});
